@@ -191,6 +191,10 @@ body.view-fly .main { --vb: calc(var(--pb) + var(--fbh)); }
 body.dim-2d #view { background: var(--scene); }
 #view canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 .overlay { position: absolute; z-index: 5; }
+/* sonda invisibile: misura in pixel i margini dei pannelli (--vl, --vr, --vb), anche quando sono calc() o min() */
+#insetProbe { position: absolute; left: 0; top: 0; visibility: hidden; pointer-events: none; }
+#insetProbe i { position: absolute; left: 0; top: 0; display: block; width: var(--vl); height: var(--vb); }
+#insetProbe i + i { width: var(--vr); height: 0; }
 .hint { left: calc(var(--vl) + 10px); bottom: calc(var(--vb) + 10px); font-size: .78em; background: color-mix(in srgb, var(--panel) 92%, transparent); color: var(--ink); padding: 3px 8px; border-radius: 3px; border: 1px solid var(--line); pointer-events: none; max-width: calc(100% - var(--vl) - var(--vr) - 80px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .legend { right: calc(var(--vr) + 64px); top: 10px; display: grid; gap: 3px; font-size: .78em; background: var(--panel); padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); max-height: 60%; overflow: auto; }
 .legend .lh { font-weight: 600; cursor: pointer; min-height: 40px; display: flex; align-items: center; gap: 6px; }
@@ -307,6 +311,10 @@ details.dsec > .dbody { padding: 0 12px 12px; display: flex; flex-direction: col
 .sumtab td { padding: 2px 0; vertical-align: top; }
 .sumtab td:first-child { color: var(--muted); width: 38%; }
 .sumtab td:last-child { font-weight: 600; font-variant-numeric: tabular-nums; }
+/* in volo il riepilogo del piano scende sotto gli avvisi e si riduce a una riga: in cima ciò che serve ora (0.24.0) */
+body.view-fly #summary { order: 2; } body.view-fly .sumtab { border-bottom: 0; border-top: 1px solid var(--line); padding: 6px 12px; }
+body.view-fly .sumtab table { display: none; } body.view-fly .sumtab .head { font-size: 13px; margin: 0; }
+body.view-fly .sumtab .head::before { content: 'Piano: '; color: var(--muted); font-weight: 600; }
 #warnings { gap: 0; }
 .wgroup { font-size: 11.5px; font-weight: 700; color: var(--muted); padding: 8px 12px 4px; background: var(--panel-2); border-bottom: 1px solid var(--line); }
 .warn { position: relative; border-left: 4px solid var(--muted); padding: 7px 12px 7px 10px; border-bottom: 1px solid var(--line); cursor: pointer; font-size: .95em; background: var(--panel); }
@@ -436,7 +444,8 @@ body.theme-night .checks .c-g { border-left-color: #7fe07a; } body.theme-night .
 .flybar .btn.sos { background: var(--crit); color: #fff; border-color: var(--crit); font-weight: 700; }
 .flybar .btn.sos.on { outline: 3px solid #fff; outline-offset: -6px; }
 .flybar .btn .ic { margin-right: 4px; }
-.flybar .btn.on:not(.sos):not(.primary) { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+/* interruttori accesi (Scia, Campi…): tinta leggera e barra sotto, distinti dall'azione principale piena (0.24.0) */
+.flybar .btn.on:not(.sos):not(.primary) { background: color-mix(in srgb, var(--accent) 15%, var(--panel)); color: var(--accent); border-color: var(--accent); box-shadow: inset 0 -3px 0 var(--accent); }
 .instruments button { all: unset; box-sizing: border-box; background: var(--bar); color: var(--bar-ink); padding: 4px 10px; min-height: 56px; cursor: pointer; overflow: hidden; }
 .instruments button:active { background: var(--bar-line); }
 .instruments .crit strong { color: #ff7d8e; }
@@ -445,6 +454,10 @@ body.theme-night .checks .c-g { border-left-color: #7fe07a; } body.theme-night .
 .instmenu .grid button { min-height: 40px; text-align: left; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); color: var(--ink); font: inherit; cursor: pointer; }
 .instmenu .grid button.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 
+/* Pannelli sopra la carta in basso quasi opachi (99,5 %, a occhio identici): con uno sfondo del tutto opaco Chrome
+   «scarta» la parte di carta che crede coperta, ma su alcune schede grafiche la conta capovolta e lascia vuota una
+   fascia in ALTO alta quanto barra e profilo (visto in prova nella vista «Volo», 0.24.0). */
+.flybar, #profileWrap { background: color-mix(in srgb, var(--panel) 99.5%, transparent) !important; }
 /* profilo verticale in basso, tra i pannelli */
 #profileWrap { position: absolute; z-index: 8; left: var(--vl); right: var(--vr); bottom: 0; height: var(--pb); background: var(--panel); border-top: 1px solid var(--line); }
 #profile { width: 100%; height: 100%; display: block; touch-action: none; }
@@ -490,6 +503,8 @@ body.settings-open .sheet { display: flex; }
 .flybar label.btn { flex: 0 0 auto; }
 /* al centro della parte di carta non coperta dai pannelli (--vl, --vr), mai sotto un pannello */
 .alertbig { left: calc(var(--vl, 0px) + (100% - var(--vl, 0px) - var(--vr, 0px)) / 2); transform: translateX(-50%); top: 72px; max-width: calc((100% - var(--vl, 0px) - var(--vr, 0px)) * 0.9); box-sizing: border-box; display: none; background: var(--crit); color: #fff; padding: 10px 18px; border-radius: var(--r); font: 700 1.25em/1.2 var(--font); text-align: center; box-shadow: var(--shadow); cursor: pointer; }
+.toast { left: calc(var(--vl, 0px) + (100% - var(--vl, 0px) - var(--vr, 0px)) / 2); transform: translate(-50%, 8px); bottom: calc(var(--vb, 0px) + 16px); max-width: min(460px, calc((100% - var(--vl, 0px) - var(--vr, 0px)) * 0.9)); box-sizing: border-box; background: var(--panel); color: var(--ink); border: 1px solid var(--line); padding: 9px 14px; border-radius: var(--r); font: 500 0.95em/1.35 var(--font); text-align: center; box-shadow: var(--shadow); opacity: 0; pointer-events: none; transition: opacity .18s, transform .18s; z-index: 12; }
+.toast.on { opacity: 1; transform: translate(-50%, 0); }
 .alertbig small { display: block; margin-top: 4px; font: 500 0.62em/1.2 var(--font); opacity: 0.9; }
 
 /* ---------------------------------------------------------------- radio e piano di volo: al posto della carta */
@@ -517,18 +532,23 @@ body.view-fly .flybar { display: flex; }
 /* semaforo di integrità: posizione, quota, dati, tablet (verde, giallo, rosso); tocco = dettaglio */
 .integ { all: unset; box-sizing: border-box; position: absolute; z-index: 8; left: calc(var(--vl) + 8px); top: 66px; display: none; gap: 10px; align-items: center;
   padding: 6px 12px; min-height: 36px; border-radius: 18px; background: rgba(12, 18, 24, .78); color: #e8eef3; font: 600 13px/1.1 var(--font); cursor: pointer; }
-body.view-fly .integ { display: flex; }
-body.view-fly .alertbig { top: 112px; }
+body.view-fly .integ { display: flex; top: calc(var(--insth, 56px) + 10px); }
+body.view-fly .alertbig { top: calc(var(--insth, 56px) + 56px); }
 .integ i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; background: #2fbf71; }
 .integ i.l-warn { background: #f5b301; } .integ i.l-crit { background: #ff4d5e; box-shadow: 0 0 0 3px rgba(255, 77, 94, .35); } .integ i.l-off { background: #8796a3; }
 .integ.lost { background: rgba(160, 16, 32, .92); }
+.integ em { font-style: normal; }
+@media (max-width: 699px) {
+  .integ { max-width: calc(100% - var(--vl) - var(--vr) - 74px); flex-wrap: wrap; row-gap: 4px; white-space: nowrap; }
+  .integ span:not(.k) em { display: none; }
+}
 .integd { position: absolute; z-index: 12; left: calc(var(--vl) + 8px); top: 108px; width: min(420px, 90%); display: none; background: var(--panel); color: var(--ink);
   border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); padding: 8px 12px; }
 .integd div { display: grid; grid-template-columns: 16px 7.5em 1fr; gap: 6px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 14px; }
 .integd div:first-child { border-top: 0; }
 .instruments.stale strong { color: #8796a3 !important; text-decoration: line-through 2px rgba(255, 255, 255, .35); }
 body.view-fly .hint, body.view-fly .legend { display: none; }
-body.view-fly .mapctl { top: 66px; }
+body.view-fly .mapctl { top: calc(var(--insth, 56px) + 10px); }
 body.view-radio .cards#cards { display: flex; }
 body.view-navlog .cards.navlog { display: flex; }
 body.view-radio #profileWrap, body.view-navlog #profileWrap, body.view-radio .mapctl, body.view-navlog .mapctl, body.view-radio .legend, body.view-navlog .legend, body.view-radio .hint, body.view-navlog .hint { display: none; }
@@ -639,9 +659,11 @@ input[type="checkbox"], #wpList input[type="checkbox"], #wpList .meta label.air 
   </header>
 
   <div class="main">
+    <div id="insetProbe" aria-hidden="true"><i></i><i></i></div>
     <div id="view" aria-label="Carta 3D di terreno e spazi aerei">
       <div class="overlay instruments" id="instruments" aria-live="off"></div>
       <div class="overlay alertbig" id="alertbig" role="alert"></div>
+      <div class="overlay toast" id="toast" role="status" aria-live="polite"></div>
       <button type="button" class="overlay integ" id="integ" aria-label="Stato di posizione, quota, dati e tablet"></button>
       <div class="overlay instmenu" id="instMenu" role="menu" aria-label="Scegli il dato della casella"></div>
       <div class="integd" id="integD" role="dialog" aria-label="Dettaglio dello stato"></div>

@@ -188,11 +188,24 @@ export function planChecks({ fuel, wb, fuelOnBoardL, nav, ac = null }) {
 export function planToJson(plan) {
   return JSON.stringify({ format: 'airplanning-piano', version: 1, app: `AerIA VFR ${VERSION}`, author: AUTHOR, savedAt: new Date().toISOString(), plan }, null, 2);
 }
+// Errori sempre in italiano e comprensibili: un file guasto non deve mostrare messaggi tecnici del browser (0.24.0)
 export function planFromJson(text) {
-  const o = JSON.parse(text);
-  if (o.format !== 'airplanning-piano' || !o.plan || !Array.isArray(o.plan.route)) throw new Error('Non è un file di piano di volo AerIA VFR');
-  for (const p of o.plan.route) if (!Number.isFinite(p.lon) || !Number.isFinite(p.lat)) throw new Error('Coordinate non valide nel file');
-  return o.plan;
+  let o;
+  try { o = JSON.parse(text); } catch { throw new Error('il file è danneggiato o incompleto (non è un JSON valido)'); }
+  const obj = x => !!x && typeof x === 'object' && !Array.isArray(x);
+  if (!obj(o) || o.format !== 'airplanning-piano' || !obj(o.plan) || !Array.isArray(o.plan.route)) throw new Error('non è un file di piano di volo AerIA VFR');
+  for (const p of o.plan.route) if (!obj(p) || !Number.isFinite(p.lon) || !Number.isFinite(p.lat) || Math.abs(p.lat) > 90 || Math.abs(p.lon) > 180) throw new Error('coordinate non valide nel file');
+  if (o.plan.route.length < 2) throw new Error('il piano non contiene almeno due punti');
+  const plan = { ...o.plan };
+  if (!obj(plan.state)) delete plan.state;
+  if (!obj(plan.aircraft) || typeof plan.aircraft.id !== 'string') delete plan.aircraft;
+  if (plan.cruiseFt != null && !(Number.isFinite(plan.cruiseFt) && plan.cruiseFt >= 0 && plan.cruiseFt <= 30000)) delete plan.cruiseFt;
+  return plan;
+}
+// nome della rotta nel GPX: «Da – A» del piano, altrimenti primo e ultimo punto
+export function routeName(route, from = '', to = '') {
+  const a = String(from || '').trim() || route[0]?.name || '', b = String(to || '').trim() || route[route.length - 1]?.name || '';
+  return a && b ? `${a} – ${b}` : a || b || 'Rotta AerIA VFR';
 }
 const xmlEsc = s => String(s).replace(/[<>&"']/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' }[c]));
 export function routeToGpx(route, name = 'AerIA VFR') {
@@ -208,7 +221,8 @@ export function routeFromGpx(text) {
   }).filter(p => Number.isFinite(p.lat) && Number.isFinite(p.lon));
   const r = pick('rtept');
   const pts = r.length ? r : pick('wpt').length ? pick('wpt') : pick('trkpt');
-  if (pts.length < 2) throw new Error('Il file GPX non contiene almeno due punti');
+  if (pts.length < 2) throw new Error('il file GPX non contiene almeno due punti');
+  if (pts.some(p => Math.abs(p.lat) > 90 || Math.abs(p.lon) > 180)) throw new Error('coordinate non valide nel file GPX');
   return pts.map((p, i) => ({ ...p, name: p.name || `P${i + 1}` }));
 }
 

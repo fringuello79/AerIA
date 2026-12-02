@@ -31,7 +31,7 @@ import { newPhase, phaseStep, fmtDur, fmtDurIt, fmtEte, fmtMS, reminderState, fu
 import { MINIMA_DEFAULT, minimaWarnings } from './minima.js';
 import { ingestFlarm, pruneTraffic, trafficList, trafficAlarm, trafficText, flarmAlarmText } from './traffic.js';
 import { analyzeFlight } from './debrief.js';
-import { airspacesAround, isNear, emphasisIds, exitTimeS, terrainAlertConfig, filterTerrainEvents, call500Step, safeHereFt, safeRouteFt, aglShown, nearSpeech, SAFE_RADIUS_KM } from './alerts.js';
+import { airspacesAround, isNear, emphasisIds, exitTimeS, terrainAlertConfig, filterTerrainEvents, call500Step, safeHereFt, safeRouteFt, aglShown, nearSpeech, SAFE_RADIUS_KM, flightDate } from './alerts.js';
 import { descentGuide, descentCues } from './descent.js';
 import { gpsDiagnosis } from './gpsdiag.js';
 import { parseChecklists, checklistText, isEmergency, allLists, isCheckable } from './checklist.js';
@@ -71,13 +71,28 @@ const ui = {
 const localDate = (t = Date.now()) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 ui.date.value = localDate();
 const qnh = () => Number(ui.qnh.value) || 1013.25;
-const cruise = () => Number(ui.cruise.value) || 0;
+// quota di crociera: numeri fuori misura (negativi, oltre FL300) si riportano nei limiti, anche nel campo (0.24.0)
+const CRUISE_MAX = 30000;
+const cruise = () => Math.min(CRUISE_MAX, Math.max(0, Number(ui.cruise.value) || 0));
+ui.cruise.addEventListener('change', () => { const v = Number(ui.cruise.value); if (ui.cruise.value !== '' && (!Number.isFinite(v) || v < 0 || v > CRUISE_MAX)) ui.cruise.value = String(cruise()); });
 const day = () => dayInfo(ui.date.value, ui.dayOverride.value);
+// In volo con il GPS o uno strumento esterno valgono le regole di oggi (limite VDS dei festivi, luce del giorno), anche
+// se la data del piano è un'altra o l'app è rimasta aperta dalla sera prima (0.24.0). In simulazione resta la data scelta.
+const flightDay = () => { const d = flightDate({ planDate: ui.date.value, today: localDate(), active: state.fly.active, source: state.fly.source }); return d === ui.date.value ? day() : dayInfo(d, ui.dayOverride.value); };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const css = name => getComputedStyle(document.body).getPropertyValue(name).trim();
 
+// Dati salvati nel dispositivo letti con il tipo atteso: un valore guasto (per esempio «null», scritto a metà o da una
+// versione diversa) non deve impedire l'avvio. Fino alla 0.23.2 le preferenze «null» bloccavano l'app (0.24.0).
+const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
+function lsJSON(key, fallback) {
+  try {
+    const v = JSON.parse(localStorage.getItem(key) ?? 'null');
+    return Array.isArray(fallback) ? (Array.isArray(v) ? v : fallback) : isObj(fallback) ? (isObj(v) ? v : fallback) : (v ?? fallback);
+  } catch { return fallback; }
+}
 // Preferenze del singolo dispositivo (comodità, non dati di volo)
-const prefs = (() => { try { return JSON.parse(localStorage.getItem('airplanning.prefs') || '{}'); } catch { return {}; } })();
+const prefs = lsJSON('airplanning.prefs', {});
 function savePrefs() { try { localStorage.setItem('airplanning.prefs', JSON.stringify({ mode: state.mode, theme: state.theme, dim: state.dim, callsign: ui.callsign.value, acType: ui.acType.value, pilot: ui.pilot.value, panels: state.panels, inst: state.inst, glideMargin: state.glideMargin, remindMin: state.remindMin, minima: state.minima, trafficBand: state.trafficBand, showTrail: state.showTrail, airCeil: state.airCeil, alertSet: state.alertSet, minRwyM: state.minRwyM })); } catch { /* memoria non disponibile */ } }
 if (prefs.callsign) ui.callsign.value = prefs.callsign;
 if (prefs.acType) ui.acType.value = prefs.acType;
@@ -94,7 +109,7 @@ state.minima = { on: true, ...MINIMA_DEFAULT, ...(prefs.minima || {}) };
 state.trafficBand = Number.isFinite(prefs.trafficBand) ? prefs.trafficBand : 2000;
 // avvisi in volo scelti dal pilota (dalla 0.23.0, alerts.js): margine e anticipo degli avvisi di terreno, solo i gravi,
 // «cinquecento» sul campo d'arrivo, spazi aerei vicini a voce, inizio discesa a voce
-state.alertSet = { margin: 'auto', aheadS: 120, sens: 'tutti', call500: true, near: true, tod: true, ...(prefs.alertSet || {}) };
+state.alertSet = { margin: 'auto', aheadS: 120, sens: 'tutti', call500: true, near: true, tod: true, ...(isObj(prefs.alertSet) ? prefs.alertSet : {}) };
 // campi vicini: pista minima (m) scelta dal pilota; 0 = tutti
 state.minRwyM = Number.isFinite(prefs.minRwyM) ? prefs.minRwyM : 0;
 state.traffic = new Map(); state.trafficMuteUntil = 0; state.trafficShown = null;
@@ -448,8 +463,8 @@ function hazardMaterial(opts) {
     sh.vertexShader = 'varying float vWY;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vWY = (modelMatrix * vec4(transformed, 1.0)).y;');
     sh.fragmentShader = 'uniform vec4 uHaz;\nvarying float vWY;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
   if (uHaz.w > 0.5) {
-    if (vWY > uHaz.x - uHaz.y) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.13, 0.16), 0.78);
-    else if (vWY > uHaz.x - uHaz.z) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.86, 0.0), 0.72);
+    if (vWY > uHaz.x - uHaz.y) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.13, 0.16), 0.66);
+    else if (vWY > uHaz.x - uHaz.z) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.86, 0.0), 0.56);
   }`);
   };
   return m;
@@ -940,7 +955,7 @@ function buildAirHot(a, ceil, hot, sel) {
       let cx = 0, cz = 0; loc.forEach(p => { cx += p.x; cz += p.z; });
       const lab = makeLabel(`${a.name} · ${limitText(a.lower)}–${limitText(a.upper)}`, CAT_COLOR[category(a)]);
       lab.position.set(cx / loc.length, yOf(Math.max(...top)) + 0.9, cz / loc.length);
-      lab.userData.hot = hot; lab.visible = true; groups.labels.add(lab); AIR.hotLabs.push(lab);
+      lab.userData.hot = hot; lab.userData.airspace = a; lab.visible = true; groups.labels.add(lab); AIR.hotLabs.push(lab);
     }
   }
 }
@@ -1201,8 +1216,16 @@ function drawProfile(samples, total, altFt, marks = [], opt = {}) {
   ctx.font = `${fs}px ${FONT}`;
   const muted = css('--muted'), line = css('--line'), ink = css('--ink');
   if (!samples || samples.length < 2) {
-    ctx.fillStyle = muted;
-    ctx.fillText(state.view === 'fly' ? 'Profilo davanti a te: avvia il GPS o la simulazione.' : 'Profilo verticale: aggiungi almeno due punti di rotta.', 16, 30);
+    // stato vuoto: un suolo stilizzato tratteggiato e due righe al centro, invece di un'area bianca con una riga in alto
+    const fly = state.view === 'fly', gy = Math.round(H * 0.72);
+    ctx.strokeStyle = line; ctx.lineWidth = 1.5; ctx.setLineDash([6, 6]); ctx.beginPath();
+    for (let x = 0; x <= W; x += 8) { const y = gy - 10 * Math.sin(x / 70) - 6 * Math.sin(x / 23); x ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+    ctx.stroke(); ctx.setLineDash([]);
+    ctx.textAlign = 'center'; ctx.fillStyle = ink; ctx.font = `600 ${fs + 1}px ${FONT}`;
+    ctx.fillText(fly ? 'Profilo del terreno davanti a te' : 'Profilo verticale della rotta', W / 2, H * 0.36);
+    ctx.fillStyle = muted; ctx.font = `${fs}px ${FONT}`;
+    ctx.fillText(fly ? 'Compare con la posizione: «Avvia GPS» o «Simula».' : 'Compare con almeno due punti di rotta.', W / 2, H * 0.36 + fs + 8);
+    ctx.textAlign = 'start';
     return;
   }
   const maxT = Math.max(...samples.map(s => s.terr).filter(Number.isFinite));
@@ -1738,7 +1761,7 @@ function flyTick() {
 function flyTickBody() {
   const f = state.fly;
   if (!f.pos) return;
-  const d = day(), pilot = ui.pilot.value, now = f.source === 'sim' ? f.simClock : (f.fixT || Date.now());
+  const d = flightDay(), pilot = ui.pilot.value, now = f.source === 'sim' ? f.simClock : (f.fixT || Date.now());
   const terr = terrain.elevFt(f.pos.lon, f.pos.lat);
   // fasi del volo: in simulazione si parte già in volo
   if (f.source === 'sim' && f.ph.phase === 'terra') { f.ph.phase = 'volo'; f.ph.takeoffAt = now; onTakeoff(now); }
@@ -1887,8 +1910,11 @@ function buildAround() {
   const f = state.fly;
   if (!f.pos || !state.proj || state.view !== 'fly' || f.lost) return;
   for (const x of (f.around || []).filter(x => f.emph?.has(x.a.id)).slice(0, 6)) {
-    const lab = makeLabel(`${limitText(x.a.lower)}–${limitText(x.a.upper)}`, CAT_COLOR[category(x.a)], 0.9);
     const l = state.proj.toLocal(x.at.lon, x.at.lat), alt = Math.max(x.lo, Math.min(x.hi, f.altFt));
+    // se l'etichetta dello spazio (nome e limiti) è già lì vicino (spazi piccoli) non se ne aggiunge una seconda
+    const named = [...(AIR.labs.get(x.a) || []), ...AIR.hotLabs.filter(o => o.userData.airspace === x.a)];
+    if (named.some(o => Math.hypot(o.position.x - l.x, o.position.z - l.z) < 4)) continue;
+    const lab = makeLabel(`${limitText(x.a.lower)}–${limitText(x.a.upper)}`, CAT_COLOR[category(x.a)], 0.9);
     lab.position.set(l.x, yOf(alt), l.z); groups.around.add(lab);
   }
 }
@@ -2187,8 +2213,9 @@ function renderIntegrity() {
   const el = $('integ'); if (!el) return;
   const it = integrityItems();
   let ready = '';
-  if (state.fly.ph.phase !== 'volo' && state.view === 'fly') { const rd = readyItems(), l = rd.some(x => x.lvl === 'crit') ? 'crit' : rd.some(x => x.lvl === 'warn' && x.k !== 'NOTAM') ? 'warn' : 'ok'; ready = `<span><i class="l-${l}"></i>Pronto al volo?</span>`; }
-  el.innerHTML = it.map(x => `<span><i class="l-${x.lvl}"></i>${esc(x.k)} ${esc(x.short)}</span>`).join('') + ready;
+  if (state.fly.ph.phase !== 'volo' && state.view === 'fly') { const rd = readyItems(), l = rd.some(x => x.lvl === 'crit') ? 'crit' : rd.some(x => x.lvl === 'warn' && x.k !== 'NOTAM') ? 'warn' : 'ok'; ready = `<span><i class="l-${l}"></i>Pronto<em> al volo</em>?</span>`; }
+  // sul telefono restano pallino e nome (il dettaglio col tocco); lo stato scritto solo per le voci rosse (0.24.0)
+  el.innerHTML = it.map(x => `<span class="${x.lvl === 'crit' ? 'k' : ''}"><i class="l-${x.lvl}"></i>${esc(x.k)}<em> ${esc(x.short)}</em></span>`).join('') + ready;
   el.classList.toggle('lost', it[0].lvl === 'crit');
   const d = $('integD');
   const dot = l => `<i style="width:10px;height:10px;border-radius:50%;display:inline-block;margin-top:4px;background:${{ ok: '#2fbf71', warn: '#f5b301', crit: '#ff4d5e', off: '#8796a3' }[l]}"></i>`;
@@ -2209,7 +2236,7 @@ function startSim() {
   if (f.active) stopFly();
   const legs = routeLegs();
   if (!legs.length) { showFlyMsg('Per simulare serve una rotta con almeno due punti (scheda «Pianifica»).'); return; }
-  f.active = true; f.source = 'sim'; f.spoken.clear(); f.sessionT = Date.now(); keepAwake(true); f.simClock = Date.now();
+  f.active = true; f.source = 'sim'; f.spoken.clear(); f.sessionT = Date.now(); keepAwake(true); f.simClock = Date.now(); setTimeout(renderIntegrity, 0);
   f.sim = { leg: 0, along: 0 }; f.gsKt = state.mode === 'beginner' ? 80 : 90;
   const pr = state.profile || planProfile(), legStart = legs.map((l, k) => legs.slice(0, k).reduce((q, x) => q + x.d, 0));
   f.altFt = pr ? pr.altAt(0) : legAltFt(state.route, 0, cruise());
@@ -2727,7 +2754,8 @@ function bindWx() {
   $('useQnh')?.addEventListener('click', () => { const q = nearestQnh(state.wx.stations, state.route[0] || state.fly.pos || state.wx.stations[0]); if (q) { ui.qnh.value = q.qnh; ui.qnh.dispatchEvent(new Event('change')); } });
 }
 
-function showFlyMsg(msg) { $('warnings').innerHTML = `<div class="warn warn"><b>Attenzione</b><span class="wt">${esc(msg)}</span></div>`; openRight(); }
+// sul telefono il pannello coprirebbe la carta: il messaggio compare in basso e resta anche negli avvisi (0.24.0)
+function showFlyMsg(msg) { $('warnings').innerHTML = `<div class="warn warn"><b>Attenzione</b><span class="wt">${esc(msg)}</span></div>`; if (view.clientWidth < 700) toast(msg, 5000); else openRight(); }
 
 // ---------------------------------------------------------------- ricostruzione e aggiornamenti
 // Aggiornamenti raggruppati: più modifiche ravvicinate (per esempio cifre digitate) producono un solo ricalcolo
@@ -2964,7 +2992,8 @@ function navCtx() {
     },
     download: (name, text, mime) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: mime })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); },
     setLegAlt: (i, v) => { const n = parseInt(v, 10); if (state.route[i]) { if (Number.isFinite(n) && n > 0) state.route[i].altFt = n; else delete state.route[i].altFt; buildRoute(); } },
-    setRoute: (pts, cruiseFt) => { state.route = pts.map(p => ({ lon: p.lon, lat: p.lat, name: p.name, ...(Number.isFinite(p.altFt) ? { altFt: p.altFt } : {}) })); state.routeDemo = false; if (cruiseFt) ui.cruise.value = cruiseFt; buildRoute(); refresh(); },
+    // rotta da un piano o da un GPX aperto: si inquadra tutta (prima poteva restare in parte fuori dalla carta) (0.24.0)
+    setRoute: (pts, cruiseFt) => { state.route = pts.map(p => ({ lon: p.lon, lat: p.lat, name: p.name, ...(Number.isFinite(p.altFt) ? { altFt: p.altFt } : {}) })); state.routeDemo = false; if (cruiseFt) ui.cruise.value = cruiseFt; buildRoute(); refresh(); if (!state.fly.active) setTimeout(() => fitRoute(), 0); },
     error: m => $('navlog').insertAdjacentHTML('afterbegin', `<div class="warn crit"><b>Errore</b>${esc(m)}</div>`),
     changed: () => { buildRoute(); refresh(); },
   };
@@ -3063,7 +3092,11 @@ async function handleFiles(files) {
         if (!gotAir) state.airspaces = [];
         state.airspaces.push(...list); gotAir = true;
       }
-    } catch (e) { errors.push(e.message); }
+    } catch (e) {
+      // gli errori del browser (JSON, proprietà mancanti) sono in inglese tecnico: al pilota si spiega in italiano
+      errors.push(e instanceof SyntaxError ? `«${f.name}» è danneggiato o incompleto: non si riesce a leggere.`
+        : e instanceof TypeError || e instanceof RangeError ? `«${f.name}» non ha il formato atteso (spazi aerei OpenAir o GeoJSON, rilievo HGT o GeoTIFF).` : e.message);
+    }
   }
   if (gotDem && state.routeDemo) { state.route = []; state.routeDemo = false; }
   if (gotDem && state.airDemo && !gotAir) { state.airspaces = []; state.airDemo = false; state.airSource = 'nessun file'; }
@@ -3078,7 +3111,8 @@ function setView(v) {
   hideWhats(); clearTimeout(state.whatsT);   // la colonna d'aria di una vista non resta aperta sull'altra
   if (v !== 'plan' && state.showAdv) { state.showAdv = false; renderAdvisor(); }
   state.view = v;
-  if (v === 'fly') openRight();
+  // sul telefono il pannello coprirebbe tutta la carta: resta chiuso (si apre col fumetto degli avvisi) (0.24.0)
+  if (v === 'fly' && view.clientWidth >= 700) openRight();
   document.body.classList.remove('view-plan', 'view-fly', 'view-radio', 'view-navlog');
   document.body.classList.add(`view-${v}`);
   document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === v)));
@@ -3133,8 +3167,27 @@ function fitRoute(pts) {
     const c = P.fromLocal(cu * rx + cv * fx, cu * rz + cv * fz); lookAt(c.lon, c.lat);
     // distanza: la larghezza visibile a distanza r è 2·r·tan(fov/2)·(w/fh); la profondità appare ridotta di cos(50°)
     const rW = Math.max(6, (u1 - u0) * m) / (2 * tanH * (w / vp.fh)), rD = Math.max(6, (v1 - v0) * m) * Math.cos(pol) / (2 * tanH * (hh / vp.fh));
-    const r = Math.max(rW, rD, 12);
-    camera.position.set(controls.target.x + r * Math.sin(pol) * Math.sin(az), controls.target.y + r * Math.cos(pol), controls.target.z + r * Math.sin(pol) * Math.cos(az));
+    let r = Math.max(rW, rD, 12);
+    const place = () => { camera.position.set(controls.target.x + r * Math.sin(pol) * Math.sin(az), controls.target.y + r * Math.cos(pol), controls.target.z + r * Math.sin(pol) * Math.cos(az)); controls.update(); camera.updateMatrixWorld(); };
+    place();
+    // Verifica sullo schermo: in prospettiva i punti vicini alla camera appaiono più larghi e la stima sopra può
+    // lasciarne fuori qualcuno (0.23.2: ultimo punto tagliato a sinistra). Si proiettano i punti e si corregge la
+    // distanza finché tutti stanno nell'area libera con un po' di margine (al massimo 6 passi, converge in 2–3).
+    const W = view.clientWidth, H = view.clientHeight, pad = 28, top = 64, y = yOf(cruise());
+    const cx = (ins.l + W - ins.r) / 2, cy = (top + H - ins.b) / 2, hw = Math.max(80, (W - ins.l - ins.r) / 2 - pad), hv = Math.max(80, (H - ins.b - top) / 2 - pad);
+    const v3 = new THREE.Vector3();
+    for (let k = 0; k < 6; k++) {
+      let need = 0;
+      for (const l of L) {
+        v3.set(l.x, y, l.z).project(camera);
+        if (v3.z > 1 || v3.z < -1) { need = 2; break; }   // dietro la camera o oltre il piano lontano
+        const sxp = (v3.x + 1) / 2 * W, syp = (1 - v3.y) / 2 * H;
+        need = Math.max(need, Math.abs(sxp - cx) / hw, Math.abs(syp - cy) / hv);
+      }
+      if (need <= 1 && need > 0.8) break;
+      r = Math.max(12, r * (need > 1 ? Math.min(2, need * 1.05) : Math.max(0.6, need / 0.9)));
+      place();
+    }
   }
   controls.update(); dirty = true;
 }
@@ -3209,7 +3262,40 @@ $('supportDlg').addEventListener('click', e => {
   if (e.target === e.currentTarget || e.target.closest('[data-s="close"]')) supportDlg(false);
   else if (e.target.closest('a[href^="https://"]')) setTimeout(() => supportDlg(false), 0);
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('supportDlg').hidden) supportDlg(false); });
+// Chiude la finestra più in alto sopra la carta, una per volta; vero se ha chiuso qualcosa. Usata da Esc (tastiera)
+// e dal tasto «indietro» di Android, che prima chiudeva l'app anche in volo (0.24.0).
+function closeTop() {
+  const integD = $('integD');
+  if ($('guide').classList.contains('on')) $('guide').classList.remove('on');
+  else if (!$('supportDlg').hidden) supportDlg(false);
+  else if (integD && integD.style.display === 'block') integD.style.display = 'none';
+  else if ($('whats')?.style.display === 'block') hideWhats();
+  else if (document.body.classList.contains('settings-open')) document.body.classList.remove('settings-open');
+  else if (state.showChecks) toggleChecks();
+  else if (Number.isInteger(state.selWp) || Number.isInteger(state.selAlt)) selectRouteItem(null, null);
+  else if (view.clientWidth < 700 && !document.body.classList.contains('right-closed')) panels('right-closed', true);
+  else return false;
+  return true;
+}
+document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (editing(document.body)) document.activeElement.blur(); else closeTop(); });
+// Tasto «indietro» (lo chiama MainActivity): 'chiuso' se ha chiuso una finestra, 'esci' per mettere l'app in secondo
+// piano, 'attendi' se serve una seconda pressione: in volo un tocco per sbaglio non deve togliere carta e avvisi.
+let backT = 0;
+window.aeriaIndietro = () => {
+  if (closeTop()) return 'chiuso';
+  if (state.fly.active && performance.now() - backT > 3000) {
+    backT = performance.now();
+    toast('Premi ancora «indietro» per uscire: con l\'app in secondo piano carta e avvisi non sono visibili.');
+    return 'attendi';
+  }
+  return 'esci';
+};
+// messaggio breve in basso sulla carta, che sparisce da solo
+let toastT = 0;
+function toast(msg, ms = 3200) {
+  const el = $('toast'); el.textContent = msg; el.classList.add('on');
+  clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), ms);
+}
 $('undoWp').addEventListener('click', undoRoute);
 $('mapUndo').addEventListener('click', undoRoute);
 document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !editing(document.body)) { e.preventDefault(); undoRoute(); } });
@@ -3498,7 +3584,6 @@ function selectRouteItem(wp, alt) {
   if (Number.isInteger(wp) && navigator.vibrate) navigator.vibrate(15);
   $('hint').textContent = hintText(); buildRoute(); renderWaypoints(); dirty = true;
 }
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && (Number.isInteger(state.selWp) || Number.isInteger(state.selAlt))) selectRouteItem(null, null); });
 // col mouse: tasto destro = colonna d'aria
 renderer.domElement.addEventListener('contextmenu', e => { e.preventDefault(); cancelPress(); showWhats(e.clientX, e.clientY); });
 
@@ -3606,7 +3691,9 @@ function showWhats(cx, cy) {
   w.style.display = 'block';
   drawColumn(w.querySelector('canvas'), { terr: Number.isFinite(terr) ? terr : 0, lim, air, plan });
   const vr = view.getBoundingClientRect(), ins = visibleInsets(), ww = w.offsetWidth, wh = w.offsetHeight;
-  const x = Math.min(vr.width - ins.r - ww - 8, Math.max(ins.l + 8, cx - vr.left + 14)), y = Math.min(vr.height - ins.b - wh - 8, Math.max(8, cy - vr.top - 20));
+  // a destra resta libera la colonna dei comandi della carta (zoom, 3D/2D…), se lo spazio lo consente (0.24.0)
+  const xMax = vr.width - ins.r - ww - (vr.width - ins.r - ins.l - ww >= 80 ? 64 : 8);
+  const x = Math.min(xMax, Math.max(ins.l + 8, cx - vr.left + 14)), y = Math.min(vr.height - ins.b - wh - 8, Math.max(8, cy - vr.top - 20));
   w.style.left = `${x}px`; w.style.top = `${Math.max(8, y)}px`;
   // gli spazi aerei del punto si evidenziano sulla carta (il primo dal basso è anche il «selezionato»)
   // il più basso (ultimo dell'elenco) è anche il «selezionato» sulla carta, come prima
@@ -3663,9 +3750,12 @@ function scaleLabels() {
     bar.style.display = 'block'; bar.firstElementChild.style.width = `${nm * 1.852 / kmPerPx}px`; bar.lastElementChild.textContent = `${nm} NM`;
   } else bar.style.display = 'none';
 }
+// Margini dei pannelli in pixel. Le variabili CSS restano testo non risolto («calc(172px + 58px)», «min(340px, 100vw)»)
+// e parseFloat le leggeva come 0: in «Volo» e sul telefono la carta non si centrava nello spazio libero e il terreno in
+// alto restava non disegnato (0.24.0). Ora si misurano due elementi invisibili che usano le stesse variabili.
 function visibleInsets() {
-  const cs = getComputedStyle(document.querySelector('.main')), px = v => parseFloat(cs.getPropertyValue(v)) || 0;
-  return { l: px('--vl'), r: px('--vr'), b: px('--vb') };
+  const [a, b] = $('insetProbe').children;
+  return { l: a.offsetWidth, r: b.offsetWidth, b: a.offsetHeight };
 }
 function resize() {
   const w = view.clientWidth, h = view.clientHeight;
@@ -3680,6 +3770,8 @@ function resize() {
   dirty = true;
 }
 new ResizeObserver(() => { resize(); schedule('profile'); }).observe(view);
+// altezza della barra strumenti (una riga sul tablet, due sul telefono): semaforo e avviso grande vanno sotto (0.24.0)
+new ResizeObserver(() => document.querySelector('.main').style.setProperty('--insth', `${$('instruments').offsetHeight || 56}px`)).observe($('instruments'));
 new ResizeObserver(() => schedule('profile')).observe($('profileWrap'));
 let lastFocusCheck = 0;
 const stats = { frames: 0, k: TABELLA_K.length };
@@ -3898,7 +3990,7 @@ $('trailBtn').addEventListener('click', () => { state.showTrail = !state.showTra
 trailUi();
 $('trackBtn').addEventListener('click', () => {
   let tr = state.track;
-  if (!tr.length) try { tr = JSON.parse(localStorage.getItem('airplanning.traccia') || '[]'); } catch { tr = []; }
+  if (!tr.length) tr = lsJSON('airplanning.traccia', []);
   if (!tr.length) { showFlyMsg('Nessuna traccia registrata: la traccia si registra quando il GPS, lo strumento esterno o la simulazione sono attivi.'); return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([trackGpx(tr)], { type: 'application/gpx+xml' }));
   a.download = `traccia-${localDate(tr[0].t)}.gpx`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
@@ -3960,7 +4052,7 @@ function renderEmergency() {
     box.querySelector(`.txt[data-f="${CSS.escape(String(a.id))}"]`).innerHTML = `<b>${esc(a.icao || titleCaseIt(a.name))}</b> ${esc(aerodromeKind(a))}${freq ? ' · ' + esc(channelOf(freq.mhz)) : ''}<br>
       ${(d / NM).toFixed(1).replace('.', ',')} NM · ${deg3(brg - dec)}° M · ${Number.isFinite(h) ? (ok ? `<b class="ok">arrivi a ${Math.round(h)} ft</b>` : h > 0 ? `<b class="no">al limite: ${Math.round(h)} ft</b>` : '<b class="no">non raggiungibile</b>') : 'planata non calcolata'}`;
     const btn = box.querySelector(`[data-direct="${CSS.escape(String(a.id))}"]`), on = state.direct === a;
-    btn.textContent = on ? 'Annulla' : 'Diretto'; btn.classList.toggle('on', on);
+    btn.textContent = on ? 'Annulla diretto' : 'Diretto'; btn.classList.toggle('on', on);
   }
   box.querySelector('[data-m]').innerHTML = `<div><span class="freq">${esc(m.freq)}</span> ${esc(m.unit)} · transponder <b>${m.squawk}</b></div><div class="say">${esc(m.text)}</div>`;
   box.querySelector('[data-gnote]').textContent = glideNote();
@@ -3988,7 +4080,7 @@ $('emergBtn').addEventListener('click', () => {
 const LS_LOG = 'airplanning.diario';
 // ora del volo: simulata in simulazione, quella dell'ultima posizione col GPS
 const flyNow = () => (state.fly.source === 'sim' ? state.fly.simClock : state.fly.active && state.fly.fixT ? state.fly.fixT : Date.now());
-const logLoad = () => { try { return JSON.parse(localStorage.getItem(LS_LOG) || '[]'); } catch { return []; } };
+const logLoad = () => lsJSON(LS_LOG, []);
 function onTakeoff(t) {
   const tm = state.timers, f = state.fly;
   // carburante al decollo: quello del piano di volo (a bordo), se il pilota non l'ha cambiato qui
@@ -4192,7 +4284,7 @@ $('trafficBand').addEventListener('change', e => { state.trafficBand = Number(e.
 
 // ---------------------------------------------------------------- liste di controllo (copiate dal manuale dell'aereo)
 const LS_CHECKS = 'airplanning.liste';
-const checksAll = () => { try { return JSON.parse(localStorage.getItem(LS_CHECKS) || '{}'); } catch { return {}; } };
+const checksAll = () => lsJSON(LS_CHECKS, {});
 const checksText = () => checksAll()[currentAircraft().id] || '';
 // lista mostrata: l'indice resta dentro l'elenco anche se si cambia aereo o si accorcia il testo
 const checkLists = () => allLists(currentAircraft().id, checksText());
@@ -4341,7 +4433,7 @@ function openEmergencyChecklist() {
 // ---------------------------------------------------------------- rivedere il volo (dopo l'atterraggio)
 function lastTrack() {
   if (state.track.length) return state.track;
-  try { return JSON.parse(localStorage.getItem('airplanning.traccia') || '[]'); } catch { return []; }
+  return lsJSON('airplanning.traccia', []);
 }
 function startReview() {
   const tr = lastTrack();
@@ -4475,6 +4567,8 @@ window.__airplanning = {
   },
   follow: () => ({ follow: state.fly.follow, k: state.fly.followK, btn: $('recenterBtn').getAttribute('aria-pressed') }),
   camTarget: () => controls.target.toArray(),
+  // punti della rotta sullo schermo (px) e area libera dai pannelli: per verificare l'inquadratura
+  routeScreen: () => { const W = view.clientWidth, H = view.clientHeight, y = yOf(cruise()); return { W, H, ins: visibleInsets(), pts: state.route.map(p => { const l = state.proj.toLocal(p.lon, p.lat), v = new THREE.Vector3(l.x, y, l.z).project(cam()); return [Math.round((v.x + 1) / 2 * W), Math.round((1 - v.y) / 2 * H)]; }) }; },
   visibleNames: () => visibleAirspaces().map(a => a.name),
   // due tocchi nello stesso punto della carta (vista dall'alto): nomi e quote inferiori degli spazi scelti
   pickTest(lon, lat) {

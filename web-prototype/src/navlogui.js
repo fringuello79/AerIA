@@ -1,7 +1,7 @@
 // AerIA VFR · © 2026 fringuello79 (Avezzano). Tutti i diritti riservati.
 // Vista «Piano di volo»: modulo compilabile sul modello dell'Aeroclub dei Marsi, stampa, salvataggio, GPX.
 // Riceve dall'app solo funzioni e dati (ctx): nessun calcolo di sicurezza qui, solo presentazione.
-import { computeNavlog, alternateLeg, fuelPlan, weightBalance, planChecks, planToJson, planFromJson, routeToGpx, routeFromGpx,
+import { computeNavlog, alternateLeg, fuelPlan, weightBalance, planChecks, planToJson, planFromJson, routeToGpx, routeFromGpx, routeName,
   msaForLeg, decl, decimalYear, fmtHM, clock, FORM_ACM, REFERENCE_AIRCRAFT, KMH_PER_KT } from './navlog.js';
 import { VERSION } from './version.js';
 
@@ -212,7 +212,7 @@ export function renderNavlog(root, ctx) {
   root.querySelectorAll('[data-p]').forEach(el => el.addEventListener('change', () => { set(el.dataset.p, el.value); if (el.dataset.p === 'load.fuelL') el.blur(); ctx.changed(); }));
   root.querySelector('[data-act="print"]').onclick = () => { buildPrint(ctx.printRoot, result, st, ctx, plan, wxDep, wxDest); window.print(); };
   root.querySelector('[data-act="save"]').onclick = () => ctx.download(`piano-${(st.from || 'volo').replace(/\W+/g, '_')}-${ctx.date()}.json`, planToJson({ route, state: st, aircraft: ac, cruiseFt: ctx.cruise(), date: ctx.date() }), 'application/json');
-  root.querySelector('[data-act="gpx"]').onclick = () => ctx.download(`rotta-${ctx.date()}.gpx`, routeToGpx(route, `${st.from || ''} - ${st.to || ''}`), 'application/gpx+xml');
+  root.querySelector('[data-act="gpx"]').onclick = () => ctx.download(`rotta-${ctx.date()}.gpx`, routeToGpx(route, routeName(route, st.from, st.to)), 'application/gpx+xml');
   root.querySelector('[data-act="newac"]').onclick = () => { const a = { ...structuredClone(ac), ref: false, id: `ac${Date.now()}`, name: `Nuovo aereo (da ${ac.name})` }; nl.aircraft.push(a); st.aircraftId = a.id; save(LS_AC, nl.aircraft.filter(x => !x.ref)); save(LS_PLAN, st); ctx.changed(); };
   root.querySelector('[data-act="open"]').onchange = async e => {
     const f = e.target.files[0];
@@ -227,7 +227,7 @@ export function renderNavlog(root, ctx) {
         save(LS_AC, nl.aircraft.filter(a => !a.ref)); save(LS_PLAN, st);
         ctx.setRoute(p.route, p.cruiseFt);
       }
-    } catch (err) { ctx.error(`File non letto: ${err.message}`); }
+    } catch (err) { ctx.error(`File «${f.name}» non letto: ${err.message}.`); }
   };
   return result;
 }

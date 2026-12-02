@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { nearestOnRing, sideOf, airspacesAround, isNear, isEmphasised, exitTimeS, terrainAlertConfig, filterTerrainEvents,
-  call500Step, safeHereFt, safeRouteFt, aglShown, nearSpeech, emphasisIds } from '../web-prototype/src/alerts.js';
+  call500Step, safeHereFt, safeRouteFt, aglShown, nearSpeech, emphasisIds, flightDate } from '../web-prototype/src/alerts.js';
 import { destPoint, distM } from '../web-prototype/src/geo.js';
 
 const flat = { elevFt: () => 2000 };
@@ -135,4 +135,13 @@ test('spazi evidenziati con isteresi', () => {
   ids = emphasisIds(ids, [x('a', 6.2, 0)]); assert.deepEqual([...ids], []);
   // al massimo 8
   assert.equal(emphasisIds(new Set(), Array.from({ length: 12 }, (_, i) => x(`s${i}`, 1, 0))).size, 8);
+});
+
+test('regole del giorno in volo: con GPS vale oggi, in simulazione la data del piano (0.24.0)', () => {
+  const base = { planDate: '2026-12-06', today: '2026-12-02' };   // piano per domenica, oggi mercoledì
+  assert.equal(flightDate({ ...base, active: true, source: 'gps' }), '2026-12-02');
+  assert.equal(flightDate({ ...base, active: true, source: 'ext' }), '2026-12-02');
+  assert.equal(flightDate({ ...base, active: true, source: 'sim' }), '2026-12-06');
+  assert.equal(flightDate({ ...base, active: false, source: null }), '2026-12-06');
+  assert.equal(flightDate({ ...base, active: true, source: 'gps', today: '' }), '2026-12-06');
 });

@@ -8,7 +8,56 @@ Ogni versione indica il commit da cui è stata creata. Il repository pubblico `f
 0.20.0 (8/11/2026) da un solo commit: le versioni precedenti restano descritte qui, senza commit né pagina di rilascio. Il workflow «App Android» crea in automatico l'etichetta
 (tag) `vX.Y.Z` su quel commit e, per la versione più recente, la pagina di rilascio su GitHub con l'APK.
 
-## [0.23.2] - 2026-11-22
+## [0.24.0] - 2026-12-02
+
+Revisione critica del programma: prima con l'occhio di un pilota esperto (visualizzazione, risposta, intuitività,
+stile), poi con quello di un programmatore (prove di rottura, file guasti, dati salvati rovinati, casi limite). Le
+correzioni sotto sono verificate con prove automatiche nuove (`tools/shot_024.py`, 18 controlli) oltre a tutte quelle
+precedenti.
+
+### Correzioni gravi
+- **Avvio bloccato da dati salvati guasti:** se le preferenze nel dispositivo valevano `null` (file scritto a metà,
+  versione diversa) l'app non partiva. Ora preferenze, liste di controllo, diario e traccia si leggono controllando il
+  tipo: un dato guasto si ignora e l'app parte.
+- **Tasto «indietro» di Android:** chiudeva l'app, anche in volo. Ora chiude la finestra aperta (guida, dettaglio del
+  semaforo, colonna d'aria, impostazioni, liste, selezione, pannello sul telefono); in volo chiede una seconda pressione
+  entro 3 secondi; altrimenti mette l'app in secondo piano senza chiuderla, così rotta e volo restano dove sono.
+- **Carta non centrata nello spazio libero in «Volo» e sul telefono:** i margini dei pannelli scritti in CSS come
+  `calc()` o `min()` venivano letti come 0. Ora si misurano in pixel: in volo l'aereo (2D) e il punto 4 km avanti (3D)
+  stanno al centro della parte di carta visibile sopra barra e profilo, come previsto.
+- **Fascia vuota in cima alla carta in «Volo»:** con barra e profilo opachi in basso Chrome scartava, per un errore
+  di conteggio capovolto, una fascia della carta alta quanto loro, ma in alto (in 3D sembrava cielo, in 2D era vuota).
+  Barra e profilo ora sono opachi al 99,5 %: a occhio identici, e la carta è disegnata tutta.
+- **Regole del giorno in volo:** con il GPS o uno strumento esterno valgono la data di oggi (limite VDS dei festivi,
+  luce), anche se la data del piano è un'altra o l'app è rimasta aperta dalla sera prima. In simulazione resta la data
+  del piano.
+
+### Correzioni
+- **Quota di crociera** fuori misura (negativa, oltre 30.000 ft) riportata nei limiti, anche nel campo.
+- **File guasti:** piano di volo, GPX e spazi aerei danneggiati danno un messaggio in italiano con il nome del file
+  invece di errori tecnici in inglese; piani con coordinate impossibili o meno di due punti rifiutati; parti accessorie
+  guaste (aereo, impostazioni, quota) scartate senza perdere la rotta.
+- **Nome della rotta nel GPX:** era « - » senza partenza e arrivo; ora «Partenza – Arrivo» o primo e ultimo punto.
+- **Semaforo in simulazione:** al primo istante diceva «Posizione spenta».
+- **Rotta aperta da file inquadrata tutta;** l'inquadratura in 3D verifica sullo schermo che ogni punto stia
+  nell'area libera (in prospettiva i punti vicini apparivano più larghi e uno poteva restare fuori).
+
+### Visualizzazione e uso
+- **Telefono:** entrando in «Volo» il pannello degli avvisi non copre più tutta la carta (si apre col fumetto); i
+  messaggi brevi compaiono in basso sulla carta invece di aprire il pannello; il semaforo mostra pallino e nome (lo
+  stato scritto solo per le voci rosse); semaforo, avviso grande e comandi della carta stanno sotto la barra strumenti, che
+  sul telefono è su due righe (prima la coprivano).
+- **Esc** chiude la finestra più in alto, una per volta; dentro un campo esce dal campo.
+- **In volo il riepilogo del piano** scende sotto gli avvisi del momento e si riduce a una riga («Piano: …»).
+- **Interruttori della barra di volo** (Scia, Campi, Ferma sim.) accesi con tinta leggera e barra sotto: non si
+  confondono più con l'azione principale piena («Avvia GPS»).
+- **Etichetta dei limiti** di uno spazio vicino non più doppia quando il nome dello spazio è già lì accanto (spazi
+  piccoli come LI-P247).
+- **Rilievo colorato in volo** un po' meno coprente (rosso 66 %, giallo 56 %): si leggono meglio rilievo, strade e nomi.
+- **Colonna d'aria** non più sopra i comandi della carta; **emergenza**: «Annulla diretto» invece di «Annulla».
+- **Profilo vuoto** con un suolo stilizzato e due righe al centro invece di un'area bianca con una riga in alto.
+
+## [0.23.2] - 2026-11-22 · commit 386172e82820e16f87f9582459304047b4d7ae65
 
 Dal primo rapporto di diagnosi del tablet di prova (Lenovo TB125FU, Mali-G52, Android 13): ricevitore GPS presente,
 28 satelliti visti e nessuno usato dopo oltre due minuti; carta a 30 fotogrammi al secondo con picchi di 83 ms;

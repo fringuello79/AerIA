@@ -148,3 +148,10 @@ export function aglShown(aglFt, uncFt = 0) {
   if (aglFt > 0 && u > 0 && u >= aglFt / 2) return { text: 'incerto', ok: false, uncFt: Math.round(u) };
   return { text: `${Math.round(aglFt)} ft`, ok: true, uncFt: Math.round(u) };
 }
+
+// Data delle regole del giorno in volo (limite VDS dei festivi, luce): con posizione reale (GPS o strumento esterno)
+// vale la data di oggi, anche se il piano è per un altro giorno o l'app è rimasta aperta dalla sera prima; in
+// simulazione e a terra resta la data del piano (0.24.0).
+export function flightDate({ planDate, today, active, source }) {
+  return active && source && source !== 'sim' && today ? today : planDate;
+}

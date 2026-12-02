@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { windTriangle, tasFromIas, decl, decimalYear, computeNavlog, alternateLeg, fuelPlan, weightBalance, planChecks,
-  planToJson, planFromJson, routeToGpx, routeFromGpx, msaForLeg, clock, fmtHM, FORM_ACM, GOLF_ACM, KMH_PER_KT } from '../web-prototype/src/navlog.js';
+  planToJson, planFromJson, routeToGpx, routeFromGpx, routeName, msaForLeg, clock, fmtHM, FORM_ACM, GOLF_ACM, KMH_PER_KT } from '../web-prototype/src/navlog.js';
 
 const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg ?? ''} ${a} invece di ${b}`);
 const D = JSON.parse(readFileSync(new URL('../web-prototype/data/marsica/declination.json', import.meta.url)));
@@ -107,6 +107,28 @@ test('salvataggio e GPX: andata e ritorno', () => {
   // GPX con soli waypoint, come quelli di molti programmi
   const w = routeFromGpx('<gpx><wpt lat="42.0" lon="13.0"><name>X</name></wpt><wpt lat="42.1" lon="13.1"/></gpx>');
   assert.deepEqual(w.map(p => p.name), ['X', 'P2']);
+});
+
+test('file di piano guasti: errori in italiano, mai messaggi tecnici (0.24.0)', () => {
+  const msg = t => { try { planFromJson(t); return 'nessun errore'; } catch (e) { return e.message; } };
+  assert.match(msg('{"format":'), /danneggiato o incompleto/);
+  for (const t of ['null', '[]', '"x"', '{"format":"airplanning-piano","plan":null}', '{"format":"airplanning-piano","plan":{"route":{}}}'])
+    assert.match(msg(t), /non è un file di piano/, t);
+  assert.match(msg('{"format":"airplanning-piano","plan":{"route":[null,{"lat":1,"lon":2}]}}'), /coordinate non valide/);
+  assert.match(msg('{"format":"airplanning-piano","plan":{"route":[{"lat":91,"lon":2},{"lat":1,"lon":2}]}}'), /coordinate non valide/);
+  assert.match(msg('{"format":"airplanning-piano","plan":{"route":[{"lat":1,"lon":2}]}}'), /almeno due punti/);
+  // parti accessorie guaste si scartano senza bloccare la rotta
+  const p = planFromJson(JSON.stringify({ format: 'airplanning-piano', plan: { route, state: null, aircraft: 'x', cruiseFt: -5 } }));
+  assert.equal(p.route.length, route.length); assert.equal(p.state, undefined); assert.equal(p.aircraft, undefined); assert.equal(p.cruiseFt, undefined);
+  assert.throws(() => routeFromGpx('<gpx><rtept lat="95" lon="13"/><rtept lat="42" lon="13"/></gpx>'), /coordinate non valide/);
+});
+
+test('nome della rotta nel GPX: mai « - » vuoto (0.24.0)', () => {
+  const r = [{ name: 'LIAU' }, { name: 'P2' }, { name: 'LIQN' }];
+  assert.equal(routeName(r, 'Avezzano', 'Rieti'), 'Avezzano – Rieti');
+  assert.equal(routeName(r, '', ''), 'LIAU – LIQN');
+  assert.equal(routeName(r, ' ', 'Rieti'), 'LIAU – Rieti');
+  assert.equal(routeName([], '', ''), 'Rotta AerIA VFR');
 });
 
 test('quota minima di sicurezza: campionamento fitto trova la cima', () => {
