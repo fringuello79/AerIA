@@ -4,12 +4,14 @@
 // l'impronta SHA-256 pubblicata e lo installa Android, sempre con la conferma del pilota. Senza rete non succede
 // nulla: il programma funziona con i dati del pacchetto installato.
 
-// Canali in ordine: il primo è il repository pubblico che contiene solo le versioni pubblicate (il codice resta
-// privato); il secondo è il repository del programma, usabile solo se un giorno diventerà pubblico.
+// Canale degli aggiornamenti: le pagine di rilascio del repository pubblico di AerIA. Si accettano solo APK
+// pubblicati da fringuello79 (stesso controllo nel modulo Android AggiornamentiPlugin).
 export const UPDATE_CHANNELS = [
   'https://api.github.com/repos/fringuello79/AerIA/releases?per_page=10',
 ];
 export const CHECK_EVERY_MS = 6 * 3600e3;
+// indirizzo di un allegato di rilascio pubblicato da fringuello79 su GitHub
+export const OFFICIAL_ASSET = /^https:\/\/github\.com\/fringuello79\/[^/]+\/releases\/download\//;
 
 // «v0.18.0», «0.18.0+57» → [0, 18, 0]; null se non è un numero di versione
 export function parseVersion(s) {
@@ -39,7 +41,7 @@ export function pickUpdate(releases, current) {
     if (!rel || rel.draft) continue;
     const ver = parseVersion(rel.tag_name) && rel.tag_name.replace(/^v/, '');
     if (!ver) continue;
-    const apk = (rel.assets || []).find(a => /\.apk$/i.test(a.name || '') && a.browser_download_url);
+    const apk = (rel.assets || []).find(a => /\.apk$/i.test(a.name || '') && OFFICIAL_ASSET.test(a.browser_download_url || ''));
     if (!apk) continue;
     if (!(compareVersions(ver, current) > 0)) continue;
     if (best && !(compareVersions(ver, best.version) > 0)) continue;

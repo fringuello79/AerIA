@@ -33,6 +33,8 @@ export function check(root = '.') {
   const log = parseChangelog(readFileSync(`${root}/CHANGELOG.md`, 'utf8'));
   const errs = [];
   if (pkg !== app) errs.push(`package.json (${pkg}) e web-prototype/src/version.js (${app}) non coincidono`);
+  const readme = /Versione attuale: \*\*(\d+\.\d+\.\d+)\*\*/.exec(readFileSync(`${root}/README.md`, 'utf8'))?.[1];
+  if (readme !== pkg) errs.push(`README.md indica la versione ${readme} invece di ${pkg}`);
   if (!log.length || log[0].version !== pkg) errs.push(`la prima versione di CHANGELOG.md (${log[0]?.version}) non è quella di package.json (${pkg})`);
   for (let i = 1; i < log.length; i++) {
     if (cmp(log[i - 1].version, log[i].version) <= 0) errs.push(`CHANGELOG.md: ${log[i - 1].version} dovrebbe venire dopo ${log[i].version}`);

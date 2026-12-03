@@ -8,7 +8,34 @@ Ogni versione indica il commit da cui è stata creata. Il repository pubblico `f
 0.20.0 (8/11/2026) da un solo commit: le versioni precedenti restano descritte qui, senza commit né pagina di rilascio. Il workflow «App Android» crea in automatico l'etichetta
 (tag) `vX.Y.Z` su quel commit e, per la versione più recente, la pagina di rilascio su GitHub con l'APK.
 
-## [0.24.0] - 2026-12-02
+## [0.25.0] - 2026-12-04
+
+Audit complessivo del Consulente Multidisciplinare (rapporto completo nel progetto: «Audit CM 0.24.0»). Le correzioni
+sotto sono quelle che non cambiano il modo di usare l'app; le proposte nuove entrano in questa stessa versione dopo
+l'approvazione di Ale.
+
+### Sicurezza
+- **APK di rilascio al posto di quello di prova:** fino alla 0.24.0 si distribuiva la compilazione «debug», che lascia
+  ispezionare la WebView e leggere i dati dell'app collegando il tablet a un computer via USB. Ora si distribuisce la
+  compilazione di rilascio, con la stessa chiave e lo stesso identificativo: si installa sopra le versioni precedenti
+  senza perdere piani, profili e liste. Il workflow controlla che l'APK non sia ispezionabile.
+- **Aggiornamento automatico più stretto:** si accettano solo APK allegati ai rilasci di fringuello79 su GitHub (prima
+  bastava un indirizzo qualsiasi di github.com) e solo con impronta SHA-256 pubblicata, sia nella pagina sia nel modulo
+  Android. Prova automatica nuova.
+- **Segnalazione delle vulnerabilità:** nuovo `SECURITY.md` con il modo riservato di segnalarle.
+
+### Accessibilità
+- Schede del pannello destro (Avvisi, Meteo, Spazio): il pulsante di chiusura stava dentro l'elenco delle schede, errore
+  segnalato come critico dal controllo automatico WCAG (axe-core). Ora le schede hanno un elenco proprio.
+
+### Dati e manutenzione
+- **Pacchetto dati mensile:** il 3/12/2026 è fallito perché entrambi i server Overpass rispondevano 504. Aggiunta una
+  terza istanza pubblica (Private.coffee), ammessa per qualsiasi progetto.
+- **README** fermo alla 0.22.0 e a «169 test»: corretto, e il controllo della versione (`tools/rilascio.mjs
+  --controlla`) ora verifica anche il README.
+- Commento superato nel modulo degli aggiornamenti («il codice resta privato»): il repository è pubblico.
+
+## [0.24.0] - 2026-12-02 · commit ef872527986365398eacbc02c087facd3fbd6a03
 
 Revisione critica del programma: prima con l'occhio di un pilota esperto (visualizzazione, risposta, intuitività,
 stile), poi con quello di un programmatore (prove di rottura, file guasti, dati salvati rovinati, casi limite). Le

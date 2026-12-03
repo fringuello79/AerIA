@@ -58,10 +58,14 @@ public class AggiornamentiPlugin extends Plugin {
         final String url = call.getString("url", "");
         final String atteso = call.getString("sha256", "").toLowerCase(Locale.ROOT);
         final String nome = call.getString("nome", "aggiornamento.apk").replaceAll("[^A-Za-z0-9._-]", "_");
-        // solo GitHub su https: l'indirizzo arriva dalla pagina di rilascio, non da altre fonti
-        if (!url.startsWith("https://github.com/") && !url.startsWith("https://objects.githubusercontent.com/")
-                && !url.startsWith("https://release-assets.githubusercontent.com/")) {
+        // solo i rilasci di fringuello79 su GitHub, in https (i reindirizzamenti di GitHub verso i suoi server dei file
+        // sono seguiti dalla connessione); impronta SHA-256 obbligatoria: senza, il file non si può verificare
+        if (!url.startsWith("https://github.com/fringuello79/") || !url.contains("/releases/download/")) {
             call.reject("indirizzo di scaricamento non ammesso");
+            return;
+        }
+        if (!atteso.matches("[0-9a-f]{64}")) {
+            call.reject("impronta SHA-256 non pubblicata: aggiornamento non verificabile");
             return;
         }
         new Thread(() -> {
@@ -96,7 +100,7 @@ public class AggiornamentiPlugin extends Plugin {
                 }
                 StringBuilder hex = new StringBuilder();
                 for (byte b : md.digest()) hex.append(String.format("%02x", b));
-                if (!atteso.isEmpty() && !atteso.equals(hex.toString())) {
+                if (!atteso.equals(hex.toString())) {
                     out.delete();
                     throw new Exception("impronta SHA-256 diversa da quella pubblicata: file scartato");
                 }

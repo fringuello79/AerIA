@@ -87,7 +87,10 @@ def get(url, **kw):
 
 # ---------------------------------------------------------------- OpenStreetMap (Overpass)
 SKIP_OSM = bool(os.environ.get("SKIP_OSM"))
-OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"]
+# Istanze pubbliche elencate nel wiki di OpenStreetMap; la terza (Private.coffee) ammette l'uso in qualsiasi progetto.
+# Il 3/12/2026 il pacchetto mensile è fallito per un errore 504 di entrambe le prime due.
+OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter",
+            "https://overpass.private.coffee/api/interpreter"]
 BB = f"{LAT0},{LON0},{LAT1},{LON1}"
 
 

@@ -776,10 +776,12 @@ input[type="checkbox"], #wpList input[type="checkbox"], #wpList .meta label.air 
     <div id="profileWrap"><canvas id="profile" aria-label="Profilo verticale"></canvas><button type="button" class="ptoggle" id="profToggle">Profilo ▾</button></div>
 
     <aside class="panel right" aria-label="Avvisi">
-      <div class="tabs" role="tablist">
+      <div class="tabs">
+        <div role="tablist" aria-label="Pannello informazioni" style="display:contents">
         <button type="button" role="tab" data-rtab="warn" aria-selected="true">Avvisi <span id="warnCount"></span></button>
         <button type="button" role="tab" data-rtab="wx" aria-selected="false" class="plan-only">Meteo</button>
         <button type="button" role="tab" data-rtab="info" aria-selected="false" class="plan-only">Spazio</button>
+        </div>
         <button class="xbtn" type="button" id="closeRight" aria-label="Chiudi il pannello" title="Chiudi il pannello" style="align-self:center"><svg class="ic"><use href="#i-right"/></svg></button>
       </div>
       <div class="pbody">

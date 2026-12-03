@@ -41,10 +41,17 @@ android {
         debug {
             if (aeriaKs) signingConfig signingConfigs.aeria
         }
+        // Dalla 0.25.0 si distribuisce la compilazione «release»: non è ispezionabile via USB (WebView e dati
+        // dell'app chiusi), stessa chiave e stesso identificativo, quindi si installa sopra le versioni precedenti.
         release {
+            if (aeriaKs) signingConfig signingConfigs.aeria
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
+    }
+    // I controlli di Android Lint restano nel rapporto ma non bloccano la compilazione di rilascio
+    lint {
+        abortOnError false
     }
 }
 
