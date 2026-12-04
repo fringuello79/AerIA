@@ -20,6 +20,13 @@ import pathlib
 
 from playwright.async_api import async_playwright
 
+
+async def menu(pg, sel):
+    """Comandi della barra di volo spostati nel menu «Altro» dalla 0.25.0: lo apre se serve."""
+    if not await pg.is_visible(sel) and await pg.is_visible("#moreBtn"):
+        await pg.click("#moreBtn")
+    await pg.click(sel)
+
 HERE = pathlib.Path(__file__).parent
 A = "window.__airplanning"
 CELANO = (13.55778, 42.05167)
@@ -148,7 +155,7 @@ async def main():
         await pg.wait_for_timeout(1500)
         await pg.evaluate(f"{A}.setView('fly')")
         await pg.select_option("#simSpeed", "16") if await pg.is_visible("#simSpeed") else None
-        await pg.click("#simBtn")
+        await menu(pg, "#simBtn")
         await pg.wait_for_timeout(12000)
         st = await pg.evaluate(f"(() => {{ const f = {A}.state.fly; return {{ trk: f.trk, disp: f.disp && f.disp.trk, pos: !!f.pos }}; }})()")
         diff = abs(((st["trk"] - (st["disp"] or 0) + 540) % 360) - 180)
@@ -167,13 +174,13 @@ async def main():
         check(bar["rows"] == 1 and abs(bar["gap"]) <= 1, f"comandi del volo su una riga ({bar['n']} tasti) appoggiati sopra il profilo")
         check(bar["over"] <= 1, f"tutti i tasti del volo stanno nella riga col pannello destro aperto (eccedenza {bar['over']} px)")
         await pg.screenshot(path=str(HERE / "v0181-volo.png"))
-        await pg.click("#trailBtn")
+        await menu(pg, "#trailBtn")
         await pg.wait_for_timeout(300)
         check(await pg.evaluate(f"{A}.groups.trail.children.length") == 0 and await pg.get_attribute("#trailBtn", "aria-pressed") == "false", "scia spenta dal tasto")
-        await pg.click("#trailBtn")
+        await menu(pg, "#trailBtn")
         await pg.wait_for_timeout(300)
         check(await pg.evaluate(f"{A}.groups.trail.children.length") == 1, "scia riaccesa")
-        await pg.click("#simBtn")
+        await menu(pg, "#simBtn")
         await b.close()
 
     print("\n" + ("Tutte le prove superate, nessun errore JavaScript." if not errors else "ERRORI:\n" + "\n".join(errors)))

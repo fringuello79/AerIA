@@ -23,6 +23,18 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- bollettino NOTAM condiviso da un'altra app (ENAV Self Briefing, file, posta): PDF o testo (0.25.0) -->
+            <intent-filter android:label="Bollettino NOTAM in AerIA">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/pdf" />
+            </intent-filter>
+            <intent-filter android:label="Bollettino NOTAM in AerIA">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+
         </activity>
 
         <provider
@@ -43,6 +55,9 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+    <!-- Fotocamera solo per leggere il codice QR di una rotta (0.25.0): Android chiede il permesso al primo uso -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <!-- Aggiornamento dell'app: Android chiede sempre conferma prima di installare -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Android 11 e successivi: per usare la sintesi vocale l'app deve dichiarare che cerca il servizio TTS -->

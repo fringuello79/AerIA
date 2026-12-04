@@ -184,7 +184,7 @@ body.right-closed .main { --vr: 0px; }
 body.prof-closed .main { --vb: 30px; }
 body.view-radio .main, body.view-navlog .main { --vb: 0px; }
 /* altezza del profilo (--pb) e, in «Volo», la striscia dei comandi sotto la carta (--fbh): la carta usa tutto il resto */
-.main { --pb: var(--ph); --fbh: 58px; }
+.main { --pb: var(--ph); --fbh: 64px; }
 body.prof-closed .main { --pb: 30px; }
 body.view-fly .main { --vb: calc(var(--pb) + var(--fbh)); }
 #view { position: absolute; inset: 0; background: linear-gradient(to bottom, var(--sky-top) 0%, var(--horizon) 55%, var(--horizon) 100%); }
@@ -425,6 +425,24 @@ body.theme-night .checks .c-g { border-left-color: #7fe07a; } body.theme-night .
 .barbtn.heartbtn:hover span { color: var(--bar-ink); }
 .supportdlg { position: fixed; inset: 0; z-index: 75; background: rgba(0, 0, 0, .45); display: flex; align-items: center; justify-content: center; padding: 12px; }
 .supportdlg[hidden] { display: none; }
+.supportdlg [data-qp] { display: none; }
+.supportdlg[data-mode="show"] [data-qp="show"], .supportdlg[data-mode="scan"] [data-qp="scan"], .supportdlg[data-mode="confirm"] [data-qp="confirm"] { display: block; }
+.qrimg { background: #fff; padding: 10px; border-radius: var(--r); width: min(420px, 100%, 62vh); margin: 4px auto 10px; }
+.qrimg svg { display: block; width: 100%; height: auto; }
+.qrcam { position: relative; width: min(480px, 100%); margin: 4px auto 8px; background: #000; border-radius: var(--r); overflow: hidden; aspect-ratio: 4 / 3; }
+.qrcam video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.qrcam .qrframe { position: absolute; inset: 14%; border: 3px solid rgba(255, 255, 255, .85); border-radius: 10px; box-shadow: 0 0 0 999px rgba(0, 0, 0, .25); }
+.qrrow { margin-top: 8px; gap: 8px; }
+.qrbox .shead > .ic { color: var(--accent); fill: none; }
+.sumnote { margin-left: auto; font-weight: 500; font-size: .82em; color: var(--muted); }
+.notamlist { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.notamlist .nt { border: 1px solid var(--line); border-left: 4px solid var(--muted); border-radius: var(--r); padding: 6px 8px; font-size: .9em; }
+.notamlist .nt b { font-variant-numeric: tabular-nums; }
+.notamlist .nt .when { color: var(--muted); font-size: .9em; }
+.notamlist .nt details { margin-top: 2px; } .notamlist .nt summary { cursor: pointer; color: var(--accent); }
+.notamlist .nt pre { white-space: pre-wrap; font: inherit; margin: 4px 0 0; }
+.notamlist .nt.off { opacity: .55; }
+.qrrow .btn { flex: 1 1 0; }
 .supportdlg .srow [hidden] { display: none; }
 .supportdlg .sbox { width: min(560px, 100%); max-height: calc(100% - 24px); overflow: auto; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); padding: 12px 16px 14px; font-size: 14px; line-height: 1.5; }
 .supportdlg .shead { display: flex; align-items: center; gap: 8px; margin: -2px -6px 6px 0; }
@@ -441,8 +459,9 @@ body.theme-night .checks .c-g { border-left-color: #7fe07a; } body.theme-night .
 .updbanner .bar i { display: block; height: 100%; background: var(--accent); width: 0; }
 .logt { width: 100%; border-collapse: collapse; font-size: .9em; font-variant-numeric: tabular-nums; margin: 4px 0 8px; }
 .logt th, .logt td { text-align: left; padding: 3px 4px; border-bottom: 1px solid var(--line); }
-.flybar .btn.sos { background: var(--crit); color: #fff; border-color: var(--crit); font-weight: 700; }
-.flybar .btn.sos.on { outline: 3px solid #fff; outline-offset: -6px; }
+/* Emergenza: bordo rosso a riposo, piena solo quando è attiva (il rosso pieno resta per gli avvisi veri) */
+.flybar .btn.sos { background: var(--panel); color: var(--crit); border: 2px solid var(--crit); font-weight: 700; }
+.flybar .btn.sos.on { background: var(--crit); color: #fff; outline: 3px solid #fff; outline-offset: -6px; }
 .flybar .btn .ic { margin-right: 4px; }
 /* interruttori accesi (Scia, Campi…): tinta leggera e barra sotto, distinti dall'azione principale piena (0.24.0) */
 .flybar .btn.on:not(.sos):not(.primary) { background: color-mix(in srgb, var(--accent) 15%, var(--panel)); color: var(--accent); border-color: var(--accent); box-shadow: inset 0 -3px 0 var(--accent); }
@@ -499,7 +518,18 @@ body.settings-open .sheet { display: flex; }
 /* comandi del volo: una sola riga in una striscia sotto la carta (sopra il profilo), non sopra la carta */
 .flybar { left: var(--vl); right: var(--vr); bottom: var(--pb); height: var(--fbh); display: none; gap: 6px; flex-wrap: nowrap; align-items: center;
   padding: 0 8px; background: var(--panel); border-top: 1px solid var(--line); overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; z-index: 9; }
-.flybar .btn { flex: 1 0 auto; min-height: 46px; height: 46px; padding: 0 10px; font-size: .92em; white-space: nowrap; box-shadow: none; }
+.flybar .btn { flex: 1 1 0; min-width: 0; min-height: 52px; height: 52px; padding: 0 10px; font-size: 1em; font-weight: 600; white-space: nowrap; box-shadow: none; }
+.flybar .btn.more { flex: 0 0 auto; }
+.flybar .btn.more[aria-expanded="true"] { background: color-mix(in srgb, var(--accent) 15%, var(--panel)); color: var(--accent); border-color: var(--accent); }
+.flybar .btn.more.dot::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-left: 6px; }
+/* menu «Altro»: sopra la striscia dei comandi, a destra; due colonne di pulsanti grandi */
+.flymore { right: calc(var(--vr) + 8px); bottom: calc(var(--pb) + var(--fbh) + 6px); display: grid; grid-template-columns: repeat(2, minmax(150px, 1fr)); gap: 8px; padding: 10px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); z-index: 13; }
+.flymore[hidden] { display: none; }
+.flymore .btn { min-height: 50px; justify-content: flex-start; font-weight: 600; }
+.flymore .btn.on { background: color-mix(in srgb, var(--accent) 15%, var(--panel)); color: var(--accent); border-color: var(--accent); }
+.flymore label.btn { grid-column: 1 / -1; }
+body:not(.view-fly) .flymore { display: none; }
 .flybar label.btn { flex: 0 0 auto; }
 /* al centro della parte di carta non coperta dai pannelli (--vl, --vr), mai sotto un pannello */
 .alertbig { left: calc(var(--vl, 0px) + (100% - var(--vl, 0px) - var(--vr, 0px)) / 2); transform: translateX(-50%); top: 72px; max-width: calc((100% - var(--vl, 0px) - var(--vr, 0px)) * 0.9); box-sizing: border-box; display: none; background: var(--crit); color: #fff; padding: 10px 18px; border-radius: var(--r); font: 700 1.25em/1.2 var(--font); text-align: center; box-shadow: var(--shadow); cursor: pointer; }
@@ -637,6 +667,12 @@ input[type="checkbox"], #wpList input[type="checkbox"], #wpList .meta label.air 
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
   <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
   <symbol id="i-ridge" viewBox="0 0 24 24"><path d="M2 19l6-9 4 5 3-4 7 8z"/><path d="M2 8h20" stroke-dasharray="2 2"/></symbol>
+  <symbol id="i-sos" viewBox="0 0 24 24"><path d="M12 3.5l9 16H3z"/><path d="M12 10v4.5M12 17v.5"/></symbol>
+  <symbol id="i-field" viewBox="0 0 24 24"><path d="M9 21l1.5-18h3L15 21z"/><path d="M12 6v2M12 11v2M12 16v2"/></symbol>
+  <symbol id="i-voice" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18.5" cy="12" r="1.4"/></symbol>
+  <symbol id="i-qr" viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4z"/><path d="M14 14h2v2h-2zM18 14h2v2M14 18h2v2M18 18h2v2h-2"/></symbol>
+  <symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/><path d="M4 12h16"/></symbol>
   <symbol id="i-timer" viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5"/><path d="M12 13V9M10 2.5h4M18.5 6.5l1.3-1.3"/></symbol>
   <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/></symbol>
   <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
@@ -695,17 +731,21 @@ input[type="checkbox"], #wpList input[type="checkbox"], #wpList .meta label.air 
       <div class="overlay trafficalert" id="trafficAlert" role="alert"><span data-txt></span>
         <button type="button" class="btn" data-ta="show">Mostra</button><button type="button" class="btn" data-ta="mute">Sospendi 5 min</button><button type="button" class="btn" data-ta="close">Chiudi</button></div>
       <div class="overlay flybar">
-        <button class="btn sos" id="emergBtn" type="button">Emergenza</button>
+        <!-- in volo quattro azioni a portata di guanto; il resto in «Altro» (0.25.0) -->
+        <button class="btn sos" id="emergBtn" type="button"><svg class="ic"><use href="#i-sos"/></svg>Emergenza</button>
         <button class="btn primary" id="gpsBtn" type="button">Avvia GPS</button>
-        <button class="btn" id="simBtn" type="button">Simula</button>
-        <button class="btn" id="voiceBtn" type="button" aria-pressed="false">Voce</button>
-        <button class="btn" id="nearBtn" type="button" aria-pressed="false" title="Campi vicini">Campi</button>
-        <button class="btn" id="timerBtn" type="button"><svg class="ic"><use href="#i-timer"/></svg>Tempi</button>
-        <button class="btn" id="checkBtn" type="button">Liste</button>
-        <button class="btn" id="trailBtn" type="button" aria-pressed="true" title="Scia dell'aereo sulla carta">Scia</button>
-        <button class="btn" id="reviewBtn" type="button" title="Rivedi il volo">Rivedi</button>
-        <button class="btn" id="trackBtn" type="button" title="Salva la traccia del volo (GPX)">GPX</button>
-        <label class="btn expert-only" style="display:flex;align-items:center;gap:8px">Velocità
+        <button class="btn" id="nearBtn" type="button" aria-pressed="false" title="Campi vicini"><svg class="ic"><use href="#i-field"/></svg>Campi</button>
+        <button class="btn" id="voiceBtn" type="button" aria-pressed="false"><svg class="ic"><use href="#i-voice"/></svg>Voce</button>
+        <button class="btn more" id="moreBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="flyMore"><svg class="ic"><use href="#i-more"/></svg>Altro</button>
+      </div>
+      <div class="overlay flymore" id="flyMore" role="menu" aria-label="Altri comandi del volo" hidden>
+        <button class="btn" id="simBtn" type="button" role="menuitem">Simula</button>
+        <button class="btn" id="timerBtn" type="button" role="menuitem"><svg class="ic"><use href="#i-timer"/></svg>Tempi</button>
+        <button class="btn" id="checkBtn" type="button" role="menuitem"><svg class="ic"><use href="#i-list"/></svg>Liste</button>
+        <button class="btn" id="trailBtn" type="button" role="menuitemcheckbox" aria-pressed="true" title="Scia dell'aereo sulla carta">Scia</button>
+        <button class="btn" id="reviewBtn" type="button" role="menuitem" title="Rivedi il volo">Rivedi</button>
+        <button class="btn" id="trackBtn" type="button" role="menuitem" title="Salva la traccia del volo (GPX)">GPX</button>
+        <label class="btn expert-only" style="display:flex;align-items:center;gap:8px">Velocità sim.
           <select id="simSpeed" class="fld" style="height:34px;width:auto"><option value="1">1×</option><option value="4" selected>4×</option><option value="16">16×</option></select></label>
       </div>
     </div>
@@ -737,6 +777,7 @@ input[type="checkbox"], #wpList input[type="checkbox"], #wpList .meta label.air 
             <button class="btn icon" id="undoWp" type="button" aria-label="Annulla l'ultima modifica della rotta" title="Niente da annullare" disabled><svg class="ic"><use href="#i-back"/></svg></button>
             <button class="btn icon danger" id="clearWp" type="button" aria-label="Cancella la rotta" title="Cancella la rotta"><svg class="ic"><use href="#i-bin"/></svg></button>
           </div>
+          <div class="row qrrow"><button class="btn" id="qrShow" type="button" title="Mostra la rotta in un codice QR da inquadrare con un altro tablet"><svg class="ic"><use href="#i-qr"/></svg>Passa rotta</button><button class="btn" id="qrScan" type="button" title="Inquadra il codice QR di un altro tablet"><svg class="ic"><use href="#i-scan"/></svg>Ricevi rotta</button></div>
           <p class="note beginner-only" id="routeHint" style="margin-top:6px">Tocca «Aggiungi punti» e poi la carta, oppure cerca un campo, un punto o una località.</p>
           <form id="findForm" role="search">
             <input type="search" id="findQ" placeholder="Cerca campo, punto, località" aria-label="Cerca campo, punto di riporto, radioassistenza, località o vetta" autocomplete="off">
@@ -744,6 +785,15 @@ input[type="checkbox"], #wpList input[type="checkbox"], #wpList .meta label.air 
           <div id="findList" class="col"></div>
           <div id="wpList"></div>
         </section>
+
+        <details class="dsec" id="notamSec" open>
+          <summary><svg class="ic"><use href="#i-chev"/></svg>NOTAM <span class="sumnote" id="notamSum">non caricati</span></summary>
+          <div class="dbody">
+            <p class="note">Scarica il bollettino (PIB) da ENAV Self Briefing per la tua rotta e condividilo con AerIA, oppure aprilo qui (PDF o testo). Le aree dei NOTAM vanno su carta, profilo e controlli della rotta.</p>
+            <div class="row"><label class="btn primary">Apri il bollettino<input type="file" id="pibFile" accept="application/pdf,.pdf,text/plain,.txt" hidden></label><a class="btn" href="https://selfbriefing.enav.it" target="_blank" rel="noopener noreferrer">ENAV Self Briefing</a><button class="btn icon danger" id="pibClear" type="button" aria-label="Togli il bollettino" title="Togli il bollettino" hidden><svg class="ic"><use href="#i-bin"/></svg></button></div>
+            <div id="notamList" class="notamlist"></div>
+          </div>
+        </details>
 
         <details class="dsec">
           <summary><svg class="ic"><use href="#i-chev"/></svg>Pilota e aereo</summary>
@@ -959,6 +1009,13 @@ input[type="checkbox"], #wpList input[type="checkbox"], #wpList .meta label.air 
   <p><b>AerIA VFR è gratuito e completo, per tutti.</b><br>È un progetto in continua evoluzione, sviluppato nel tempo libero da fringuello79. Se ti è utile, puoi contribuire allo sviluppo con una donazione volontaria, di qualsiasi importo. Non sblocca niente e non è richiesta: è solo un grazie.</p>
   <p class="fine" id="supportHow"></p>
   <div class="srow"><a class="btn" id="supportProject" href="#" target="_blank" rel="noopener noreferrer">Pagina del progetto</a><span class="spacer"></span><a class="btn" id="supportPaypal" href="#" target="_blank" rel="noopener noreferrer">PayPal</a><a class="btn primary" id="supportSponsor" href="#" target="_blank" rel="noopener noreferrer" hidden><svg class="ic"><use href="#i-heart"/></svg>Diventa sponsor</a><button class="btn" type="button" data-s="close">Chiudi</button></div>
+</div></div>
+<div id="qrDlg" class="supportdlg" hidden><div class="sbox qrbox" role="dialog" aria-modal="true" aria-labelledby="qrTitle">
+  <div class="shead"><svg class="ic"><use href="#i-qr"/></svg><h2 id="qrTitle">Rotta con codice QR</h2><div class="spacer"></div><button class="xbtn" type="button" data-q="close" aria-label="Chiudi"><svg class="ic"><use href="#i-close"/></svg></button></div>
+  <div data-qp="show"><div id="qrImg" class="qrimg" role="img" aria-label="Codice QR della rotta"></div><p class="fine" id="qrShowTxt"></p></div>
+  <div data-qp="scan"><div class="qrcam"><video id="qrVideo" playsinline muted></video><span class="qrframe" aria-hidden="true"></span></div><p id="qrMsg" class="fine" aria-live="polite"></p>
+    <div class="srow"><label class="btn">Apri una foto del codice<input type="file" id="qrFile" accept="image/*" hidden></label></div></div>
+  <div data-qp="confirm"><p id="qrSum"></p><div class="srow"><span class="spacer"></span><button class="btn" type="button" data-q="close">Annulla</button><button class="btn primary" type="button" data-q="use">Usa questa rotta</button></div></div>
 </div></div>
 <div id="updBanner" class="updbanner" role="dialog" aria-live="polite" aria-label="Nuova versione"></div>
 <div id="printForm" aria-hidden="true"></div>

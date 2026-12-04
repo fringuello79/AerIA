@@ -10,9 +10,33 @@ Ogni versione indica il commit da cui è stata creata. Il repository pubblico `f
 
 ## [0.25.0] - 2026-12-04
 
-Audit complessivo del Consulente Multidisciplinare (rapporto completo nel progetto: «Audit CM 0.24.0»). Le correzioni
-sotto sono quelle che non cambiano il modo di usare l'app; le proposte nuove entrano in questa stessa versione dopo
-l'approvazione di Ale.
+Audit complessivo del Consulente Multidisciplinare (rapporto nel progetto: «Audit CM 0.24.0») e le quattro proposte
+approvate da Ale: bollettino NOTAM, taratura della quota a terra, rotta con codice QR, barra di volo a 4 azioni.
+Prove automatiche nuove: `tools/shot_025.py` (32 controlli, anche con fotocamera finta) e 18 test (NOTAM, codice QR,
+taratura, bollettino).
+
+### Novità
+- **NOTAM dal bollettino ENAV:** il bollettino (PIB) scaricato da ENAV Self Briefing si **condivide con AerIA** da
+  un'altra app (PDF o testo) o si apre nella nuova sezione «NOTAM» di «Pianifica». Il codice a regole legge ogni NOTAM
+  nel formato ICAO (riga Q, B), C), F), G)). Zone e avvisi diventano aree sulla carta, nel profilo, nei controlli della
+  rotta e negli avvisi in volo, nel giorno del volo. Prudenza: l'area è il cerchio della riga Q, di solito più grande
+  della zona vera; l'orario D) non si interpreta (vale tutto il periodo B)–C)); i NOTAM su tutta la FIR e quelli che il
+  programma non legge restano in elenco col testo. NOTAM di pista e campo di partenza e arrivo in «Pronto al volo».
+  Oltre 2 ore dal caricamento, o per un altro giorno, il bollettino va rifatto. Nessuna fonte non ufficiale.
+- **Taratura della quota a terra:** fermo sul campo, la quota GPS si confronta con l'elevazione del campo per almeno
+  15 secondi. Lo scarto misurato compare nel semaforo («Quota: tarata +40 ft») e allarga il margine degli avvisi; la
+  quota mostrata non si corregge (l'errore del GPS cambia nel tempo). Oltre 250 ft: quota GPS non affidabile.
+- **Rotta con codice QR:** «Passa rotta» la mostra in un codice (fino a 40 punti, quote e crociera, somma di controllo
+  CRC-32); sull'altro tablet «Ricevi rotta» la legge con la fotocamera o da una foto, senza rete. Si usa solo dopo la
+  conferma, mai in volo, e si annulla con «Annulla». Permesso della fotocamera chiesto da Android al primo uso.
+- **Barra di volo a 4 azioni + «Altro»:** Emergenza, Avvia GPS, Campi, Voce, pulsanti alti 52 px; Simula, Tempi,
+  Liste, Scia, Rivedi e GPX nel menu «Altro» (pallino se dentro c'è qualcosa di acceso; si chiude con Esc o «indietro»).
+  Emergenza col bordo rosso a riposo, piena solo quando è attiva. In simulazione il pulsante principale dice «Ferma sim.».
+- **Rilievo colorato solo davanti:** in volo rosso e giallo compaiono solo in un cono davanti all'aereo (5 minuti di
+  volo, da 5 a 20 km); il giallo è a righe. La montagna non è più «tutta rossa».
+
+### Librerie nuove (caricate solo quando servono)
+- qrcode-generator 1.5.2 (MIT), jsQR 1.4.0 (Apache 2.0), PDF.js 4.10.38 (Apache 2.0): `docs/terze-parti.md`.
 
 ### Sicurezza
 - **APK di rilascio al posto di quello di prova:** fino alla 0.24.0 si distribuiva la compilazione «debug», che lascia

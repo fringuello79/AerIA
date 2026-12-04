@@ -103,6 +103,10 @@ Proposta precedente (superata dalla decisione di Ale):
    per un aeroclub. Si integra solo una fonte con licenza scritta.
 3. **Mai**: estrarre dati da siti che non lo permettono; fonti che rilanciano NOTAM senza dire da dove.
 
+**Dalla 0.25.0 (4/12/2026)**: il bollettino ufficiale (PIB) di ENAV Self Briefing si condivide con AerIA o si apre da
+file (PDF o testo); il codice a regole lo legge (web-prototype/src/notam.js, tests/notam.test.js). È la via senza
+contratti e con dato ufficiale; la lettura automatica da un servizio resta in attesa delle risposte degli enti.
+
 ## Età dei dati (8/11/2026)
 
 - Il programma calcola il ciclo AIRAC del giorno del volo (date ICAO, ogni 28 giorni dal 2/1/2020) e lo confronta con

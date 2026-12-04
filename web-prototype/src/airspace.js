@@ -45,6 +45,7 @@ export const CAT_LABEL = {
 
 export function category(a) {
   const t = a.type, c = a.cls;
+  if (t === 'NOTAM') return a.notamCat || 'Q';   // area di un NOTAM del bollettino (notam.js)
   if (t === 'P') return 'P';
   if (t === 'R' || t === 'TRA' || t === 'TSA' || t === 'TFR') return 'R';
   if (t === 'Q' || t === 'WARNING' || t === 'ALERT') return 'Q';
@@ -165,6 +166,11 @@ export function fromOpenAir(text, source) {
 // pilot: 'basico' (VDS non avanzato), 'avanzato' (VDS avanzato con pilota avanzato), 'ag' (aviazione generale)
 export function entryRule(a, pilot) {
   const cat = category(a);
+  if (a.type === 'NOTAM') {
+    const n = a.notam || {}, txt = String(n.text || a.remarks || '').replace(/\s+/g, ' ').slice(0, 160);
+    return { level: cat === 'Q' ? 'warn' : 'crit', need: cat === 'P' ? 'vietato' : 'verifica',
+      text: `NOTAM ${n.id || ''} del bollettino: ${txt}${txt.length >= 160 ? '…' : ''} L'area è il cerchio della riga Q, di solito più grande della zona vera: leggi il testo completo.` };
+  }
   if (cat === 'P') return { level: 'crit', need: 'vietato', text: 'Zona proibita: non si entra.' };
   if (cat === 'R') return { level: 'crit', need: 'verifica', text: 'Zona regolamentata o riservata: entra solo se non è attiva o se sei autorizzato. Verifica NOTAM e AUP.' };
   if (cat === 'Q') return { level: 'warn', need: 'verifica', text: 'Zona pericolosa: verifica l’attività (NOTAM) prima di attraversarla.' };

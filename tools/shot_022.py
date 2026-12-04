@@ -19,6 +19,13 @@ import asyncio
 
 from playwright.async_api import async_playwright
 
+
+async def menu(pg, sel):
+    """Comandi della barra di volo spostati nel menu «Altro» dalla 0.25.0: lo apre se serve."""
+    if not await pg.is_visible(sel) and await pg.is_visible("#moreBtn"):
+        await pg.click("#moreBtn")
+    await pg.click(sel)
+
 A = "window.__airplanning"
 URL = "http://localhost:8765/index.html"
 GEO = """
@@ -126,7 +133,7 @@ async def main():
             check(await pg.input_value("#cruise") == best, "consigliere: un tocco applica la quota")
 
         # ---------------------------------------------------------------- liste a pagine
-        await pg.evaluate(f"{A}.setView('fly')"); await pg.click("#checkBtn"); await pg.wait_for_timeout(800)
+        await pg.evaluate(f"{A}.setView('fly')"); await menu(pg, "#checkBtn"); await pg.wait_for_timeout(800)
         n = await pg.evaluate("document.querySelectorAll('#checks .ckpage').length")
         labels = await pg.evaluate("[...document.querySelectorAll('#checks .ckpage')].map(s => s.getAttribute('aria-label'))")
         check(n >= 10 and len(set(labels)) == n, f"liste: una pagina per sezione ({n} pagine, nessuna doppia)")

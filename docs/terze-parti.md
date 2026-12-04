@@ -11,6 +11,9 @@ dispositivo (nessun carattere incluso). Icona dell'app e immagine di avvio: orig
 | --- | --- | --- | --- |
 | three.js | 0.160.0 | MIT | web-prototype/three.module.min.js, OrbitControls.js, lines/ (linee spesse: Line2, LineMaterial, LineGeometry, LineSegments2, LineSegmentsGeometry) |
 | geotiff.js | 2.1.3 | MIT; include pako (MIT e Zlib), LERC di Esri (Apache 2.0), float16, parse-headers, quick-lru, zstddec (MIT), web-worker (Apache 2.0), xml-utils (CC0) | web-prototype/geotiff.js |
+| qrcode-generator | 1.5.2 | MIT | web-prototype/qrcode.js (codice QR della rotta) |
+| PDF.js (pdfjs-dist, legacy) | 4.10.38 | Apache 2.0 | web-prototype/pdfjs/ (testo del bollettino NOTAM in PDF; estensione .js invece di .mjs) |
+| jsQR | 1.4.0 | Apache 2.0 (copia minificata con terser, nessun'altra modifica) | web-prototype/jsQR.min.js (lettura del codice QR) |
 | @capacitor-community/bluetooth-le | 8.3.0 | MIT | app Android, Bluetooth LE |
 | egm96 (Python, solo per creare il pacchetto) | 0.3.0 | MIT | tools/make_geoid.py |
 | egm96-universal (solo per la verifica, non incluso) | 1.1.1 | MIT | valori di riferimento in tests/geoid.test.js |

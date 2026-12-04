@@ -23,6 +23,13 @@ import time
 
 from playwright.async_api import async_playwright
 
+
+async def menu(pg, sel):
+    """Comandi della barra di volo spostati nel menu «Altro» dalla 0.25.0: lo apre se serve."""
+    if not await pg.is_visible(sel) and await pg.is_visible("#moreBtn"):
+        await pg.click("#moreBtn")
+    await pg.click(sel)
+
 HERE = pathlib.Path(__file__).parent
 A = "window.__airplanning"
 CELANO = (13.55778, 42.05167)
@@ -92,7 +99,7 @@ async def main():
         await pg.evaluate(f"{A}.state.nl.st.aircraftId = 'acm-golf'")
         await pg.evaluate(f"{A}.setView('fly')")
         await pg.wait_for_timeout(800)
-        await pg.click("#checkBtn")
+        await menu(pg, "#checkBtn")
         await pg.wait_for_timeout(400)
         # dalla 0.22.0: una pagina per sezione (anche i sottotitoli), sfogliate di lato
         t = await pg.inner_text("#checks")
@@ -116,7 +123,7 @@ async def main():
         await pg.screenshot(path=str(HERE / "v018-motore.png"))
         await pg.click("#checks [data-c='close']")
         await pg.evaluate(f"{A}.state.nl.st.aircraftId = 'acm-sierra'")
-        await pg.click("#checkBtn")
+        await menu(pg, "#checkBtn")
         await pg.wait_for_timeout(300)
         k = await pg.evaluate("[...document.querySelectorAll('#checks .ckpage')].findIndex(p => /Engine at 4000 RPM/.test(p.getAttribute('aria-label')))")
         await pg.click(f"#checks .ckseg[data-p='{k}']")
@@ -135,7 +142,7 @@ async def main():
         await pg.unroute(re.compile(r"^https?://(?!localhost)"))
         rel = [{"tag_name": "v9.9.9", "draft": False, "prerelease": False, "html_url": "https://github.com/prova", "published_at": "2026-11-08T10:00:00Z",
                 "body": "### Prova\n- Voce di prova del rilascio\n", "assets": [{"name": "AerIA-VFR-9.9.9.apk", "size": 31000000,
-                "digest": "sha256:" + "a" * 64, "browser_download_url": "https://github.com/prova/AerIA-VFR-9.9.9.apk"}]}]
+                "digest": "sha256:" + "a" * 64, "browser_download_url": "https://github.com/fringuello79/AerIA/releases/download/v9.9.9/AerIA-VFR-9.9.9.apk"}]}]
         await pg.route("**/api.github.com/**", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(rel)))
         await pg.route(re.compile(r"^https?://(?!localhost|api\.github\.com)"), lambda r: r.abort())
         await pg.click("#settingsBtn")
