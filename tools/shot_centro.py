@@ -18,6 +18,13 @@ import pathlib
 
 from playwright.async_api import async_playwright
 
+
+async def menu(pg, sel):
+    """Comandi della barra di volo spostati nel menu «Altro» dalla 0.25.0: lo apre se serve."""
+    if not await pg.is_visible(sel) and await pg.is_visible("#moreBtn"):
+        await pg.click("#moreBtn")
+    await pg.click(sel)
+
 HERE = pathlib.Path(__file__).parent
 A = "window.__airplanning"
 
@@ -177,7 +184,7 @@ async def main():
         check("diretto" in inst.lower() and "rotta diretta" in inst.lower(), "«Diretto» al campo più vicino")
         await pg.evaluate(f"{A}.stopFly()")
         async with pg.expect_download() as dl:
-            await pg.click("#trackBtn")
+            await menu(pg, "#trackBtn")
         d = await dl.value
         gpx = pathlib.Path(await d.path()).read_text()
         n = gpx.count("<trkpt")

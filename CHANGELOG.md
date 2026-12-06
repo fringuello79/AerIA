@@ -8,7 +8,87 @@ Ogni versione indica il commit da cui è stata creata. Il repository pubblico `f
 0.20.0 (8/11/2026) da un solo commit: le versioni precedenti restano descritte qui, senza commit né pagina di rilascio. Il workflow «App Android» crea in automatico l'etichetta
 (tag) `vX.Y.Z` su quel commit e, per la versione più recente, la pagina di rilascio su GitHub con l'APK.
 
-## [0.24.0] - 2026-12-02
+## [0.25.0] - 2026-12-06
+
+Audit complessivo del Consulente Multidisciplinare (rapporto nel progetto: «Audit CM 0.24.0») e le quattro proposte
+approvate da Ale: bollettino NOTAM, taratura della quota a terra, rotta con codice QR, barra di volo a 4 azioni.
+Prove automatiche nuove: `tools/shot_025.py` (45 controlli, anche con fotocamera finta e telefono) e 28 test (NOTAM,
+codice QR, taratura, bollettino). Validata il 6/12/2026 con prove di rottura: i difetti trovati sono corretti qui
+sotto («Validazione»).
+
+### Novità
+- **NOTAM dal bollettino ENAV:** il bollettino (PIB) scaricato da ENAV Self Briefing si **condivide con AerIA** da
+  un'altra app (PDF o testo) o si apre nella nuova sezione «NOTAM» di «Pianifica». Il codice a regole legge ogni NOTAM
+  nel formato ICAO (riga Q, B), C), F), G)). Zone e avvisi diventano aree sulla carta, nel profilo, nei controlli della
+  rotta e negli avvisi in volo, nel giorno del volo. Prudenza: l'area è il cerchio della riga Q, di solito più grande
+  della zona vera; l'orario D) non si interpreta (vale tutto il periodo B)–C)); i NOTAM su tutta la FIR e quelli che il
+  programma non legge restano in cima all'elenco, da leggere a mano. NOTAM di pista e campo di partenza e arrivo, e
+  quelli senza area nella zona della rotta (per esempio una ATZ temporanea), in «Pronto al volo». Oltre 2 ore dal
+  caricamento, o per un altro giorno, il bollettino va rifatto. Nessuna fonte non ufficiale. **Da provare con un
+  bollettino vero:** il lettore segue il formato ICAO; l'impaginazione del PDF di ENAV non è stata ancora verificata.
+- **Taratura della quota a terra:** fermo sul campo, la quota GPS si confronta con l'elevazione del campo per almeno
+  15 secondi. Lo scarto misurato compare nel semaforo («Quota: tarata +40 ft») e allarga il margine degli avvisi; la
+  quota mostrata non si corregge (l'errore del GPS cambia nel tempo). Oltre 250 ft: quota GPS non affidabile.
+- **Rotta con codice QR:** «Passa rotta» la mostra in un codice (fino a 40 punti, quote e crociera, somma di controllo
+  CRC-32); sull'altro tablet «Ricevi rotta» la legge con la fotocamera o da una foto, senza rete. Si usa solo dopo la
+  conferma, mai in volo, e si annulla con «Annulla». Permesso della fotocamera chiesto da Android al primo uso.
+- **Barra di volo a 4 azioni + «Altro»:** Emergenza, Avvia GPS, Campi, Voce, pulsanti alti 52 px; Simula, Tempi,
+  Liste, Scia, Rivedi e GPX nel menu «Altro» (pallino se dentro c'è qualcosa di acceso; si chiude con Esc o «indietro»).
+  Emergenza col bordo rosso a riposo, piena solo quando è attiva. In simulazione il pulsante principale dice «Ferma sim.».
+- **Rilievo colorato dove serve:** in volo rosso e giallo compaiono in un settore davanti all'aereo (5 minuti di
+  volo, da 5 a 20 km, circa 31° per parte) e in un disco di 3 km tutto attorno, cioè lo spazio di una virata; il giallo
+  è a righe. La montagna non è più «tutta rossa». Gli avvisi di terreno a testo e voce non cambiano.
+
+### Validazione (6/12/2026): difetti trovati con le prove di rottura e corretti
+- **NOTAM, limiti verticali:** con F) e G) scritti attaccati al valore («F)GND G)300M AGL») il limite inferiore prendeva
+  quello superiore, e una coda di pagina dopo G) poteva cambiare il limite superiore: un avviso poteva mancare. Ora F)
+  e G) valgono solo nelle forme previste; altrimenti si usano i livelli della riga Q, più larghi.
+- **NOTAM, testo:** un elenco «A) … B) …» dentro il testo E) lo troncava; i riferimenti ad altri NOTAM lo spezzavano;
+  un NOTAM senza riga Q in mezzo agli altri spariva. Ora il testo resta intero e il NOTAM senza riga Q va tra quelli da
+  leggere a mano. L'elenco mostra sempre il testo completo.
+- **NOTAM con date non leggibili** (WIE, UFN, date rovesciate): restava fuori dalla carta. Ora vale sempre e l'area c'è.
+- **NOTAM in volo:** col piano per un altro giorno e il volo oggi restavano sulla carta i NOTAM della data del piano.
+  Ora in volo col GPS valgono quelli di oggi (come le regole del giorno dalla 0.24.0), anche dopo mezzanotte.
+- **NOTAM, nome:** carta, avvisi e voce dicono di che cosa si tratta («NOTAM X1234/26 paracadutisti»).
+- **«Pronto al volo»:** con NOTAM non letti dal programma la riga NOTAM non è più verde.
+- **Liste di controllo (difetto presente fino alla 0.24.0):** toccando una voce mentre le pagine scorrevano (salto,
+  sfoglio, passaggio automatico) la spunta poteva finire su una voce di un'altra pagina. Ora vale la riga toccata.
+- **Rilievo colorato:** il primo cono (17° per parte, 1 km ai lati) non mostrava il rilievo ai lati prima di una
+  virata. Aggiunto il disco di 3 km e allargato il settore.
+- **Taratura della quota:** restava quella della sessione precedente dopo «Ferma»; dopo uno scalo non si rifaceva.
+  Ora si azzera a fine volo e si misura di nuovo dopo ogni atterraggio.
+- **Telefono:** «Emergenza» e «Avvia GPS» erano tagliati nella barra di volo. Ora icona sopra e scritta intera.
+- **Accessibilità:** il controllo fatto il 3/12 era senza rotta; con una rotta restavano due errori già presenti nella
+  0.24.0 («N punti da controllare» con contrasto 4,2:1; pannello degli avvisi non raggiungibile da tastiera) e due
+  nuovi nel menu «Altro». Corretti: 0 violazioni WCAG 2.2 AA (axe-core) in Pianifica, Volo, menu, finestra QR, telefono.
+- **Condivisione del bollettino:** il file si legge fuori dal filo principale (un file in rete non blocca l'app); in
+  «Volo» non apre più il pannello di pianificazione. Storia delle rotte azzerata a fine volo.
+
+### Librerie nuove (caricate solo quando servono)
+- qrcode-generator 1.5.2 (MIT), jsQR 1.4.0 (Apache 2.0), PDF.js 4.10.38 (Apache 2.0): `docs/terze-parti.md`.
+
+### Sicurezza
+- **APK di rilascio al posto di quello di prova:** fino alla 0.24.0 si distribuiva la compilazione «debug», che lascia
+  ispezionare la WebView e leggere i dati dell'app collegando il tablet a un computer via USB. Ora si distribuisce la
+  compilazione di rilascio, con la stessa chiave e lo stesso identificativo: si installa sopra le versioni precedenti
+  senza perdere piani, profili e liste. Il workflow controlla che l'APK non sia ispezionabile.
+- **Aggiornamento automatico più stretto:** si accettano solo APK allegati ai rilasci di fringuello79 su GitHub (prima
+  bastava un indirizzo qualsiasi di github.com) e solo con impronta SHA-256 pubblicata, sia nella pagina sia nel modulo
+  Android. Prova automatica nuova.
+- **Segnalazione delle vulnerabilità:** nuovo `SECURITY.md` con il modo riservato di segnalarle.
+
+### Accessibilità
+- Schede del pannello destro (Avvisi, Meteo, Spazio): il pulsante di chiusura stava dentro l'elenco delle schede, errore
+  segnalato come critico dal controllo automatico WCAG (axe-core). Ora le schede hanno un elenco proprio.
+
+### Dati e manutenzione
+- **Pacchetto dati mensile:** il 3/12/2026 è fallito perché entrambi i server Overpass rispondevano 504. Aggiunta una
+  terza istanza pubblica (Private.coffee), ammessa per qualsiasi progetto.
+- **README** fermo alla 0.22.0 e a «169 test»: corretto, e il controllo della versione (`tools/rilascio.mjs
+  --controlla`) ora verifica anche il README.
+- Commento superato nel modulo degli aggiornamenti («il codice resta privato»): il repository è pubblico.
+
+## [0.24.0] - 2026-12-02 · commit ef872527986365398eacbc02c087facd3fbd6a03
 
 Revisione critica del programma: prima con l'occhio di un pilota esperto (visualizzazione, risposta, intuitività,
 stile), poi con quello di un programmatore (prove di rottura, file guasti, dati salvati rovinati, casi limite). Le

@@ -51,7 +51,12 @@ accetta l'aggiornamento solo se è firmato con la stessa chiave (quella di AerIA
 salvati restano. La prima volta Android chiede il permesso «Installa app sconosciute» per AerIA VFR.
 
 Le versioni si leggono dalla pagina dei rilasci del repository pubblico `fringuello79/AerIA`: nessuna chiave
-nell'app. (Fino alla 0.19.x il codice stava nel repository privato `AirPlanning`, che resta come archivio.)
+nell'app. Dalla 0.25.0 l'app accetta solo APK allegati a quei rilasci e con impronta SHA-256, e si
+distribuisce la compilazione «release» (non ispezionabile via USB), firmata con la stessa chiave.
+
+**APK di prova di un ramo (Actions → Artifacts):** ha lo stesso numero di versione del rilascio che seguirà (cambia
+solo il numero dopo il «+»). Un tablet su cui è installato **non** riceve da solo il rilascio con lo stesso numero:
+va installato a mano l'APK del rilascio (si installa sopra, senza perdere i dati). (Fino alla 0.19.x il codice stava nel repository privato `AirPlanning`, che resta come archivio.)
 
 ## Chiave di firma (dalla 0.20.0)
 

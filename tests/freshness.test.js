@@ -1,7 +1,7 @@
 // AerIA VFR · © 2026 fringuello79 (Avezzano). Tutti i diritti riservati.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { airacCycle, cyclesBehind, freshnessWarnings, staleAirspaceInfo } from '../web-prototype/src/freshness.js';
+import { airacCycle, cyclesBehind, freshnessWarnings, staleAirspaceInfo, pibWarning } from '../web-prototype/src/freshness.js';
 
 test('cicli AIRAC: date note della tabella ICAO', () => {
   // valori attesi: 2001 = 2 gen 2020, 2501 = 23 gen 2025, 2601 = 22 gen 2026, 2611 = 29 ott 2026, 2613 = 24 dic 2026
@@ -47,4 +47,20 @@ test('spazi aerei non modificati da tempo: solo informazione', () => {
   const w = staleAirspaceInfo(as, '2026-11-08');
   assert.equal(w.length, 1); assert.equal(w[0].lvl, 'info'); assert.match(w[0].title, /^1 spazio aereo/); assert.match(w[0].text, /24\/04\/2023/);
   assert.deepEqual(staleAirspaceInfo(as.slice(1), '2026-11-08'), []);
+});
+
+test('bollettino NOTAM: del giorno, recente; vecchio o di un altro giorno va rifatto', () => {
+  const t0 = Date.UTC(2026, 11, 4, 7, 0), pib = { loadedAt: t0, day: '2026-12-04', n: 12, areas: 3, unread: 1 };
+  assert.equal(pibWarning(null, '2026-12-04', t0), null);
+  const ok = pibWarning(pib, '2026-12-04', t0 + 3600e3);
+  assert.equal(ok.lvl, 'info'); assert.match(ok.title, /NOTAM/); assert.match(ok.text, /12 NOTAM letti, 3 con un'area sulla carta, 1 da leggere/);
+  const old = pibWarning(pib, '2026-12-04', t0 + 2.5 * 3600e3);
+  assert.equal(old.lvl, 'warn'); assert.match(old.title, /2 ore fa/);
+  assert.equal(pibWarning(pib, '2026-12-05', t0).title, 'Bollettino NOTAM caricato in un altro giorno');
+  // senza bollettino resta l'avviso di sempre; con il bollettino lo sostituisce
+  const meta = { airspaces: { downloaded: '2026-11-27', source: 'openAIP' } };
+  assert.ok(freshnessWarnings({ meta, flightDate: '2026-12-04', today: '2026-12-04' }).some(w => w.title === 'NOTAM e attivazioni delle zone non caricati'));
+  const w = freshnessWarnings({ meta, flightDate: '2026-12-04', today: '2026-12-04', pib, now: t0 + 60e3 });
+  assert.ok(!w.some(x => x.title === 'NOTAM e attivazioni delle zone non caricati'));
+  assert.ok(w.some(x => /Bollettino NOTAM delle/.test(x.title)));
 });

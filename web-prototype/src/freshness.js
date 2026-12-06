@@ -39,7 +39,7 @@ export function cyclesBehind(downloaded, date) {
 
 // Avvisi sull'età dei dati per il giorno del volo (flightDate) visto da oggi (today).
 // meta: pack.json del pacchetto caricato; null se sono dati dimostrativi.
-export function freshnessWarnings({ meta, flightDate, today, demo = false }) {
+export function freshnessWarnings({ meta, flightDate, today, demo = false, pib = null, now = Date.now() }) {
   const W = [];
   const day = flightDate || today;
   const cyc = airacCycle(day);
@@ -62,10 +62,26 @@ export function freshnessWarnings({ meta, flightDate, today, demo = false }) {
     W.push({ lvl: 'info', kind: 'dati', title: `Dati del ciclo AIRAC ${cyc.id}`,
       text: `Spazi aerei ${src}, dopo l'inizio del ciclo ${cyc.id} (${it(utcDay(cyc.effective))}); il prossimo inizia il ${it(utcDay(cyc.next))}. Sono dati comunitari, non ufficiali: la carta e l'AIP ENAV restano il riferimento.` });
   }
+  const pw = pibWarning(pib, day, now);
+  if (pw) { W.push(pw); return W; }
   W.push({ lvl: 'warn', kind: 'dati', title: 'NOTAM e attivazioni delle zone non caricati',
     text: 'Il programma non riceve ancora NOTAM né attivazioni delle zone (AUP/UUP): una zona R attiva, un campo chiuso o un ostacolo temporaneo non compaiono. Prima del volo fai il briefing ufficiale (ENAV Self Briefing o ARO-CBO).',
     plain: 'NOTAM e zone attive non sono nel programma: prima del volo controllali sul briefing ufficiale ENAV.' });
   return W;
+}
+
+// Bollettino NOTAM (PIB) caricato dal pilota (notam.js, 0.25.0): { loadedAt (ms), day (AAAA-MM-GG locale), n, areas }.
+// Vale per il giorno in cui è stato preso; oltre 2 ore prima della partenza va rifatto (i NOTAM cambiano di continuo).
+export const PIB_MAX_AGE_H = 2;
+export function pibWarning(pib, flightDay, now = Date.now()) {
+  if (!pib || !Number.isFinite(pib.loadedAt)) return null;
+  const h = (now - pib.loadedAt) / 3600e3, hm = new Date(pib.loadedAt).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+  const what = `${pib.n} NOTAM letti, ${pib.areas} con un'area sulla carta${pib.unread ? `, ${pib.unread} da leggere a mano` : ''}`;
+  if (flightDay && pib.day && pib.day !== flightDay)
+    return { lvl: 'warn', kind: 'dati', title: 'Bollettino NOTAM caricato in un altro giorno', text: `Il bollettino è stato caricato il ${pib.day.split('-').reverse().join('/')}, il volo è del ${flightDay.split('-').reverse().join('/')}: va bene per pianificare, ma rifai il briefing ENAV il giorno del volo (${what}).`, plain: 'Il bollettino NOTAM è stato caricato in un altro giorno: rifai il briefing il giorno del volo.' };
+  if (h > PIB_MAX_AGE_H)
+    return { lvl: 'warn', kind: 'dati', title: `Bollettino NOTAM di ${Math.floor(h)} ore fa`, text: `Bollettino ENAV caricato alle ${hm} (${what}). I NOTAM cambiano di continuo: rifallo prima di partire.`, plain: `Il bollettino NOTAM è di ${Math.floor(h)} ore fa: rifallo prima di partire.` };
+  return { lvl: 'info', kind: 'dati', title: `Bollettino NOTAM delle ${hm}`, text: `Bollettino ENAV caricato alle ${hm}: ${what}. Le aree sono i cerchi della riga Q (di solito più grandi della zona vera) e valgono per tutto il periodo B)–C): leggi sempre il testo. AerIA non sa per quale rotta o area hai chiesto il bollettino: se cambi rotta, rifallo. Se il bollettino non comprende le attivazioni giornaliere delle zone (AUP/UUP), controllale a parte.` };
 }
 
 // Spazi aerei lungo la rotta non modificati alla fonte da oltre «years» anni: solo informazione, non è un errore

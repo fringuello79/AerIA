@@ -1,11 +1,11 @@
 // AerIA VFR · © 2026 fringuello79 (Avezzano). Tutti i diritti riservati.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseVersion, compareVersions, pickUpdate, sha256Of, notesOf, shouldCheck, CHECK_EVERY_MS, UPDATE_CHANNELS } from '../web-prototype/src/update.js';
+import { parseVersion, compareVersions, pickUpdate, sha256Of, notesOf, shouldCheck, CHECK_EVERY_MS, UPDATE_CHANNELS, OFFICIAL_ASSET } from '../web-prototype/src/update.js';
 
 const H = 'a'.repeat(64), H2 = 'b'.repeat(64);
-const rel = (tag, extra = {}) => ({ tag_name: tag, draft: false, prerelease: true, html_url: `https://github.com/x/y/releases/${tag}`, published_at: '2026-11-08T10:00:00Z',
-  body: '### Volo\n- **Liste di controllo** dell’aeroclub\n- Aggiornamento automatico\n', assets: [{ name: `AerIA-VFR-${tag.slice(1)}.apk`, size: 31e6, digest: `sha256:${H}`, browser_download_url: `https://github.com/x/y/releases/download/${tag}/AerIA-VFR-${tag.slice(1)}.apk` }], ...extra });
+const rel = (tag, extra = {}) => ({ tag_name: tag, draft: false, prerelease: true, html_url: `https://github.com/fringuello79/AerIA/releases/${tag}`, published_at: '2026-11-08T10:00:00Z',
+  body: '### Volo\n- **Liste di controllo** dell’aeroclub\n- Aggiornamento automatico\n', assets: [{ name: `AerIA-VFR-${tag.slice(1)}.apk`, size: 31e6, digest: `sha256:${H}`, browser_download_url: `https://github.com/fringuello79/AerIA/releases/download/${tag}/AerIA-VFR-${tag.slice(1)}.apk` }], ...extra });
 
 test('numeri di versione', () => {
   assert.deepEqual(parseVersion('v0.18.0'), [0, 18, 0]);
@@ -47,4 +47,14 @@ test('quando controllare: con rete, a terra, ogni 6 ore', () => {
   assert.equal(shouldCheck({ online: true, airborne: false, lastCheck: now - CHECK_EVERY_MS + 60e3, now, manual: true }), true);
   assert.equal(shouldCheck({ online: true, airborne: false, lastCheck: 0, now, enabled: false }), false);
   assert.ok(UPDATE_CHANNELS.every(u => u.startsWith('https://api.github.com/repos/fringuello79/')));
+});
+
+test('aggiornamento solo da allegati pubblicati da fringuello79 su GitHub', () => {
+  const fuori = rel('v0.30.0', { assets: [{ name: 'AerIA.apk', size: 1, digest: `sha256:${H}`, browser_download_url: 'https://github.com/altro/AerIA/releases/download/v0.30.0/AerIA.apk' }] });
+  const http = rel('v0.31.0', { assets: [{ name: 'AerIA.apk', size: 1, digest: `sha256:${H}`, browser_download_url: 'http://github.com/fringuello79/AerIA/releases/download/v0.31.0/AerIA.apk' }] });
+  const altroSito = rel('v0.32.0', { assets: [{ name: 'AerIA.apk', size: 1, digest: `sha256:${H}`, browser_download_url: 'https://example.com/fringuello79/AerIA/releases/download/v0.32.0/AerIA.apk' }] });
+  assert.equal(pickUpdate([fuori, http, altroSito], '0.24.0'), null);
+  const buona = pickUpdate([fuori, rel('v0.25.0')], '0.24.0');
+  assert.equal(buona.version, '0.25.0');
+  assert.match(buona.url, OFFICIAL_ASSET);
 });

@@ -19,6 +19,13 @@ import pathlib
 
 from playwright.async_api import async_playwright
 
+
+async def menu(pg, sel):
+    """Comandi della barra di volo spostati nel menu «Altro» dalla 0.25.0: lo apre se serve."""
+    if not await pg.is_visible(sel) and await pg.is_visible("#moreBtn"):
+        await pg.click("#moreBtn")
+    await pg.click(sel)
+
 HERE = pathlib.Path(__file__).parent
 A = "window.__airplanning"
 T0 = 1794045600000  # 7/11/2026 10:00 UTC
@@ -82,7 +89,7 @@ async def main():
                 await pg.evaluate(f"{A}.fix({{ lon: {lon}, lat: {lat}, altFt: {alt}, gsKt: {gs}, trk: {trk}, t: {t0 + k * 1000} }})")
 
         # 2. promemoria sul punto dal pannello Tempi: 5 minuti prima di LIAP
-        await pg.click("#timerBtn")
+        await menu(pg, "#timerBtn")
         await pg.select_option("#timers [data-t='ptmode']", "prima")
         await pg.select_option("#timers [data-t='ptmin']", "5")
         await pg.select_option("#timers [data-t='ptwp']", "2")
@@ -120,7 +127,7 @@ async def main():
         check(not await pg.is_visible("#trafficAlert"), "allarme sospeso per 5 minuti")
 
         # 4. liste di controllo (testo di prova, NON preso da un manuale)
-        await pg.click("#checkBtn")
+        await menu(pg, "#checkBtn")
         if await pg.locator("#checks [data-c='edit']").count():   # dalla 0.18.0 ci sono già le liste dell'aeroclub
             await pg.click("#checks [data-c='edit']")
         await pg.fill("#checks textarea", "# Prova: crociera\nVoce di prova A ..... FATTO\nVoce di prova B ..... FATTO\n\n# Prova: emergenza\nVoce di prova C ..... FATTO")
@@ -145,7 +152,7 @@ async def main():
         # 5. atterraggio a Preturo e revisione del volo
         await fixes(*LIAP, 2300, 60, 300, T0 + 30 * 60000, 3)
         await fixes(*LIAP, 2215, 15, 300, T0 + 32 * 60000, 25)
-        await pg.click("#reviewBtn")
+        await menu(pg, "#reviewBtn")
         await pg.wait_for_timeout(2500)
         rv = await pg.inner_text("#review")
         print("     " + rv.replace("\n", " | ")[:700])

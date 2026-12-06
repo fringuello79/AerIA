@@ -19,6 +19,13 @@ import pathlib
 
 from playwright.async_api import async_playwright
 
+
+async def menu(pg, sel):
+    """Comandi della barra di volo spostati nel menu «Altro» dalla 0.25.0: lo apre se serve."""
+    if not await pg.is_visible(sel) and await pg.is_visible("#moreBtn"):
+        await pg.click("#moreBtn")
+    await pg.click(sel)
+
 HERE = pathlib.Path(__file__).parent
 A = "window.__airplanning"
 T0 = 1794045600000  # 7/11/2026 10:00 UTC
@@ -120,7 +127,7 @@ async def main():
         check("Luce" in inst, "casella scelta al tocco")
 
         # 6. tempi e carburante
-        await pg.click("#timerBtn")
+        await menu(pg, "#timerBtn")
         await pg.fill("#timers [data-t='fuel']", "60")
         await pg.dispatch_event("#timers [data-t='fuel']", "change")
         await pg.click("#timers [data-t='remind']")
