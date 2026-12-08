@@ -74,6 +74,39 @@ export function limitFt(l, terrFt, qnh = 1013.25) {
   return v;
 }
 
+// Lettura del tetto di uno spazio aereo contro il terreno (0.26.0; prima stava in app.js, senza prove).
+// terrFts: quote del terreno (ft) su bordo e interno dello spazio. Restituisce il tetto da usare e, se è stato
+// cambiato, il motivo («doubt»). Due casi, sempre nello stesso verso (volume più grande, mai più piccolo):
+//  1. il volume non esiste da nessuna parte (tetto MSL sotto il terreno ovunque): di solito la fonte ha scritto MSL al
+//     posto di AGL. Vale per ogni tipo di spazio (collaudo 0.21.0, A5: LI-R319 Rieti);
+//  2. area protetta (limite di sorvolo, parco) con il tetto MSL sotto il terreno in almeno il 5 % dei punti: un
+//     divieto di sorvolo «fino a N piedi» è un'altezza sul terreno, e dove il terreno supera il tetto il divieto
+//     sparirebbe proprio sui rilievi. Trovato misurando il 3D della 0.25.0 (Bosco Faito, Gole del Melfa, Posta Fibreno).
+// Uno spazio controllato (CTR, TMA…) con un monte più alto del tetto resta com'è: lì il dato MSL è giusto.
+export const PARTIAL_SHARE = 0.05;
+export const isOverflightArea = s => s?.type === 'OFR' || /\(PARK\)\s*$/i.test(s?.name || '');
+export function readUpper(s, terrFts, qnh = 1013.25) {
+  const src = s.upperSource || s.upper;
+  const scan = upper => {
+    let minLower = Infinity, n = 0, below = 0;
+    for (const t of terrFts) {
+      minLower = Math.min(minLower, limitFt(s.lower, t, qnh));
+      if (!Number.isFinite(t)) continue;
+      n++; if (limitFt(upper, t, qnh) - Math.max(t, limitFt(s.lower, t, qnh)) <= 0) below++;
+    }
+    return { minLower, n, below, empty: n > 0 && below === n, share: n ? below / n : 0 };
+  };
+  let r = scan(src), upper = src, doubt = null;
+  const canFlip = src && src.unit !== 'FL' && src.ref === 'MSL' && src.value > 0 && src.value < 99999;
+  if (canFlip && (r.empty || (isOverflightArea(s) && r.share >= PARTIAL_SHARE))) {
+    upper = { ...src, ref: 'GND' };
+    doubt = r.empty ? `tetto «${limitText(src)}» sotto il terreno nella fonte: letto come ${limitText(upper)} per prudenza`
+      : `tetto «${limitText(src)}» sotto il terreno nel ${Math.round(r.share * 100)} % dell'area nella fonte: letto come ${limitText(upper)} per prudenza`;
+    r = scan(upper);
+  }
+  return { upper, source: src, doubt, minLower: r.minLower, suspect: r.empty, share: r.share };
+}
+
 export function parseAlt(s) {
   const t = String(s).trim().toUpperCase().replace(/\s+/g, ' ');
   if (/^(SFC|GND|0|SURFACE)$/.test(t)) return { value: 0, unit: 'FT', ref: 'GND' };

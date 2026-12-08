@@ -76,7 +76,7 @@ export function emphasisIds(prevIds, around, max = 8) {
 const WHAT = { P: 'Zona proibita', R: 'Zona regolamentata', Q: 'Zona pericolosa', CTRL: 'Spazio controllato', ZONE: 'Zona radio', PARK: 'Area protetta', SPORT: 'Zona di attività' };
 export function nearSpeech(x) {
   const d = x.distNm < 0.95 ? 'meno di un miglio' : `${(Math.round(x.distNm * 2) / 2).toString().replace('.', ',')} miglia`;
-  return `${WHAT[category(x.a)] || 'Zona'} ${x.a.name} vicino, a ${d}${x.side && x.side !== 'davanti' ? ` ${x.side}` : x.side === 'davanti' ? ' davanti' : ''}.`;
+  return `${x.a.spoken || `${WHAT[category(x.a)] || 'Zona'} ${x.a.name}`} vicino, a ${d}${x.side && x.side !== 'davanti' ? ` ${x.side}` : x.side === 'davanti' ? ' davanti' : ''}.`;
 }
 
 // Tempo all'uscita da uno spazio in cui si è, proseguendo diritti alla quota attuale: passi di stepS secondi fino a

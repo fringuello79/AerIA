@@ -116,7 +116,8 @@ export function notamAirspace(n, source) {
   const ring = arcPoints([n.lon, n.lat], n.radiusNm, 0, 360, 1);
   return {
     id: `NOTAM:${n.id}`, name: `NOTAM ${n.id} ${subjectShort(n.subject)}`, cls: '', type: 'NOTAM', notamCat: n.cat, typeCode: null, lower: n.lower, upper: n.upper,
-    rings: [ring], freqs: [], remarks: n.text, transponder: [], updatedAt: '', source, notam: n,
+    // a voce il codice letto cifra per cifra non serve e copre l'essenziale: si dice solo «NOTAM» e di che cosa si tratta
+    spoken: `NOTAM, ${subjectShort(n.subject)},`, rings: [ring], freqs: [], remarks: n.text, transponder: [], updatedAt: '', source, notam: n,
   };
 }
 

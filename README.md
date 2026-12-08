@@ -14,11 +14,11 @@ piano di volo, assistente che controlla di continuo il volo pianificato e quello
 
 ## Stato
 
-Versione attuale: **0.25.0** (prototipo). Registro delle versioni: [CHANGELOG.md](CHANGELOG.md); come si rilascia: [docs/rilasci.md](docs/rilasci.md).
+Versione attuale: **0.26.0** (prototipo). Registro delle versioni: [CHANGELOG.md](CHANGELOG.md); come si rilascia: [docs/rilasci.md](docs/rilasci.md).
 
 | Parte | Stato |
 | --- | --- |
-| App web 3D (fase 1) | Pianifica, Vola (GPS o simulazione), Radio; carta 3D o 2D; principiante ed esperto: [web-prototype/](web-prototype/) |
+| App web 3D (fase 1) | Pianifica, Vola (GPS o simulazione), Radio; carta 3D o 2D; principiante ed esperto; rotta da un tablet all'altro con un codice QR; taratura della quota GPS a terra: [web-prototype/](web-prototype/) |
 | Meteo | METAR, TAF e SIGMET; previsione ICON-2I in 3D (nubi, pioggia, vento) e nel profilo; radar della Protezione Civile: [docs/meteo.md](docs/meteo.md) |
 | Strumenti esterni | NMEA (anche FLARM) via Bluetooth LE e USB; GDL90 decodificato ma non ancora collegato: [docs/dispositivi.md](docs/dispositivi.md) |
 | Piano di volo | Modulo dell'Aeroclub dei Marsi compilato, stampa, JSON, GPX: [docs/piano-di-volo.md](docs/piano-di-volo.md) |
@@ -28,13 +28,15 @@ Versione attuale: **0.25.0** (prototipo). Registro delle versioni: [CHANGELOG.md
 | Test automatici | Test su quote, terreno, rampe, geoide, regole VDS, spazi aerei, tratto attivo, consigliere di quota, radio, meteo, strumenti e piano di volo: `npm test`; prove in Chrome: `tools/shot.py`, `tools/shot_centro.py` |
 | App Android | Compilata da GitHub Actions a ogni modifica: [docs/android.md](docs/android.md) |
 | Fonti dati e licenze | [docs/fonti-dati.md](docs/fonti-dati.md) |
-| Richiesta dati ufficiali a ENAV (AIFS, NOTAM) | Email preparate, in attesa di invio e risposta |
+| NOTAM | Bollettino (PIB) di ENAV Self Briefing condiviso con l'app o aperto da file (PDF o testo): aree su carta, profilo, rotta e avvisi; NOTAM dei campi e della rotta in «Pronto al volo». Il lettore segue il formato ICAO: va ancora provato con un bollettino vero. La ricezione automatica da un servizio ufficiale (ENAV AIFS) resta in attesa: email preparate, da inviare |
+| Aggiornamento dei dati | Ogni settimana gli export openAIP si confrontano con quelli in uso e si propongono in una segnalazione, da accettare dopo il confronto con l'AIP. Un calo anomalo (oltre il 10 % di una categoria) si scarta da solo: `tools/confronta_dati.py` |
+| Sicurezza | APK di rilascio firmato, aggiornamento solo dai rilasci di questo repository con impronta SHA-256; come segnalare una vulnerabilità: [SECURITY.md](SECURITY.md) |
 
 ## Struttura
 
 ```
 docs/                 interfaccia, radio, Android, fonti dati, licenze
-web-prototype/        app web (index.html + src/: geo, terrain, geoid, airspace, rules, radio, weather, forecast, altimetry, features, radar, navlog, navlogui, devices, app)
+web-prototype/        app web (index.html + src/: geo, terrain, geoid, airspace, rules, alerts, notam, routeqr, groundcal, radio, weather, forecast, altimetry, features, radar, navlog, navlogui, devices, update, app)
 web-prototype/data/   pacchetti dati regionali pronti all'uso
 android/              progetto Android (Capacitor) generato dall'app web
 tests/                test automatici (node --test)

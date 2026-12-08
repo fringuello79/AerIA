@@ -62,6 +62,16 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # Calo anomalo (una categoria perde oltre il 10 %): i dati non si propongono e il ramo «dati-openaip» resta
+          # com'è; si apre solo una segnalazione con l'elenco, che comincia con «NON ACCETTARE» (0.26.0).
+          if [ "$(cat /tmp/esito)" = "anomalo" ]; then
+            echo "::warning::Calo anomalo nei dati openAIP: non proposti"
+            # una sola segnalazione finché il calo dura: le settimane dopo si aggiunge un commento a quella aperta
+            NUM=$(gh issue list --state open --search "SCARTATI calo anomalo in:title" --json number -q '.[0].number' || true)
+            if [ -n "$NUM" ]; then gh issue comment "$NUM" --body-file /tmp/rapporto.md
+            else gh issue create --title "Dati openAIP del $(date -u +%Y-%m-%d): SCARTATI, calo anomalo" --body-file /tmp/rapporto.md; fi
+            exit 0
+          fi
           if [ "$(cat /tmp/esito)" != "cambiati" ]; then echo "Nessuna differenza nei dati: niente da proporre."; exit 0; fi
           git config user.name "AerIA VFR CI"
           git config user.email "actions@users.noreply.github.com"

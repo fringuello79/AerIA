@@ -14,7 +14,7 @@ import { Terrain, parseHgt, parseTiff, gridFromPack, decodePackGrid } from './te
 import { verticalProfile } from './vprofile.js';
 import { rootTiles, selectLod } from './lod.js';
 import { VERSION, AUTHOR, DONATE_URL, SPONSORS_URL, PROJECT_URL, TABELLA_K } from './version.js';
-import { fromGeojson, fromOpenAir, limitFt, limitText, category, CAT_COLOR, CAT_LABEL, TYPE_LABEL, FIR_TYPES, entryRule, contactInfo } from './airspace.js';
+import { fromGeojson, fromOpenAir, limitFt, limitText, category, CAT_COLOR, CAT_LABEL, TYPE_LABEL, FIR_TYPES, entryRule, contactInfo, readUpper, isOverflightArea } from './airspace.js';
 import { legAltFt, dayInfo, analyseRoute, lookahead, eventSpeech, airspacesAt, legCorridorMinFt, nodeMinFt, enforceLegClearance, LEG_CLEAR_FT, LEG_CORRIDOR_M } from './rules.js';
 import { buildRadioCards, maydayText, channelOf } from './radio.js';
 import { parseMetars as parseMetarsFor, fetchWeather, nearestQnh, weatherWarnings, CAT_COL, CAT_IT, HAZARD_IT, distToRouteKm } from './weather.js';
@@ -392,6 +392,7 @@ function setDim(d) {
     scene.fog = fogObj; applySceneTheme();
   }
   controls.update(); savePrefs(); buildForecast(); buildRoute();
+  if (state.proj) buildAirspaces();   // spazi aperti in alto e maglia dei tetti: solo in 3D
   if (state.fly.camGoal) state.fly.camGoal = null;
   followCamera();
   $('hint').textContent = hintText();
@@ -796,38 +797,42 @@ function prepareAirspaces() {
       const c = clipRing(ring, a);
       if (c.length >= 3) s.clipped.push(densify(c, 1.0));
     }
-    s.bbox = s.clipped.length ? ringBBox(s.clipped.flat()) : null;
+    s.bbox = s.clipped.length ? ringBBox(s.clipped.flat()) : null; s.inner = null;
   }
   computeAirspaceLimits();
 }
+// Quota del terreno per la geometria e i limiti degli spazi aerei. Sul bordo esatto del pacchetto il modello non
+// risponde (NaN): prima valeva 0 ft, e il tetto di uno spazio AGL tagliato dal bordo crollava fino a 2.700 ft sotto il
+// valore giusto (Le Marane, misurato nella 0.25.0). Ora si legge il terreno appena dentro il bordo.
+function terrFtIn(lon, lat) {
+  const t = terrain.elevFt(lon, lat);
+  if (Number.isFinite(t)) return t;
+  const b = terrain.bounds(), e = 2e-4;
+  return terrain.elevFt(Math.min(b.lonMax - e, Math.max(b.lonMin + e, lon)), Math.min(b.latMax - e, Math.max(b.latMin + e, lat)));
+}
+// punti interni di un anello (griglia fino a 12 × 12): servono a leggere il tetto anche dentro, non solo sul bordo
+function innerPoints(ring, n = 12) {
+  const bb = ringBBox(ring), out = [];
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const lon = bb.lonMin + (bb.lonMax - bb.lonMin) * (i + 0.5) / n, lat = bb.latMin + (bb.latMax - bb.latMin) * (j + 0.5) / n;
+    if (inRing(ring, lon, lat)) out.push([lon, lat]);
+  }
+  return out;
+}
+// Limiti di ogni spazio contro il terreno: la regola è in airspace.js (readUpper, con le sue prove). Qui si raccolgono
+// i punti: il bordo per tutti; anche l'interno per le aree protette con il tetto in quota assoluta (le sole che la
+// regola può cambiare per una parte dell'area).
 function computeAirspaceLimits(list = state.airspaces) {
   const q = qnh();
-  const scan = s => {
-    let minLower = Infinity, maxGap = -Infinity;
-    for (const ring of s.clipped) for (const p of ring) {
-      const t = terrain.elevFt(p[0], p[1]);
-      minLower = Math.min(minLower, limitFt(s.lower, t, q));
-      if (Number.isFinite(t)) maxGap = Math.max(maxGap, limitFt(s.upper, t, q) - Math.max(t, limitFt(s.lower, t, q)));
-    }
-    return { minLower, empty: s.clipped.length > 0 && Number.isFinite(maxGap) && maxGap <= 0 };
-  };
   for (const s of list) {
-    const prev = JSON.stringify(s.upper);
-    if (s.upperSource) s.upper = s.upperSource;     // si riparte sempre dal dato della fonte
-    let r = scan(s);
-    s.doubt = null;
-    // Dato dubbio: il volume non esiste da nessuna parte (tetto sotto il terreno). Di solito la fonte ha scritto MSL al
-    // posto di AGL. Prima questi spazi erano esclusi da disegno e controlli: una zona R o P poteva non dare alcun avviso
-    // (collaudo 0.21.0, A5: LI-R319 Rieti, Monti Reatini). Ora il tetto si legge, per prudenza, sopra il terreno (AGL):
-    // lo spazio si vede, entra in tutti i controlli ed è segnalato come «limite incerto».
-    if (r.empty && s.upper && s.upper.unit !== 'FL' && s.upper.ref === 'MSL' && s.upper.value > 0 && s.upper.value < 99999) {
-      s.upperSource = s.upperSource || s.upper;
-      s.upper = { ...s.upperSource, ref: 'GND' };
-      s.doubt = `tetto «${limitText(s.upperSource)}» sotto il terreno nella fonte: letto come ${limitText(s.upper)} per prudenza`;
-      r = scan(s);
-    }
+    const prev = JSON.stringify(s.upper), src = s.upperSource || s.upper;
+    const pts = s.clipped.flat();
+    if (isOverflightArea(s) && src?.ref === 'MSL' && src.unit !== 'FL') { s.inner = s.inner || s.clipped.map(r => innerPoints(r)); for (const r of s.inner) for (const p of r) pts.push(p); }
+    const r = readUpper(s, pts.map(p => terrFtIn(p[0], p[1])), q);
+    if (r.doubt) s.upperSource = r.source;
+    s.upper = r.upper; s.doubt = r.doubt;
     s.minLowerFt = r.minLower;
-    s.suspect = r.empty;   // resta solo se il volume non esiste nemmeno così
+    s.suspect = s.clipped.length > 0 && r.suspect;   // resta solo se il volume non esiste nemmeno letto AGL
     if (JSON.stringify(s.upper) !== prev) s.limRev = (s.limRev || 0) + 1;
   }
 }
@@ -844,30 +849,57 @@ function relevantAirspaces() {
   if (state.selected) set.add(state.selected);
   return set;
 }
-// Superficie di un limite AGL drappeggiata sul rilievo: griglia sul poligono (celle di 0,35–1,5 km), celle interne
-// intere, celle sul bordo ritagliate sul poligono; quota di ogni vertice = terreno + limite. Restituisce triangoli
-// (x, y, z in fila). floor: superficie di fondo (mai sotto il terreno).
-function drapedCap(ring, lim, ceil, floor) {
-  const P = state.proj, bb = ringBBox(ring), q = qnh();
+// Griglia per drappeggiare sul rilievo un limite AGL: celle di 0,35–1,5 km sul rettangolo dello spazio.
+// Precisione misurata (0.26.0, 5.259 punti dentro 42 spazi AGL del pacchetto Marsica, tetto disegnato contro «terreno
+// del modello + limite»): mediana +1 ft, 90 % dei punti entro −151…+133 ft (±9 % del limite), estremi −575…+457 ft
+// nelle celle più grandi sui versanti ripidi. È la stessa risoluzione della maglia del terreno disegnato (±400 ft
+// rispetto al modello). Provato e scartato: prendere per ogni vertice il terreno più alto entro mezza cella toglie
+// quasi tutti gli scarti in basso (minimo −76 ft) ma alza il tetto di +144 ft in mediana e +635 ft al 95° percentile:
+// un errore sistematico peggiore di quello che corregge. Avvisi e controlli usano comunque il valore esatto nel punto.
+function drapeGrid(ring) {
+  const bb = ringBBox(ring);
   const wKm = (bb.lonMax - bb.lonMin) * 111.32 * Math.cos((bb.latMin + bb.latMax) * Math.PI / 360), hKm = (bb.latMax - bb.latMin) * 111.2;
   const cellKm = Math.max(0.35, Math.min(1.5, Math.max(wKm, hKm) / 60));
   const nx = Math.max(1, Math.ceil(wKm / cellKm)), ny = Math.max(1, Math.ceil(hKm / cellKm));
-  const dLon = (bb.lonMax - bb.lonMin) / nx, dLat = (bb.latMax - bb.latMin) / ny, out = [];
-  const vtx = (lon, lat) => { const t = terrain.elevFt(lon, lat), tf = Number.isFinite(t) ? t : 0, l = P.toLocal(lon, lat);
-    let ft = Math.min(limitFt(lim, tf, q), ceil); if (floor) ft = Math.max(ft, tf);
-    out.push(l.x, yOf(ft), l.z); };
-  const inside = new Uint8Array((nx + 1) * (ny + 1));
-  for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) inside[j * (nx + 1) + i] = inRing(ring, bb.lonMin + i * dLon, bb.latMin + j * dLat) ? 1 : 0;
+  return { bb, nx, ny, dLon: (bb.lonMax - bb.lonMin) / nx, dLat: (bb.latMax - bb.latMin) / ny, cellKm: Math.max(wKm / nx, hKm / ny), sizeKm: Math.max(wKm, hKm) };
+}
+// Superficie di un limite AGL drappeggiata sul rilievo: celle interne intere (quota dei nodi calcolata una volta sola),
+// celle sul bordo ritagliate sul poligono. floor: superficie di fondo (terreno esatto, mai sotto il terreno).
+// Restituisce i triangoli, la maglia di linee che rende leggibile il tetto (circa dieci per lato) e la quota più alta.
+function drapedCap(ring, lim, floor, G = drapeGrid(ring)) {
+  const P = state.proj, q = qnh(), { bb, nx, ny, dLon, dLat } = G, tris = [], lines = [];
+  let maxFt = -Infinity;
+  const ftAt = (lon, lat) => { const t = terrFtIn(lon, lat), tf = Number.isFinite(t) ? t : 0, ft = limitFt(lim, tf, q); return floor ? Math.max(ft, tf) : ft; };
+  const W = nx + 1, node = new Float32Array(W * (ny + 1)).fill(NaN);
+  const nodeFt = (i, j) => { const k = j * W + i; if (Number.isNaN(node[k])) node[k] = ftAt(bb.lonMin + i * dLon, bb.latMin + j * dLat); return node[k]; };
+  const put = (lon, lat, ft) => { const l = P.toLocal(lon, lat); tris.push(l.x, yOf(ft), l.z); if (ft > maxFt) maxFt = ft; };
+  const inside = new Uint8Array(W * (ny + 1));
+  for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) inside[j * W + i] = inRing(ring, bb.lonMin + i * dLon, bb.latMin + j * dLat) ? 1 : 0;
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-    const x0 = bb.lonMin + i * dLon, y0 = bb.latMin + j * dLat, x1 = x0 + dLon, y1 = y0 + dLat, k = j * (nx + 1) + i;
-    const n = inside[k] + inside[k + 1] + inside[k + nx + 1] + inside[k + nx + 2];
-    if (n === 4) { [[x0, y0], [x1, y0], [x1, y1], [x0, y0], [x1, y1], [x0, y1]].forEach(([lo, la]) => vtx(lo, la)); continue; }
+    const x0 = bb.lonMin + i * dLon, y0 = bb.latMin + j * dLat, x1 = x0 + dLon, y1 = y0 + dLat, k = j * W + i;
+    const n = inside[k] + inside[k + 1] + inside[k + W] + inside[k + W + 1];
+    if (n === 4) {
+      const a = nodeFt(i, j), b = nodeFt(i + 1, j), c = nodeFt(i + 1, j + 1), d = nodeFt(i, j + 1);
+      put(x0, y0, a); put(x1, y0, b); put(x1, y1, c); put(x0, y0, a); put(x1, y1, c); put(x0, y1, d);
+      continue;
+    }
     const piece = clipRing(ring, { lonMin: x0, lonMax: x1, latMin: y0, latMax: y1 });
     if (piece.length < 3) continue;
-    const tris = THREE.ShapeUtils.triangulateShape(piece.map(p => new THREE.Vector2(p[0], p[1])), []);
-    for (const t of tris) for (const v of t) vtx(piece[v][0], piece[v][1]);
+    const tri = THREE.ShapeUtils.triangulateShape(piece.map(p => new THREE.Vector2(p[0], p[1])), []);
+    for (const t of tri) for (const v of t) put(piece[v][0], piece[v][1], ftAt(piece[v][0], piece[v][1]));
   }
-  return out;
+  if (!floor) {
+    // una linea ogni decimo del lato lungo, mai più fitta di 1 km: sugli spazi piccoli bastano due o tre linee
+    const step = Math.max(1, Math.round(Math.max(1, G.sizeKm / 10) / G.cellKm));
+    const seg = (i0, j0, i1, j1) => {
+      if (!inside[j0 * W + i0] || !inside[j1 * W + i1]) return;
+      const a = P.toLocal(bb.lonMin + i0 * dLon, bb.latMin + j0 * dLat), b = P.toLocal(bb.lonMin + i1 * dLon, bb.latMin + j1 * dLat);
+      lines.push(a.x, yOf(nodeFt(i0, j0)), a.z, b.x, yOf(nodeFt(i1, j1)), b.z);
+    };
+    for (let j = 0; j <= ny; j += step) for (let i = 0; i < nx; i++) seg(i, j, i + 1, j);
+    for (let i = 0; i <= nx; i += step) for (let j = 0; j < ny; j++) seg(i, j, i, j + 1);
+  }
+  return { tris, lines, maxFt };
 }
 // Geometria di ogni spazio aereo (pareti e cieli, in coordinate della scena), calcolata una volta e riusata finché non
 // cambiano QNH, quota «Spazi fino a», esagerazione verticale, origine della scena, terreno caricato o limiti dello spazio.
@@ -875,24 +907,35 @@ function drapedCap(ring, lim, ceil, floor) {
 // su computer, di più sul tablet (collaudo 0.21.0, B1–B2). Codice di fringuello79 di Avezzano.
 const airGeomCache = new Map();
 const pushAll = (dst, src) => { for (let i = 0; i < src.length; i++) dst.push(src[i]); };
+// Uno spazio senza tetto si disegna fino a 20.000 ft, aperto in alto. «Senza tetto» nelle fonti è scritto in più modi
+// (UNL, 99.900 ft, 99.999 ft, FL 600, 200.000 ft): vale per ogni tetto da 60.000 ft in su. Con «Spazi fino a: tutti»
+// il laser di L'Aquila-Coppito (GND–99.900 ft) era una colonna alta 30 km, con l'etichetta fuori dallo schermo.
+const UNL_DRAW_FT = 20000, NO_ROOF_FT = 60000;
 function airGeom(a, ceil) {
   const P = state.proj, o = P.origin;
   // terreno: conta solo quello sotto lo spazio (a.terrRev cresce quando arrivano tessere che lo toccano)
   const key = `${qnh()}|${ceil}|${ui.exag.value}|${o.lon},${o.lat}|${a.terrRev || 0}:${terrain.name || ''}:${terrain.demo}|${a.limRev || 0}`;
   const hit = airGeomCache.get(a);
   if (hit && hit.key === key) return hit.rings;
-  const rings = [];
+  const rings = [], q = qnh();
   for (const ring of a.clipped) {
     const loc = ring.map(p => P.toLocal(p[0], p[1]));
-    const terr = ring.map(p => terrain.elevFt(p[0], p[1]));
+    const terr = ring.map(p => terrFtIn(p[0], p[1]));
     // Limiti sopra il terreno (AGL, per esempio parchi «SFC–3300 ft AGL»): seguono il rilievo punto per punto, anche
     // all'interno, non solo sul bordo. Prima il cielo era piatto alla quota del bordo + 3300 ft e le cime interne
     // (Monte Velino) lo bucavano. L'esagerazione verticale vale uguale per terreno e spazi, quindi le distanze tornano.
     // Il tetto si taglia alla quota «Spazi fino a» solo se è in quota assoluta (MSL o FL), mai se è AGL.
     const aglTop = a.upper?.ref === 'GND' && a.upper.value > 0 && a.upper.value < 99999;
     const floating = !(a.lower.ref === 'GND' && a.lower.value === 0), aglBot = floating && a.lower?.ref === 'GND';
-    const bot = ring.map((p, i) => Math.max(limitFt(a.lower, terr[i], qnh()), Number.isFinite(terr[i]) ? terr[i] : 0));
-    const top = ring.map((p, i) => aglTop ? limitFt(a.upper, terr[i], qnh()) : Math.min(limitFt(a.upper, terr[i], qnh()), ceil));
+    // «cut»: il tetto vero sta sopra la quota fino a cui si disegna («Spazi fino a», o 20.000 ft per gli spazi senza
+    // tetto). Fino alla 0.25.0 lì si disegnava un cielo pieno con il bordo marcato: sembrava il tetto dello spazio
+    // (Pescara CTR 4500 ft–FL135 pareva finire a 6000 ft, con i monti che lo superavano). Ora lo spazio resta aperto in
+    // alto, con le pareti che sfumano: il cielo tagliato serve solo alla carta 2D e al tocco.
+    const bot = ring.map((p, i) => Math.max(limitFt(a.lower, terr[i], q), Number.isFinite(terr[i]) ? terr[i] : 0));
+    const upFt = limitFt(a.upper, 0, q);
+    const drawCeil = !aglTop && upFt >= NO_ROOF_FT ? Math.min(ceil, Math.max(UNL_DRAW_FT, Math.max(...bot) + 3000)) : ceil;
+    const cut = !aglTop && upFt > drawCeil;
+    const top = ring.map((p, i) => aglTop ? limitFt(a.upper, terr[i], q) : Math.min(limitFt(a.upper, terr[i], q), drawCeil));
     const pos = [];
     for (let i = 0; i < ring.length; i++) {
       const j = (i + 1) % ring.length;
@@ -902,15 +945,16 @@ function airGeom(a, ceil) {
         loc[i].x, yb0, loc[i].z, loc[j].x, yt1, loc[j].z, loc[i].x, yt0, loc[i].z);
     }
     // cielo (e fondo, se il volume è sospeso)
-    const cap = [];
+    const cap = []; let roof = [], roofMaxFt = Math.max(...top);
     const flat = (aglTop && (!floating || aglBot)) ? null : THREE.ShapeUtils.triangulateShape(loc.map(p => new THREE.Vector2(p.x, p.z)), []);
-    if (aglTop) pushAll(cap, drapedCap(ring, a.upper, Infinity, false));
+    if (aglTop) { const d = drapedCap(ring, a.upper, false); pushAll(cap, d.tris); roof = d.lines; roofMaxFt = Math.max(roofMaxFt, d.maxFt); }
     else for (const t of flat) for (const k of t) cap.push(loc[k].x, yOf(top[k]), loc[k].z);
+    const capTopN = cap.length;
     if (floating) {
-      if (aglBot) pushAll(cap, drapedCap(ring, a.lower, Infinity, true));
+      if (aglBot) pushAll(cap, drapedCap(ring, a.lower, true).tris);
       else for (const t of flat) for (const k of t) cap.push(loc[k].x, yOf(bot[k]), loc[k].z);
     }
-    rings.push({ ring, loc, terr, top, bot, floating, pos: new Float32Array(pos), cap: new Float32Array(cap) });   // metà memoria degli array normali
+    rings.push({ ring, loc, terr, top, bot, floating, aglTop, cut, capTopN, roofMaxFt, pos: new Float32Array(pos), cap: new Float32Array(cap), roof: new Float32Array(roof) });   // metà memoria degli array normali
   }
   airGeomCache.set(a, { key, rings });
   return rings;
@@ -920,78 +964,99 @@ function airGeom(a, ceil) {
 // l'evidenziazione (in volo succede spesso: spazi davanti, vicini, dentro) si riscrive la trasparenza dei vertici e si
 // disegnano a parte solo gli spazi evidenziati. Prima ogni cambio ricostruiva tutto: sul tablet decine o centinaia di
 // millisecondi di blocco a ogni avviso che compariva o spariva. Codice di fringuello79 di Avezzano.
-const AIR = { key: '', ranges: [], attrs: null, lineMat: null, labs: new Map(), hotObjs: [], hotLabs: [] };
+const AIR = { key: '', ranges: [], attrs: null, flags: null, lineMat: null, roofObj: null, labs: new Map(), hotObjs: [], hotLabs: [] };
 const WALL_TOP = [0, 0, 1, 0, 1, 1];   // schema delle sei vertici di ogni quadrilatero di parete: 1 = in alto
+const CAP_ROOF = 1, CAP_CUT = 2;       // vertici del cielo: tetto AGL drappeggiato; cielo tagliato alla quota «Spazi fino a»
+const labelText = a => `${a.name} · ${limitText(a.lower)}–${limitText(a.upper)}`;
 function buildAirShared(base, ceil, key) {
   groups.air.clear(); groups.labels.clear();
-  Object.assign(AIR, { key, ranges: [], attrs: null, lineMat: null, labs: new Map(), hotObjs: [], hotLabs: [] });
-  const B = { wPos: [], wCol: [], wMap: [], cPos: [], cCol: [], cMap: [], lPos: [], lCol: [] };
+  Object.assign(AIR, { key, ranges: [], attrs: null, flags: null, lineMat: null, roofObj: null, labs: new Map(), hotObjs: [], hotLabs: [] });
+  const B = { wPos: [], wCol: [], wMap: [], wCut: [], cPos: [], cCol: [], cMap: [], cFlag: [], lPos: [], lCol: [], lCut: [], gPos: [], gCol: [] };
   for (const a of base) {
     const color = new THREE.Color(CAT_COLOR[category(a)]);
-    const r = { a, w0: B.wPos.length / 3, c0: B.cPos.length / 3, l0: B.lPos.length / 3 };
+    const r = { a, w0: B.wPos.length / 3, c0: B.cPos.length / 3, l0: B.lPos.length / 3, g0: B.gPos.length / 3 };
     const labs = [];
-    for (const { loc, top, bot, floating, pos, cap } of airGeom(a, ceil)) {
-      pushAll(B.wPos, pos); for (let k = 0; k < pos.length / 3; k++) B.wCol.push(color.r, color.g, color.b, 0); for (let k = 0; k < pos.length / 9; k++) B.wMap.push(a);
-      pushAll(B.cPos, cap); for (let k = 0; k < cap.length / 3; k++) B.cCol.push(color.r, color.g, color.b, 0); for (let k = 0; k < cap.length / 9; k++) B.cMap.push(a);
-      const seg = arr => { for (let i = 0; i < loc.length; i++) { const j = (i + 1) % loc.length; B.lPos.push(loc[i].x, yOf(arr[i]), loc[i].z, loc[j].x, yOf(arr[j]), loc[j].z); B.lCol.push(color.r, color.g, color.b, 0, color.r, color.g, color.b, 0); } };
-      seg(top); if (floating) seg(bot);
+    for (const { loc, top, bot, floating, aglTop, cut, capTopN, roofMaxFt, pos, cap, roof } of airGeom(a, ceil)) {
+      pushAll(B.wPos, pos); for (let k = 0; k < pos.length / 3; k++) { B.wCol.push(color.r, color.g, color.b, 0); B.wCut.push(cut ? 1 : 0); } for (let k = 0; k < pos.length / 9; k++) B.wMap.push(a);
+      pushAll(B.cPos, cap); for (let k = 0; k < cap.length / 3; k++) { B.cCol.push(color.r, color.g, color.b, 0); B.cFlag.push(k * 3 < capTopN ? (cut ? CAP_CUT : aglTop ? CAP_ROOF : 0) : 0); } for (let k = 0; k < cap.length / 9; k++) B.cMap.push(a);
+      const seg = (arr, cutLine) => { for (let i = 0; i < loc.length; i++) { const j = (i + 1) % loc.length; B.lPos.push(loc[i].x, yOf(arr[i]), loc[i].z, loc[j].x, yOf(arr[j]), loc[j].z); B.lCol.push(color.r, color.g, color.b, 0, color.r, color.g, color.b, 0); B.lCut.push(cutLine, cutLine); } };
+      seg(top, cut ? 1 : 0); if (floating) seg(bot, 0);
+      pushAll(B.gPos, roof); for (let k = 0; k < roof.length / 3; k++) B.gCol.push(color.r, color.g, color.b, 0);
       let cx = 0, cz = 0; loc.forEach(p => { cx += p.x; cz += p.z; });
-      const lab = makeLabel(`${a.name} · ${limitText(a.lower)}–${limitText(a.upper)}`, CAT_COLOR[category(a)]);
-      lab.position.set(cx / loc.length, yOf(Math.max(...top)) + 0.9, cz / loc.length);
+      const lab = makeLabel(labelText(a), CAT_COLOR[category(a)]);
+      lab.position.set(cx / loc.length, yOf(roofMaxFt) + 0.9, cz / loc.length);   // sopra il punto più alto del tetto, non del bordo
       groups.labels.add(lab); labs.push(lab);
     }
-    Object.assign(r, { w1: B.wPos.length / 3, c1: B.cPos.length / 3, l1: B.lPos.length / 3 });
+    Object.assign(r, { w1: B.wPos.length / 3, c1: B.cPos.length / 3, l1: B.lPos.length / 3, g1: B.gPos.length / 3 });
     AIR.ranges.push(r); AIR.labs.set(a, labs);
   }
-  const mk = (P, C, map) => {
+  const mk = (P, C, map, flag) => {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 4));
     const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
-    m.userData.faceMap = map; m.renderOrder = 2; groups.air.add(m); return g.attributes.color;
+    m.userData.faceMap = map; m.userData.capFlag = flag || null; m.renderOrder = 2; groups.air.add(m); return g.attributes.color;
   };
-  const w = B.wPos.length ? mk(B.wPos, B.wCol, B.wMap) : null, c = B.cPos.length ? mk(B.cPos, B.cCol, B.cMap) : null;
-  let l = null;
-  if (B.lPos.length) {
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(B.lPos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(B.lCol, 4));
-    AIR.lineMat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.8 });
-    groups.air.add(new THREE.LineSegments(g, AIR.lineMat)); l = g.attributes.color;
-  }
-  AIR.attrs = { w, c, l };
+  AIR.flags = { wCut: Uint8Array.from(B.wCut), cFlag: Uint8Array.from(B.cFlag), lCut: Uint8Array.from(B.lCut) };
+  const w = B.wPos.length ? mk(B.wPos, B.wCol, B.wMap) : null, c = B.cPos.length ? mk(B.cPos, B.cCol, B.cMap, AIR.flags.cFlag) : null;
+  const lines = (P, C, opacity) => {
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 4));
+    const o = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity })); groups.air.add(o); return o;
+  };
+  let l = null, g = null;
+  if (B.lPos.length) { const o = lines(B.lPos, B.lCol, 0.8); AIR.lineMat = o.material; l = o.geometry.attributes.color; }
+  // maglia dei tetti AGL: solo in 3D (in 2D sarebbe un reticolo sopra i parchi)
+  if (B.gPos.length) { AIR.roofObj = lines(B.gPos, B.gCol, 1); AIR.roofObj.renderOrder = 3; g = AIR.roofObj.geometry.attributes.color; }
+  AIR.attrs = { w, c, l, g };
 }
-// trasparenza delle maglie condivise: evidenziati e selezionato nascosti (li disegna buildAirHot), gli altri 0,22 o,
-// se c'è qualcosa da evidenziare, attenuati a 0,1 (pareti sfumate: piene in alto, quasi trasparenti in basso)
+// Trasparenza delle maglie condivise: evidenziati e selezionato nascosti (li disegna buildAirHot), gli altri 0,22 o,
+// se c'è qualcosa da evidenziare, attenuati a 0,1 (pareti sfumate: piene in alto, quasi trasparenti in basso).
+// Dalla 0.26.0, in 3D: il tetto AGL drappeggiato è più pieno e ha la sua maglia di linee (prima era quasi invisibile,
+// 9 %, e l'occhio prendeva per tetto il bordo delle pareti, più basso delle cime interne); gli spazi che continuano
+// sopra la quota disegnata sono aperti in alto, con le pareti piene in basso che sfumano a zero. In 2D tutto come prima.
 function applyAirAlpha(rel, anyRel) {
-  const A = AIR.attrs; if (!A) return;
-  const op = anyRel ? 0.1 : 0.22, aTop = Math.min(0.75, op * 2.1), aBot = op * 0.25, capA = op * 0.4;
+  const A = AIR.attrs, F = AIR.flags; if (!A) return;
+  const d3 = state.dim !== '2d';
+  const op = anyRel ? 0.1 : 0.22, aTop = Math.min(0.75, op * 2.1), aBot = op * 0.25, capA = op * 0.4, roofA = Math.min(0.3, capA * 2.6), gridA = anyRel ? 0.35 : 0.7;
   for (const r of AIR.ranges) {
     const hide = rel.has(r.a) || state.selected === r.a;
-    if (A.w) for (let v = r.w0; v < r.w1; v++) A.w.array[v * 4 + 3] = hide ? 0 : WALL_TOP[(v - r.w0) % 6] ? aTop : aBot;
-    if (A.c) for (let v = r.c0; v < r.c1; v++) A.c.array[v * 4 + 3] = hide ? 0 : capA;
-    if (A.l) for (let v = r.l0; v < r.l1; v++) A.l.array[v * 4 + 3] = hide ? 0 : 1;
+    if (A.w) for (let v = r.w0; v < r.w1; v++) { const top = WALL_TOP[(v - r.w0) % 6], open = d3 && F.wCut[v]; A.w.array[v * 4 + 3] = hide ? 0 : open ? (top ? 0 : aTop * 0.85) : top ? aTop : aBot; }
+    if (A.c) for (let v = r.c0; v < r.c1; v++) { const f = F.cFlag[v]; A.c.array[v * 4 + 3] = hide ? 0 : !d3 ? capA : f === CAP_CUT ? 0 : f === CAP_ROOF ? roofA : capA; }
+    if (A.l) for (let v = r.l0; v < r.l1; v++) A.l.array[v * 4 + 3] = hide || (d3 && F.lCut[v]) ? 0 : 1;
+    if (A.g) for (let v = r.g0; v < r.g1; v++) A.g.array[v * 4 + 3] = hide ? 0 : gridA;
   }
-  for (const x of [A.w, A.c, A.l]) if (x) x.needsUpdate = true;
+  for (const x of [A.w, A.c, A.l, A.g]) if (x) x.needsUpdate = true;
   if (AIR.lineMat) AIR.lineMat.opacity = anyRel ? 0.35 : 0.8;
+  if (AIR.roofObj) AIR.roofObj.visible = d3;
 }
 // spazio evidenziato o selezionato: oggetti propri (pareti, cielo, bordi spessi, spigoli, impronta)
 function buildAirHot(a, ceil, hot, sel) {
-  const color = new THREE.Color(CAT_COLOR[category(a)]), op = sel ? 0.5 : 0.38, add = o => { groups.air.add(o); AIR.hotObjs.push(o); };
-  for (const { ring, loc, terr, top, bot, floating, pos, cap } of airGeom(a, ceil)) {
+  const color = new THREE.Color(CAT_COLOR[category(a)]), op = sel ? 0.5 : 0.38, add = o => { groups.air.add(o); AIR.hotObjs.push(o); return o; };
+  const d3 = state.dim !== '2d';
+  for (const { ring, loc, terr, top, bot, floating, aglTop, cut, capTopN, roofMaxFt, pos, cap, roof } of airGeom(a, ceil)) {
+    const open = d3 && cut;   // lo spazio continua sopra la quota disegnata: aperto in alto
     const al = [], aTop = Math.min(0.75, op * 2.1), aBot = op * 0.25, capA = sel ? 0.3 : 0.16;
-    for (let k = 0; k < pos.length / 18; k++) al.push(aBot, aBot, aTop, aBot, aTop, aTop);
+    for (let k = 0; k < pos.length / 18; k++) if (open) al.push(aTop, aTop, 0, aTop, 0, 0); else al.push(aBot, aBot, aTop, aBot, aTop, aTop);
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(al.flatMap(x => [color.r, color.g, color.b, x]), 4));
     const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
     mesh.userData.airspace = a; mesh.renderOrder = hot ? 3 : 2; add(mesh);
-    const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(cap, 3));
-    const capMesh = new THREE.Mesh(cg, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: capA, side: THREE.DoubleSide, depthWrite: false }));
-    capMesh.userData.airspace = a; capMesh.renderOrder = 2; add(capMesh);
+    const capMesh = (arr, opacity, cutTop) => {
+      if (!arr.length) return;
+      const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
+      const m = new THREE.Mesh(cg, new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false }));
+      m.userData.airspace = a; m.userData.cutTop = cutTop; m.renderOrder = 2; add(m);
+    };
+    capMesh(cap.subarray(0, capTopN), open ? 0 : d3 && aglTop ? Math.min(0.42, capA * 1.6) : capA, open);
+    capMesh(cap.subarray(capTopN), capA, false);
     const lineMat = new THREE.LineBasicMaterial({ color, transparent: !hot, opacity: hot ? 1 : 0.8 });
     const outline = arr => new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(loc.map((p, i) => new THREE.Vector3(p.x, yOf(arr[i]), p.z))), lineMat);
-    add(outline(top)); if (floating) add(outline(bot));
+    if (!open) add(outline(top)); if (floating) add(outline(bot));
+    if (d3 && roof.length) { const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(roof, 3)); add(new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.85 }))).renderOrder = 3; }
     if (hot) {
-      // spazi che contano: bordo superiore spesso, spigoli verticali ogni 3 km circa e impronta sul terreno
-      const pts = loc.map((p, i) => new THREE.Vector3(p.x, yOf(top[i]), p.z)); pts.push(pts[0]);
-      const fl = fatLine(pts, fatMat({ color, linewidth: sel ? 4 : 3 })); fl.renderOrder = 3; add(fl);
+      // spazi che contano: bordo spesso (in alto; in basso se lo spazio è aperto in alto), spigoli verticali ogni 3 km
+      // circa e impronta sul terreno
+      const edge = open ? (floating ? bot : null) : top;
+      if (edge) { const pts = loc.map((p, i) => new THREE.Vector3(p.x, yOf(edge[i]), p.z)); pts.push(pts[0]); const fl = fatLine(pts, fatMat({ color, linewidth: sel ? 4 : 3 })); fl.renderOrder = 3; add(fl); }
       const edges = [];
       for (let i = 0; i < ring.length; i += 8) if (top[i] > bot[i]) edges.push(new THREE.Vector3(loc[i].x, yOf(bot[i]), loc[i].z), new THREE.Vector3(loc[i].x, yOf(top[i]), loc[i].z));
       add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(edges), lineMat));
@@ -1001,8 +1066,8 @@ function buildAirHot(a, ceil, hot, sel) {
     // etichetta propria solo se lo spazio non è tra quelli in vista (là c'è già)
     if (!AIR.labs.has(a)) {
       let cx = 0, cz = 0; loc.forEach(p => { cx += p.x; cz += p.z; });
-      const lab = makeLabel(`${a.name} · ${limitText(a.lower)}–${limitText(a.upper)}`, CAT_COLOR[category(a)]);
-      lab.position.set(cx / loc.length, yOf(Math.max(...top)) + 0.9, cz / loc.length);
+      const lab = makeLabel(labelText(a), CAT_COLOR[category(a)]);
+      lab.position.set(cx / loc.length, yOf(roofMaxFt) + 0.9, cz / loc.length);
       lab.userData.hot = hot; lab.userData.airspace = a; lab.visible = true; groups.labels.add(lab); AIR.hotLabs.push(lab);
     }
   }
@@ -1544,7 +1609,7 @@ function dataQualityHtml() {
   let html = '';
   if (dub.length) {
     const names = dub.slice(0, 5).map(a => `${esc(a.name)} (${esc(limitText(a.lower))}–${esc(limitText(a.upperSource))} nella fonte)`).join('; ');
-    html += `<div class="warn warn"><b>Limite incerto: ${dub.length} ${dub.length === 1 ? 'spazio aereo' : 'spazi aerei'}</b><span class="wt">Nella fonte il tetto è sotto il terreno (probabilmente AGL scritto come MSL). Per prudenza il programma lo legge sopra il terreno: questi spazi si vedono ed entrano nei controlli. Controlla il limite vero sulla carta ufficiale. ${names}${dub.length > 5 ? '…' : ''}</span></div>`;
+    html += `<div class="warn warn"><b>Limite incerto: ${dub.length} ${dub.length === 1 ? 'spazio aereo' : 'spazi aerei'}</b><span class="wt">Nella fonte il tetto è sotto il terreno, in tutta l'area o in una sua parte (probabilmente AGL scritto come MSL). Per prudenza il programma lo legge sopra il terreno: questi spazi si vedono ed entrano nei controlli. Controlla il limite vero sulla carta ufficiale. ${names}${dub.length > 5 ? '…' : ''}</span></div>`;
   }
   if (sus.length) {
     const names = sus.slice(0, 5).map(a => `${esc(a.name)} (${esc(limitText(a.lower))}–${esc(limitText(a.upper))})`).join('; ');
@@ -2078,7 +2143,7 @@ function stopFly() {
   if (f.fallbackWatch != null) { navigator.geolocation?.clearWatch(f.fallbackWatch); f.fallbackWatch = null; }
   $('instruments').classList.remove('stale'); renderIntegrity(); $('alertbig').style.display = 'none';
   setHazard(state.terrPlan, cruise()); setHazardAhead(null); f.gcal = null; syncNotams();
-  $('gpsBtn').textContent = 'Avvia GPS'; $('simBtn').textContent = 'Simula';
+  $('gpsLbl').textContent = 'Avvia GPS'; $('simLbl').textContent = 'Simula';
   $('gpsBtn').classList.add('primary'); $('simBtn').classList.remove('on');
 }
 function startGps() {
@@ -2087,7 +2152,7 @@ function startGps() {
   if (f.active) stopFly();
   if (!('geolocation' in navigator)) { showFlyMsg('Questo dispositivo non offre il GPS al programma.'); return; }
   f.active = true; f.source = 'gps'; f.spoken.clear(); f.sessionT = Date.now(); keepAwake(true); f.nFix = 0; f.fonte = ''; f.lastCb = Date.now(); f.gcal = newGroundCal(); syncNotams();
-  $('gpsBtn').textContent = 'Ferma GPS'; $('gpsBtn').classList.remove('primary');
+  $('gpsLbl').textContent = 'Ferma GPS'; $('gpsBtn').classList.remove('primary');
   const onFix = p => {
     const c = p.coords, pos = { lon: c.longitude, lat: c.latitude };
     // rotta e velocità dal GPS; se mancano, si calcolano dai due ultimi punti
@@ -2301,8 +2366,8 @@ function startSim() {
   f.sim = { leg: 0, along: 0 }; f.gsKt = state.mode === 'beginner' ? 80 : 90;
   const pr = state.profile || planProfile(), legStart = legs.map((l, k) => legs.slice(0, k).reduce((q, x) => q + x.d, 0));
   f.altFt = pr ? pr.altAt(0) : legAltFt(state.route, 0, cruise());
-  $('simBtn').textContent = 'Ferma sim.'; $('simBtn').classList.add('on');
-  $('gpsBtn').textContent = 'Ferma sim.'; $('gpsBtn').classList.remove('primary');
+  $('simLbl').textContent = 'Ferma sim.'; $('simBtn').classList.add('on');
+  $('gpsLbl').textContent = 'Ferma sim.'; $('gpsBtn').classList.remove('primary');
   const tickMs = 1000;
   f.timer = setInterval(() => {
     const speed = Number(ui.simSpeed.value) || 1;
@@ -3324,14 +3389,21 @@ $('supportTop').addEventListener('click', () => supportDlg(true));
 // ---------------------------------------------------------------- bollettino NOTAM (notam.js, 0.25.0)
 // Il pilota apre il PIB di ENAV Self Briefing (PDF o testo), da file o condividendolo da un'altra app. Il testo si
 // conserva nel dispositivo fino a quando non lo si toglie; vale per il giorno in cui è stato caricato.
-const PIB_KEY = 'airplanning.pib';
+const PIB_KEY = 'airplanning.pib', PIB_MAX_SAVE = 1e6;   // caratteri: un bollettino di rotta ne ha poche migliaia
 function pibSet(text, name, loadedAt = Date.now(), save = true, build = true) {
   const { notams, unread } = parseNotams(text);
   if (!notams.length && !unread.length) throw new Error('nel file non si trovano NOTAM nel formato ICAO (riga «Q)»)');
   state.pib = { name, loadedAt, day: localDate(loadedAt), notams, unread };
-  if (save) try { localStorage.setItem(PIB_KEY, JSON.stringify({ name, loadedAt, text })); } catch { toast('Bollettino troppo grande per restare salvato: vale finché l’app resta aperta.', 5000); }
+  // lo spazio del dispositivo è lo stesso di traccia, diario e piano: un bollettino enorme non deve toglierlo a loro
+  // chi lo apre mostra subito il riepilogo: l'avviso viaggia con quello, altrimenti il riepilogo lo coprirebbe
+  let note = '';
+  if (save) {
+    if (text.length > PIB_MAX_SAVE) note = ' È molto grande: non resta salvato, vale finché l’app resta aperta.';
+    else try { localStorage.setItem(PIB_KEY, JSON.stringify({ name, loadedAt, text })); } catch { note = ' Memoria del dispositivo piena: non resta salvato, vale finché l’app resta aperta.'; }
+  }
   if (build) { prepareAirspaces(); buildAirspaces(); refresh(); }
   renderNotams();
+  return note;
 }
 function pibMeta() {
   const p = state.pib; if (!p) return null;
@@ -3392,9 +3464,9 @@ async function openPib(name, mime, buf) {
   try {
     const isPdf = /pdf/i.test(mime) || /\.pdf$/i.test(name) || new TextDecoder().decode(new Uint8Array(buf.slice(0, 5))) === '%PDF-';
     const text = isPdf ? await pdfText(buf) : new TextDecoder().decode(buf);
-    pibSet(text, name);
+    const note = pibSet(text, name);
     const m = pibMeta();
-    toast(`Bollettino «${name}»: ${m.n} NOTAM, ${m.areas} sulla carta${m.unread ? `, ${m.unread} da leggere a mano` : ''}.`, 5000);
+    toast(`Bollettino «${name}»: ${m.n} NOTAM, ${m.areas} sulla carta${m.unread ? `, ${m.unread} da leggere a mano` : ''}.${note}`, note ? 8000 : 5000);
     $('notamSec').open = true; if (document.body.classList.contains('view-plan')) document.body.classList.remove('left-closed');
   } catch (e) { toast(`Bollettino «${name}» non letto: ${e.message}.`, 6000); }
 }
@@ -4225,19 +4297,25 @@ function buildDirect() {
   groups.direct.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(A.x, yOf(f.altFt), A.z), new THREE.Vector3(B.x, yOf(a.elevM * FT + 1000), B.z)]), new THREE.LineBasicMaterial({ color: '#c026d3' })));
 }
 groups.direct = wrapGroup(new THREE.Group()); scene.add(groups.direct);
+// Memoria del dispositivo piena: prima traccia e diario smettevano di salvarsi in silenzio. Ora lo si dice, una volta
+// sola per sessione (0.26.0). La traccia resta comunque nell'app fino alla chiusura e si può salvare in GPX.
+function storageFull(what) {
+  if (state.storageWarned) return; state.storageWarned = true;
+  toast(`${what} non si salva più nel dispositivo: memoria piena. A fine volo salva la traccia con «GPX»; poi togli il bollettino NOTAM o i dati che non servono.`, 9000);
+}
 // traccia del volo: un punto ogni 5 s o 100 m, salvata anche nel dispositivo (ultimo volo)
 function recordTrack(now = Date.now()) {
   const f = state.fly, last = state.track.at(-1);
   if (!f.pos) return;
   if (last && now - last.t < 5000 && distM(last, f.pos) < 100) return;
   state.track.push({ lon: f.pos.lon, lat: f.pos.lat, altFt: Math.round(f.altFt), t: now, src: f.source });
-  if (state.track.length % 12 === 0) try { localStorage.setItem('airplanning.traccia', JSON.stringify(state.track.slice(-20000))); } catch { /* memoria piena */ }
+  if (state.track.length % 12 === 0) try { localStorage.setItem('airplanning.traccia', JSON.stringify(state.track.slice(-20000))); } catch { storageFull('La traccia del volo'); }
 }
 function trackGpx(track) {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="AerIA VFR ${VERSION}" xmlns="http://www.topografix.com/GPX/1/1">\n<metadata><author><name>${AUTHOR}</name></author></metadata>\n<trk><name>Volo ${new Date(track[0].t).toISOString().slice(0, 16).replace('T', ' ')} UTC</name><trkseg>\n`
     + track.map(p => `<trkpt lat="${p.lat.toFixed(6)}" lon="${p.lon.toFixed(6)}"><ele>${(p.altFt / FT).toFixed(1)}</ele><time>${new Date(p.t).toISOString()}</time></trkpt>`).join('\n') + '\n</trkseg></trk>\n</gpx>\n';
 }
-const trailUi = () => { $('trailBtn').textContent = 'Scia'; $('trailBtn').title = `Scia dell'aereo ${state.showTrail ? 'accesa: tocca per spegnerla' : 'spenta: tocca per accenderla'}`; $('trailBtn').setAttribute('aria-pressed', String(!!state.showTrail)); $('trailBtn').classList.toggle('on', !!state.showTrail); };
+const trailUi = () => { $('trailBtn').title = `Scia dell'aereo ${state.showTrail ? 'accesa: tocca per spegnerla' : 'spenta: tocca per accenderla'}`; $('trailBtn').setAttribute('aria-pressed', String(!!state.showTrail)); $('trailBtn').classList.toggle('on', !!state.showTrail); };
 $('trailBtn').addEventListener('click', () => { state.showTrail = !state.showTrail; savePrefs(); trailUi(); buildTrail(); dirty = true; });
 trailUi();
 $('trackBtn').addEventListener('click', () => {
@@ -4346,7 +4424,7 @@ function onLanding(t) {
   const f = state.fly, to = nearestFields(f.pos, 1)[0], from = f.takeoffField;
   const nm = x => (x && x.d < 3 * NM ? (x.a.icao || titleCaseIt(x.a.name)) : '');
   const e = logEntry({ takeoffAt: f.ph.takeoffAt, landingAt: t, from: nm(from), to: nm(to), track: state.track, aircraft: currentAircraft().name });
-  if (e.min >= 1) { const L = logLoad(); L.push(e); try { localStorage.setItem(LS_LOG, JSON.stringify(L.slice(-500))); } catch { /* memoria piena */ } }
+  if (e.min >= 1) { const L = logLoad(); L.push(e); try { localStorage.setItem(LS_LOG, JSON.stringify(L.slice(-500))); } catch { storageFull('Il diario dei voli'); } }
   f.remindMsg = { t, text: `Atterrato: ${e.min} minuti di volo registrati nel diario. «Rivedi il volo» per il confronto con il piano.` };
   f.lastFlight = { from: f.ph.takeoffAt, to: t };
   if (state.timers.reminder) state.timers.reminder = null;
@@ -4816,9 +4894,18 @@ window.__airplanning = {
   airTopFtAt(lon, lat) {
     const l = state.proj.toLocal(lon, lat), rc = new THREE.Raycaster(new THREE.Vector3(l.x, 1000, l.z), new THREE.Vector3(0, -1, 0));
     scene.updateMatrixWorld(true);
-    const hits = rc.intersectObjects(groups.air.children.filter(o => o.isMesh)).map(h => ({ y: h.point.y, a: (h.object.userData.airspace || h.object.userData.faceMap?.[h.faceIndex])?.name }));
-    const k = yOf(1000) / 1000;
-    return { hits: hits.map(h => ({ ft: Math.round(h.y / k), a: h.a })), terrFt: Math.round(terrain.elevFt(lon, lat)) };
+    const all = rc.intersectObjects(groups.air.children.filter(o => o.isMesh)).map(h => ({ y: h.point.y, a: (h.object.userData.airspace || h.object.userData.faceMap?.[h.faceIndex])?.name,
+      cut: state.dim !== '2d' && (!!h.object.userData.cutTop || h.object.userData.capFlag?.[h.faceIndex * 3] === CAP_CUT) }));
+    const k = yOf(1000) / 1000, hits = all.filter(h => !h.cut);   // i cieli tagliati non si vedono in 3D: fuori dal conto
+    return { hits: hits.map(h => ({ ft: Math.round(h.y / k), a: h.a })), open: [...new Set(all.filter(h => h.cut).map(h => h.a))], terrFt: Math.round(terrain.elevFt(lon, lat)) };
+  },
+  // quota (ft) del terreno DISEGNATO in 3D sopra un punto (maglia del rilievo, non il modello): serve a confrontare ciò
+  // che si vede con i volumi degli spazi aerei (0.26.0)
+  terrMeshFtAt(lon, lat) {
+    const l = state.proj.toLocal(lon, lat), rc = new THREE.Raycaster(new THREE.Vector3(l.x, 1000, l.z), new THREE.Vector3(0, -1, 0));
+    scene.updateMatrixWorld(true);
+    const h = rc.intersectObjects(groups.terrain.children.filter(o => o.isMesh && o.visible))[0];
+    return h ? h.point.y / (yOf(1000) / 1000) : null;
   },
   follow: () => ({ follow: state.fly.follow, k: state.fly.followK, btn: $('recenterBtn').getAttribute('aria-pressed') }),
   camTarget: () => controls.target.toArray(),
@@ -4836,6 +4923,25 @@ window.__airplanning = {
     return { n, first: a?.name, second: b?.name, firstLow: a?.minLowerFt, secondLow: b?.minLowerFt };
   },
   zoomTo(km) { const t = controls.target, d = cam().position.clone().sub(t).setLength(km); cam().position.copy(t).add(d); controls.update(); dirty = true; },
+  // camera per le prove: guarda il punto da distKm, da azDeg (0 = da sud verso nord) e tiltDeg sopra l'orizzonte
+  camView(lon, lat, distKm, azDeg = 0, tiltDeg = 30, altFt = 5000) {
+    const l = state.proj.toLocal(lon, lat), t = controls.target, a = azDeg * Math.PI / 180, e = tiltDeg * Math.PI / 180;
+    t.set(l.x, yOf(altFt), l.z);
+    cam().position.set(l.x - Math.sin(a) * Math.cos(e) * distKm, t.y + Math.sin(e) * distKm, l.z + Math.cos(a) * Math.cos(e) * distKm);
+    controls.update(); dirty = true;
+  },
+  airCeil: () => airCeilFt(),
+  // come è disegnato uno spazio nelle maglie condivise: trasparenze, maglia del tetto, quota dell'etichetta (prove 0.26.0)
+  airStyle(name) {
+    const r = AIR.ranges.find(x => x.a.name === name), A = AIR.attrs, F = AIR.flags; if (!r || !A) return null;
+    const uniq = arr => [...new Set(arr.map(x => Math.round(x * 1000) / 1000))].sort((a, b) => a - b), al = (attr, v) => attr.array[v * 4 + 3];
+    const capOf = f => { const o = []; for (let v = r.c0; v < r.c1; v++) if (F.cFlag[v] === f) o.push(al(A.c, v)); return uniq(o); };
+    const wall = t => { const o = []; for (let v = r.w0; v < r.w1; v++) if (WALL_TOP[(v - r.w0) % 6] === t) o.push(al(A.w, v)); return uniq(o); };
+    const line = c => { const o = []; for (let v = r.l0; v < r.l1; v++) if (F.lCut[v] === c) o.push(al(A.l, v)); return uniq(o); };
+    const lab = AIR.labs.get(r.a)?.[0];
+    return { cut: F.wCut[r.w0] === 1, roofCap: capOf(CAP_ROOF), cutCap: capOf(CAP_CUT), flatCap: capOf(0), wallTop: wall(1), wallBot: wall(0), topLine: line(1), otherLines: line(0),
+      roofLines: (r.g1 - r.g0) / 2, roofLineAlpha: r.g1 > r.g0 ? al(A.g, r.g0) : null, roofVisible: !!AIR.roofObj?.visible, labelFt: lab ? Math.round((lab.position.y - 0.9) / (yOf(1000) / 1000)) : null, label: labelText(r.a) };
+  },
   integrity: () => integrityItems(),
   fieldsNear: (lon, lat) => nearestFields({ lon, lat }, 3).map(x => ({ id: x.a.id, icao: x.a.icao, name: x.a.name, lon: x.a.lon, lat: x.a.lat, elevM: x.a.elevM, d: x.d })), geoidAt: (lon, lat) => geoidN(state.geoid, lon, lat),
   hazardAhead: () => hazU.uFwd2.value.toArray(), ready: () => readyItems(), pib: () => state.pib && pibMeta(),

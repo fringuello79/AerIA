@@ -675,6 +675,11 @@ input[type="checkbox"], #wpList input[type="checkbox"], #wpList .meta label.air 
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
   <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
   <symbol id="i-ridge" viewBox="0 0 24 24"><path d="M2 19l6-9 4 5 3-4 7 8z"/><path d="M2 8h20" stroke-dasharray="2 2"/></symbol>
+  <symbol id="i-gps" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="1.6"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></symbol>
+  <symbol id="i-trail" viewBox="0 0 24 24"><path d="M4 18c3.5 0 4-6 8-6s3.5-5 8-6"/><circle cx="4" cy="18" r="1.2"/><path d="M17 5.2l3 .8-.9 3"/></symbol>
+  <symbol id="i-replay" viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.2-5.1"/><path d="M4.5 4.5v4h4"/><path d="M12 8.5V12l2.5 1.8"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 4v10M8 10.5l4 4 4-4"/><path d="M5 18.5h14"/></symbol>
   <symbol id="i-sos" viewBox="0 0 24 24"><path d="M12 3.5l9 16H3z"/><path d="M12 10v4.5M12 17v.5"/></symbol>
   <symbol id="i-field" viewBox="0 0 24 24"><path d="M9 21l1.5-18h3L15 21z"/><path d="M12 6v2M12 11v2M12 16v2"/></symbol>
   <symbol id="i-voice" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></symbol>
@@ -741,18 +746,18 @@ input[type="checkbox"], #wpList input[type="checkbox"], #wpList .meta label.air 
       <div class="overlay flybar">
         <!-- in volo quattro azioni a portata di guanto; il resto in «Altro» (0.25.0) -->
         <button class="btn sos" id="emergBtn" type="button"><svg class="ic"><use href="#i-sos"/></svg>Emergenza</button>
-        <button class="btn primary" id="gpsBtn" type="button">Avvia GPS</button>
+        <button class="btn primary" id="gpsBtn" type="button"><svg class="ic"><use href="#i-gps"/></svg><span id="gpsLbl">Avvia GPS</span></button>
         <button class="btn" id="nearBtn" type="button" aria-pressed="false" title="Campi vicini"><svg class="ic"><use href="#i-field"/></svg>Campi</button>
         <button class="btn" id="voiceBtn" type="button" aria-pressed="false"><svg class="ic"><use href="#i-voice"/></svg>Voce</button>
         <button class="btn more" id="moreBtn" type="button" aria-expanded="false" aria-controls="flyMore"><svg class="ic"><use href="#i-more"/></svg>Altro</button>
       </div>
       <div class="overlay flymore" id="flyMore" role="group" aria-label="Altri comandi del volo" hidden>
-        <button class="btn" id="simBtn" type="button">Simula</button>
+        <button class="btn" id="simBtn" type="button"><svg class="ic"><use href="#i-play"/></svg><span id="simLbl">Simula</span></button>
         <button class="btn" id="timerBtn" type="button"><svg class="ic"><use href="#i-timer"/></svg>Tempi</button>
         <button class="btn" id="checkBtn" type="button"><svg class="ic"><use href="#i-list"/></svg>Liste</button>
-        <button class="btn" id="trailBtn" type="button" aria-pressed="true" title="Scia dell'aereo sulla carta">Scia</button>
-        <button class="btn" id="reviewBtn" type="button" title="Rivedi il volo">Rivedi</button>
-        <button class="btn" id="trackBtn" type="button" title="Salva la traccia del volo (GPX)">GPX</button>
+        <button class="btn" id="trailBtn" type="button" aria-pressed="true" title="Scia dell'aereo sulla carta"><svg class="ic"><use href="#i-trail"/></svg>Scia</button>
+        <button class="btn" id="reviewBtn" type="button" title="Rivedi il volo"><svg class="ic"><use href="#i-replay"/></svg>Rivedi</button>
+        <button class="btn" id="trackBtn" type="button" title="Salva la traccia del volo (GPX)"><svg class="ic"><use href="#i-save"/></svg>GPX</button>
         <label class="btn expert-only" style="display:flex;align-items:center;gap:8px">Velocità sim.
           <select id="simSpeed" class="fld" style="height:34px;width:auto"><option value="1">1×</option><option value="4" selected>4×</option><option value="16">16×</option></select></label>
       </div>

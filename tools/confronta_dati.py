@@ -3,7 +3,12 @@
 differenze in Markdown, da leggere prima di accettare un aggiornamento.
 
 Uso: python3 tools/confronta_dati.py CARTELLA_VECCHIA CARTELLA_NUOVA [--esito FILE]
-Con --esito scrive «cambiati» oppure «uguali» nel file indicato (per il workflow).
+Con --esito scrive «cambiati», «uguali» oppure «anomalo» nel file indicato (per il workflow).
+
+«Anomalo» (dalla 0.26.0): una categoria perde più del 10 % degli elementi (e almeno 5). Un calo così non è un
+aggiornamento ma, di solito, un'esportazione incompleta della fonte: il 4/12/2026 gli ostacoli sono passati da 3.885 a
+800, tutti già presenti prima e nessuno nuovo, comprese torri e pale oltre i 100 m. Accettarlo avrebbe tolto gli avvisi
+su 3.085 ostacoli. In questo caso l'elenco si apre con l'ordine di NON accettare e il workflow non propone i dati.
 Firma: fringuello79 di Avezzano.
 """
 import hashlib
@@ -42,6 +47,15 @@ def freqs(p):
     return sorted(f"{f.get('value')} {f.get('name', '')}".strip() for f in p.get("frequencies") or [])
 
 
+DROP_SHARE, DROP_MIN = 0.10, 5
+NAMES = {"airspaces": "spazi aerei", "airports": "campi", "navaids": "radioassistenze", "reportingPoints": "punti di riporto", "obstacles": "ostacoli"}
+
+
+def anomalous(before, after, removed):
+    """Calo anomalo: persi più del 10 % degli elementi di prima, e almeno 5."""
+    return before > 0 and removed >= DROP_MIN and (before - after) / before > DROP_SHARE
+
+
 def airspaces(path):
     out = {}
     for f in json.loads((path / "airspaces.json").read_text())["features"]:
@@ -73,6 +87,7 @@ def main():
             what.append(f"frequenze {', '.join(freqs(pa)) or 'nessuna'} → {', '.join(freqs(pb)) or 'nessuna'}")
         if what:
             changed.append((pb, what))
+    counts = {"airspaces": (len(A), len(B), len(removed))}
     lines.append(f"Prima {len(A)}, dopo {len(B)}: {len(added)} nuovi, {len(removed)} tolti, {len(changed)} modificati.")
     lines.append("")
     for t, items in (("Nuovi", added), ("Tolti", removed)):
@@ -95,6 +110,7 @@ def main():
         mod = [x for x in da.keys() & db.keys() if json.dumps(da[x], sort_keys=True) != json.dumps(db[x], sort_keys=True)]
         if add or rem or mod:
             feat_changed = True
+        counts[k] = (len(da), len(db), len(rem))
         lines.append(f"- **{k}**: prima {len(da)}, dopo {len(db)} · {len(add)} nuovi, {len(rem)} tolti, {len(mod)} modificati")
         if k != "obstacles":
             name = (lambda x: f"{x.get('icao') or ''} {x.get('name')}".strip()) if k == "airports" else (lambda x: f"{x.get('ident') or x.get('name')}")
@@ -106,9 +122,17 @@ def main():
                 diff = [f for f in sorted(set(da[x]) | set(db[x])) if da[x].get(f) != db[x].get(f)]
                 lines.append(f"  - modificato: {name(db[x])} ({', '.join(diff)})")
     lines += ["", "Ogni modifica va confrontata con l'AIP in vigore prima di accettarla: openAIP è una fonte comunitaria."]
+    bad = [(k, b, a) for k, (b, a, r) in counts.items() if anomalous(b, a, r)]
+    if bad:
+        head = ["## ⛔ NON ACCETTARE: calo anomalo dei dati", ""]
+        head += [f"- **{NAMES[k]}**: da {b} a {a} (−{round((b - a) / b * 100)} %)" for k, b, a in bad]
+        head += ["", "Una categoria ha perso più del 10 % degli elementi: di solito è un'esportazione incompleta della fonte, non un",
+                 "aggiornamento vero. Questi dati **non vanno uniti**: toglierebbero avvisi che oggi ci sono. Si riprova con",
+                 "l'esportazione successiva; se il calo resta, va capito alla fonte (openAIP) prima di qualunque modifica.", ""]
+        lines = head + lines
     print("\n".join(lines))
     if esito:
-        Path(esito).write_text("cambiati" if (added or removed or changed or feat_changed) else "uguali")
+        Path(esito).write_text("anomalo" if bad else "cambiati" if (added or removed or changed or feat_changed) else "uguali")
 
 
 if __name__ == "__main__":

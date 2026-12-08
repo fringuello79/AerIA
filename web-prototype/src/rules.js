@@ -269,5 +269,7 @@ export function eventSpeech(e) {
   if (e.kind === 'vds') return `Limite VDS superato ${quando}. Scendi di ${Math.max(100, Math.ceil(e.over / 100) * 100)} piedi.`;
   const a = e.airspace, cat = category(a);
   const what = cat === 'P' ? 'zona proibita' : cat === 'R' ? 'zona regolamentata' : cat === 'Q' ? 'zona pericolosa' : cat === 'CTRL' ? 'spazio controllato' : 'zona';
-  return e.marginal ? `Vicino al limite di ${what} ${a.name} ${quando}.` : `${what} ${a.name} ${quando}.`;
+  // spazio con un nome da dire a voce diverso da quello scritto (aree dei NOTAM): «NOTAM, paracadutisti, tra 1 minuto.»
+  const said = a.spoken || `${what} ${a.name}`;
+  return e.marginal ? `Vicino al limite di ${said} ${quando}.` : `${said[0].toUpperCase()}${said.slice(1)} ${quando}.`;
 }

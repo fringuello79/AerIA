@@ -8,7 +8,63 @@ Ogni versione indica il commit da cui è stata creata. Il repository pubblico `f
 0.20.0 (8/11/2026) da un solo commit: le versioni precedenti restano descritte qui, senza commit né pagina di rilascio. Il workflow «App Android» crea in automatico l'etichetta
 (tag) `vX.Y.Z` su quel commit e, per la versione più recente, la pagina di rilascio su GitHub con l'APK.
 
-## [0.25.0] - 2026-12-06
+## [0.26.0] - 2026-12-08
+
+Verifica dei volumi 3D degli spazi aerei chiesta da Ale (il tetto del parco del Velino «sembrava troppo basso rispetto
+alle montagne») e le correzioni del riesame della 0.25.0 (R-01…R-08). La verifica è fatta con misure: un raggio
+verticale su 5.259 punti interni di tutti gli spazi del pacchetto legge la quota disegnata e la confronta con quella
+del dato. Prova automatica nuova: `tools/shot_026.py` (27 controlli); 11 test nuovi (tetto contro il terreno, voce dei
+NOTAM, calo anomalo dei dati).
+
+### Spazi aerei in 3D
+- **Esito della misura:** la geometria era giusta (Monte Velino: tetto disegnato a terreno + 3.305 ft di mediana,
+  contro i 3.300 ft AGL del dato). Era sbagliata la **lettura**: il cielo che segue il rilievo era quasi invisibile
+  (trasparenza 0,09), mentre pareti, bordo ed etichetta si fermavano alla quota del terreno sul perimetro + 3.300 ft
+  (da 6.220 a 10.390 ft). La vetta (8.077 ft) spuntava quindi sopra quello che sembrava il tetto, che in realtà lì
+  sopra arriva a 11.030 ft.
+- **Tetto sopra il terreno leggibile:** il cielo dei limiti AGL è più pieno (0,23) e porta una maglia di linee che
+  segue il rilievo; l'etichetta sta sopra il punto più alto del tetto. Lo scarto dal valore esatto è quello della
+  risoluzione del rilievo: mediana 0 ft, 90 % dei punti entro ±150 ft. Avvisi e controlli usano sempre il valore esatto.
+- **Niente tetti finti:** uno spazio che continua sopra la quota «Spazi fino a» era chiuso da un cielo pieno con il
+  bordo marcato proprio a quella quota (8 spazi con l'impostazione di partenza: TMA Roma Z2 e Z11, Pescara CTR Z2, Z3
+  e Z5, LI-R314 Sabina, LI-R47 Rieti, L'Aquila-Coppito). Ora è aperto in alto e le pareti sfumano; il tetto vero resta
+  scritto nell'etichetta. Gli spazi senza limite superiore (nelle fonti: UNL, FL 999, 99.999 ft…) si disegnano fino a
+  20.000 ft, aperti: con «Spazi fino a: tutti» il laser di L'Aquila-Coppito era una colonna alta 30 km. In 2D non
+  cambia nulla.
+- **Bordo del pacchetto:** sul bordo esatto dei dati del terreno la quota non si leggeva e il tetto AGL crollava (Le
+  Marane: fino a 2.765 ft più basso). Ora si legge il terreno appena dentro il bordo.
+- **Aree protette con il tetto scritto in AMSL ma più basso del terreno:** la regola prudente che lo legge come AGL
+  valeva solo se il terreno era più alto in tutti i punti. Per parchi e zone di sorvolo ora basta il 5 % dell'area
+  (Bosco Faito, Gole del Fiume Melfa, Lago di Posta Fibreno): prima il volume spariva sotto i rilievi, nella carta e
+  nei controlli. Restano segnalati come «limite incerto», da controllare sulla carta ufficiale. CTR, TMA e zone
+  regolamentate non si toccano mai: un monte che supera il loro tetto è un fatto, non un errore del dato.
+- Con «Spazi fino a: tutti» i 31 tetti in quota assoluta e tutti i fondi sono disegnati alla quota del dato (scarto 0 ft).
+  Costo: ricostruzione degli spazi 306 ms contro 331 ms della 0.25.0, stessi triangoli.
+
+### Correzioni del riesame
+- **Dati openAIP (R-01):** un aggiornamento settimanale che perde oltre il 10 % di una categoria (almeno 5 elementi)
+  non si propone più: si scarta e apre una segnalazione «SCARTATI, calo anomalo». Il 4/12/2026 gli ostacoli erano scesi
+  da 3.885 a 800 (−79 %) per un export troncato alla fonte: accettandolo sarebbero spariti 92 ostacoli da 100 m in su.
+- **Voce dei NOTAM (R-02):** in volo la voce dice «NOTAM, zona temporanea, tra 1 minuto» e non più il codice
+  («X9901/26») letto carattere per carattere. Sullo schermo il codice resta.
+- **Memoria del dispositivo (R-03):** un bollettino oltre 1 milione di caratteri si legge ma non si salva, e il
+  riepilogo lo dice; se la memoria è piena, traccia e diario lo dicono una volta, invece di tacere.
+- **Menu «Altro» e barra di volo (R-07):** ogni pulsante ha la sua icona (Avvia GPS, Simula, Scia, Rivedi, GPX).
+- **Documenti (R-04):** README aggiornato (NOTAM, QR, taratura, aggiornamento dei dati, sicurezza); guida: come
+  leggere i volumi in 3D.
+- **Repository (R-08):** tolto dal repository il PDF di prova `tools/piano.pdf`, che le prove riscrivono a ogni giro.
+
+### Ancora aperto
+- R-05: la segnalazione riservata delle vulnerabilità e gli avvisi di sicurezza sulle dipendenze si accendono solo
+  dalle impostazioni del repository su GitHub (Settings → Advanced Security), con l'account di Ale. Finché non sono
+  accesi, il pulsante «Report a vulnerability» indicato in SECURITY.md non c'è. Resta anche da togliere il ramo
+  `cm-audit-0.25.0`.
+- Prova in volo sul tablet e prova del lettore NOTAM con un bollettino ENAV vero.
+- R-06: inquadramento legale del programma (direttiva UE 2024/2853 sulla responsabilità per danno da prodotti
+  difettosi, che vale per i prodotti immessi sul mercato o messi in servizio dopo l'8/12/2026, software compreso): è una decisione di Ale con un legale, non del codice.
+- Dati openAIP delle segnalazioni aperte: da confrontare con l'AIP prima di accettarli.
+
+## [0.25.0] - 2026-12-06 · commit 0e96ed664cc7c3ac60612ddd868204f148cbe2d2
 
 Audit complessivo del Consulente Multidisciplinare (rapporto nel progetto: «Audit CM 0.24.0») e le quattro proposte
 approvate da Ale: bollettino NOTAM, taratura della quota a terra, rotta con codice QR, barra di volo a 4 azioni.

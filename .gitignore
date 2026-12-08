@@ -10,6 +10,7 @@
 # Dati di prova sintetici e immagini dei test: si rigenerano con tools/
 tools/test-data/
 tools/*.png
+tools/*.pdf
 
 # Node / Python / sistema
 node_modules/

@@ -169,3 +169,18 @@ test('un elenco di NOTAM in un formato diverso (senza campi ICAO) non viene lett
   const { notams, unread } = one('LIRR  ROMA ACC\nX9816/26 - TESTO LIBERO DI PROVA WI AREA 0.5NM. GND - 500FT AGL\n\nX9817/26 - ALTRO TESTO DI PROVA.');
   assert.equal(notams.length, 0); assert.equal(unread.length, 0);
 });
+
+// ---- 0.26.0: a voce niente codice del NOTAM
+import { eventSpeech } from '../web-prototype/src/rules.js';
+import { nearSpeech } from '../web-prototype/src/alerts.js';
+test('voce: «NOTAM, di che cosa si tratta, quando», senza codice; gli altri spazi come prima', () => {
+  const [a, b] = parseNotams(PIB).notams, sa = notamAirspace(a, 'x'), sb = notamAirspace(b, 'x');
+  assert.equal(eventSpeech({ kind: 'airspace', t: 90, airspace: sa }), 'NOTAM, zona temporanea, tra 1 minuto e 30 secondi.');
+  assert.equal(eventSpeech({ kind: 'airspace', t: 5, airspace: sb }), 'NOTAM, paracadutisti, adesso.');
+  assert.equal(eventSpeech({ kind: 'airspace', t: 60, airspace: sa, marginal: true }), 'Vicino al limite di NOTAM, zona temporanea, tra 1 minuto.');
+  assert.ok(!/X99/.test(eventSpeech({ kind: 'airspace', t: 90, airspace: sa })));
+  assert.equal(nearSpeech({ a: sb, distNm: 1.5, side: 'a destra' }), 'NOTAM, paracadutisti, vicino, a 1,5 miglia a destra.');
+  const ctr = { name: 'PROVA CTR', type: 'CTR', cls: 'D', lower: { value: 0, unit: 'FT', ref: 'GND' }, upper: { value: 2000, unit: 'FT', ref: 'MSL' } };
+  assert.equal(eventSpeech({ kind: 'airspace', t: 60, airspace: ctr }), 'Spazio controllato PROVA CTR tra 1 minuto.');
+  assert.equal(sa.name, 'NOTAM X9901/26 zona temporanea');   // sullo schermo il codice resta
+});
