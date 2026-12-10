@@ -4,7 +4,9 @@
 Uso: python3 tools/make_centri.py CARTELLA_DEL_PACCHETTO   (dopo tools/make_region.py, nel workflow «Pacchetto dati»)
 
 Fonte: OpenStreetMap (ODbL), aree con landuse = residential, commercial o retail di almeno 1 ettaro (una casa isolata
-non è un centro abitato). Si scaricano a riquadri di 1° × 1° da Overpass e si portano su una griglia di 0,0025°
+non è un centro abitato), più un cerchio attorno al punto di ogni località (place): 1500 m per le città, 700 m per i
+paesi, 350 m per i villaggi, 400 m per i quartieri. Il cerchio serve perché nei centri storici l'uso del suolo spesso
+non è mappato: il primo tentativo (11/12/2026) ha lasciato scoperto il centro di Roma e il controllo lo ha scartato. Si scaricano a riquadri di 1° × 1° da Overpass e si portano su una griglia di 0,0025°
 (circa 280 × 200 m): una cella è «abitata» se un'area la tocca (scelta prudente: il centro risulta un poco più largo).
 Esce centri.json (bit compressi) e la voce «centri» in region.json. Prima di scrivere controlla che i centri noti
 siano coperti e che le cime e gli altipiani noti non lo siano; se un controllo fallisce non scrive nulla.
@@ -16,12 +18,14 @@ import numpy as np
 import requests
 from rasterio import features as rfeat
 from rasterio.transform import from_origin
-from shapely.geometry import Polygon, LineString
+from shapely.geometry import Polygon, LineString, Point
+from shapely import affinity
 from shapely.ops import polygonize, unary_union
 
 LON0, LON1, LAT0, LAT1 = 9.5, 16.0, 40.0, 45.0
 STEP = 0.0025
 MIN_HA = 1.0
+PLACE_M = {"city": 1500, "town": 700, "village": 350, "suburb": 400, "quarter": 400}
 UA = {"User-Agent": "AerIA-VFR/0.27 (navigatore VFR, github.com/fringuello79/AerIA)"}
 OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter",
             "https://overpass.private.coffee/api/interpreter"]
@@ -77,13 +81,20 @@ def main():
             if wst >= e:
                 continue
             q = (f'[out:json][timeout:600];(way["landuse"~"^(residential|commercial|retail)$"]({s},{wst},{n},{e});'
-                 f'relation["landuse"~"^(residential|commercial|retail)$"]["type"="multipolygon"]({s},{wst},{n},{e}););out geom;')
+                 f'relation["landuse"~"^(residential|commercial|retail)$"]["type"="multipolygon"]({s},{wst},{n},{e});'
+                 f'node["place"~"^(city|town|village|suburb|quarter)$"]({s},{wst},{n},{e}););out geom;')
             els = overpass(q)
-            shapes = [p for el in els for p in polys(el) if not p.is_empty and ha(p) >= MIN_HA]
+            shapes = [p for el in els if el["type"] != "node" for p in polys(el) if not p.is_empty and ha(p) >= MIN_HA]
+            for el in els:
+                r = PLACE_M.get(el.get("tags", {}).get("place")) if el["type"] == "node" else None
+                if r:
+                    # cerchio di r metri: ellisse in gradi (un grado di longitudine è più corto)
+                    c = Point(el["lon"], el["lat"]).buffer(r / 111200, 32)
+                    shapes.append(affinity.scale(c, xfact=1 / math.cos(math.radians(el["lat"])), yfact=1))
             n_poly += len(shapes)
             if shapes:
                 grid |= rfeat.rasterize(((p, 1) for p in shapes), out_shape=(h, w), transform=tr, all_touched=True, dtype=np.uint8)
-            print(f"  riquadro {lat}N {lon}E: {len(els)} elementi, {len(shapes)} aree da almeno {MIN_HA:g} ha", flush=True)
+            print(f"  riquadro {lat}N {lon}E: {len(els)} elementi, {len(shapes)} aree (da almeno {MIN_HA:g} ha, più i cerchi delle località)", flush=True)
     grid = grid[::-1]                                  # riga 0 = sud, come in centri.js
     at = lambda lon, lat: bool(grid[int((lat - LAT0) / STEP), int((lon - LON0) / STEP)])
     near = lambda lon, lat, r=1: bool(grid[max(0, int((lat - LAT0) / STEP) - r):int((lat - LAT0) / STEP) + r + 1, max(0, int((lon - LON0) / STEP) - r):int((lon - LON0) / STEP) + r + 1].any())
@@ -96,7 +107,7 @@ def main():
         raise SystemExit("maschera dei centri abitati scartata: " + "; ".join(bad))
     bits = np.packbits(grid.reshape(-1).astype(np.uint8))   # il bit più significativo per primo
     created = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
-    data = {"name": "Centri abitati", "created": created, "source": "OpenStreetMap, landuse residential/commercial/retail ≥ 1 ha",
+    data = {"name": "Centri abitati", "created": created, "source": "OpenStreetMap, landuse residential/commercial/retail ≥ 1 ha e cerchi attorno alle località",
             "lon0": LON0, "lat0": LAT0, "step": STEP, "w": w, "h": h, "encoding": "bits-gzip-base64",
             "data": base64.b64encode(gzip.compress(bits.tobytes(), 9)).decode()}
     (out / "centri.json").write_text(json.dumps(data, separators=(",", ":")))

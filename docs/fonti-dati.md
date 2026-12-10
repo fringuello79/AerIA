@@ -127,9 +127,12 @@ contratti e con dato ufficiale; la lettura automatica da un servizio resta in at
 
 ## Centri abitati (0.27.0)
 
-- Fonte: OpenStreetMap, aree `landuse` = residential, commercial, retail di almeno 1 ettaro (ODbL), scaricate da
-  Overpass a riquadri di 1° nel workflow «Pacchetto dati» (`tools/make_centri.py`) e portate su una griglia di
-  0,0025° (circa 280 × 200 m); una cella toccata da un'area è abitata (scelta prudente). Controlli prima di scrivere:
+- Fonte: OpenStreetMap, aree `landuse` = residential, commercial, retail di almeno 1 ettaro (ODbL), più un cerchio
+  attorno al punto di ogni località (`place`: città 1500 m, paese 700 m, villaggio 350 m, quartiere 400 m), scaricate
+  da Overpass a riquadri di 1° nel workflow «Pacchetto dati» (`tools/make_centri.py`) e portate su una griglia di
+  0,0025° (circa 280 × 200 m); una cella toccata è abitata (scelta prudente). I cerchi servono perché nei centri
+  storici l'uso del suolo spesso non è mappato: il primo tentativo (11/12/2026) lasciava scoperto il centro di Roma e
+  il controllo lo ha scartato. Controlli prima di scrivere:
   Avezzano, Celano, L'Aquila, Roma, Pescara, Sulmona, Rieti e Perugia coperti; Corno Grande, Velino, Sirente e Campo
   Imperatore no; quota di celle abitate tra 0,5 % e 25 %.
 - Uso: SERA.5005 f)1), 1000 ft sopra l'ostacolo più alto entro 600 m, salvo decollo e atterraggio (entro 2 NM e
