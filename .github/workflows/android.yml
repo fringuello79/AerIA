@@ -97,9 +97,14 @@ jobs:
           done
           find android/app/build/intermediates -name AndroidManifest.xml -path "*merged_manifest*release*" -print0 | xargs -0 grep -l ACCESS_FINE_LOCATION | grep -q . || { echo "Manca il permesso GPS"; exit 1; }
           find android/app/build/intermediates -name AndroidManifest.xml -path "*merged_manifest*release*" -print0 | xargs -0 grep -l REQUEST_INSTALL_PACKAGES | grep -q . || { echo "Manca il permesso per installare gli aggiornamenti"; exit 1; }
+          # GPS attivo a schermo spento (0.27.0): servizio in primo piano di tipo «location» e i suoi permessi
+          M=$(find android/app/build/intermediates -name AndroidManifest.xml -path "*merged_manifest*release*" | head -1)
+          for k in FOREGROUND_SERVICE_LOCATION POST_NOTIFICATIONS 'android:foregroundServiceType="location"' PosizioneServizio; do
+            grep -q "$k" "$M" || { echo "::error::Manca nel manifesto: $k"; exit 1; }
+          done
           AAPT2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
           if "$AAPT2" dump badging "$APK" | grep -q application-debuggable; then echo "::error::APK ispezionabile (debuggable): non va distribuito"; exit 1; fi
-          echo "APK completo: app, pacchetti Italia centrale e Marsica, permesso GPS presenti; non ispezionabile."
+          echo "APK completo: app, pacchetti Italia centrale e Marsica, permesso GPS e servizio «GPS attivo» presenti; non ispezionabile."
 
       - name: Pubblica l'APK
         uses: actions/upload-artifact@v4

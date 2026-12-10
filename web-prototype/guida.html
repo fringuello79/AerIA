@@ -94,6 +94,12 @@ ENAV. Le decisioni le prende il pilota.</div>
 limite VDS, distanza dagli aeroporti, meteo, minimi personali, giorno aeronautico, carburante. «Da risolvere» (rosso)
 va sistemato prima di partire; «Da controllare» (arancio) va verificato sulle fonti ufficiali. Il mirino porta la carta
 sul punto dell’avviso. Gli avvisi li produce codice a regole verificabili, non un’intelligenza artificiale.</p>
+<p><b>Centri abitati</b>: sopra paesi e città la norma (SERA.5005 f)1)) chiede almeno 1000 ft sopra l’ostacolo più alto
+entro 600 m, salvo decollo e atterraggio. Il programma conosce i confini dei centri da OpenStreetMap (approssimati) e,
+per gli edifici che non sono nei dati, aggiunge 100 ft al rilievo. Se un tratto passa più basso compare l’avviso con la
+quota da tenere; con il VDS non avanzato, che deve restare entro il suo limite sul rilievo, il consiglio è aggirare il
+centro. Le disposizioni nazionali per il VDS sul sorvolo dei centri abitati non sono ancora nel programma: controllale
+tu. Se il pacchetto di dati non ha i confini dei centri, un avviso lo dice e il controllo non c’è.</p>
 <p>Il programma dice sempre <b>quanto sono vecchi i dati</b>. L’AIP cambia solo alle date del ciclo AIRAC, ogni
 28 giorni: se gli spazi aerei installati sono di prima del ciclo in vigore nel giorno del volo compare un avviso
 (arancio con un ciclo di ritardo, rosso con due o più). Gli spazi attraversati che alla fonte non cambiano da anni sono
@@ -144,9 +150,17 @@ dell’aeroclub: confrontali con la scheda di pesata del tuo aereo.</p>
   <li><b>Prossimo punto</b>: il programma segue il tratto che stai volando e passa al successivo sul punto o quando
     viri verso il tratto nuovo. Per cambiarlo a mano tocca una casella degli strumenti: «Tratto precedente» o «Tratto
     successivo».</li>
-  <li><b>Voce</b>: avvisi sonori e a voce. Un avviso grave suona due toni e parla subito. Serve la voce italiana di
+  <li><b>Voce</b>: avvisi sonori e a voce. Un avviso grave suona due toni, parla subito e ha parole sue
+    («Terreno tra 40 secondi. Sali subito.»; l’attenzione dice «Attenzione terreno … Sali.»). Ogni avviso si dice la
+    prima volta e di nuovo entro 30 secondi; quando sparisce si riarma (terreno e ostacoli dopo 30 secondi, spazi aerei
+    dopo 5 minuti), così un secondo rilievo nello stesso volo si annuncia come il primo. Serve la voce italiana di
     Android (Impostazioni → Sintesi vocale). Su uno spazio aereo per cui hai l’autorizzazione tocca «Ho l’autorizzazione»
     (o «In contatto»): per quel volo niente più voce né banda rossa per quello spazio.</li>
+  <li><b>GPS attivo</b>: con Avvia GPS compare la notifica «AerIA VFR: GPS attivo». Finché c’è, il tablet riceve la
+    posizione anche a schermo spento o con un’altra app davanti, e al ritorno la traccia si completa da sola. Se Android
+    chiede il permesso per le notifiche, concedilo: senza, il servizio va ma la notifica non si vede. Impostazioni →
+    Diagnosi elenca le interruzioni del GPS del volo con la causa probabile (satelliti persi, app in secondo piano,
+    tablet caldo): dopo un volo in cui la posizione «va e viene», copia quel rapporto.</li>
   <li>«Volo» → <b>Avvia GPS</b> (GPS del tablet o strumento esterno via Bluetooth o USB). «Simula» serve per provare a
     terra lungo la rotta. I comandi del volo stanno in una riga sotto la carta.</li>
   <li>Le caselle in alto mostrano i dati del volo: toccane una per scegliere un altro dato. Fra gli altri:
@@ -241,6 +255,10 @@ l’elenco dei superamenti. Il diario dei voli si compila da solo e si esporta i
   <li>Impostazioni → Carta → <b>Qualità grafica</b>: «Automatica» abbassa da sola risoluzione e dettaglio del terreno se il
     dispositivo non riesce a muovere la carta in modo fluido, e li rialza quando può. «Bassa» è per i tablet vecchi.
     La qualità riguarda solo il disegno: i controlli di sicurezza usano sempre il terreno alla piena risoluzione.</li>
+  <li>In volo, dopo 10 secondi senza tocchi, la carta si ridisegna al massimo 15 volte al secondo: il GPS cambia una
+    volta al secondo e la differenza non si vede, ma il tablet consuma e scalda meno. Al primo tocco torna piena.</li>
+  <li>In volo i comandi della carta (avvicina, allontana, 3D, 2D…) sono più grandi, 52 punti, per colpirli anche con la
+    turbolenza.</li>
 </ul>
 <p class="note">AerIA VFR · by fringuello79⁠​‌​​​​​‌​‌‌​​‌​‌​‌‌‌​​‌​​‌​​‌​​‌​‌​​​​​‌​​‌​​​​​​‌​‌​‌‌​​‌​​​‌‌​​‌​‌​​‌​​​‌​​​​​​​‌​‌​​​​‌‌​​​‌‌​​‌​‌​​‌​​‌​​​​​​​‌‌​​‌​​​‌‌​​​​​​‌‌​​‌​​​‌‌​‌‌​​​‌​​​​​​‌​​​​​‌​‌‌​‌‌​​​‌‌​​‌​‌​‌‌‌​​‌‌​‌‌‌​​‌‌​‌‌​​​​‌​‌‌​‌‌‌​​‌‌​​‌​​​‌‌‌​​‌​​‌‌​‌‌‌‌​​‌​​​​​​‌​​​‌‌​​‌‌​​‌​‌​‌‌​‌‌​​​‌‌​‌‌​​​‌‌​‌​​‌​​‌​​​​​​​‌​‌‌​‌​​‌​​​​​​‌‌​​‌‌​​‌‌‌​​‌​​‌‌​‌​​‌​‌‌​‌‌‌​​‌‌​​‌‌‌​‌‌‌​‌​‌​‌‌​​‌​‌​‌‌​‌‌​​​‌‌​‌‌​​​‌‌​‌‌‌‌​​‌‌​‌‌‌​​‌‌‌​​‌​​‌​​​​​​​‌​‌‌​‌​​‌​​​​​​‌​​​​​‌​‌‌‌​‌‌​​‌‌​​‌​‌​‌‌‌‌​‌​​‌‌‌‌​‌​​‌‌​​​​‌​‌‌​‌‌‌​​‌‌​‌‌‌‌​​‌​​​​​​​‌​‌​​​​‌​​​​​‌​‌​‌​​​‌​​‌​‌​​‌​​‌​​​​​​​‌​‌‌​‌​​‌​​​​​​‌‌‌​‌​​​‌‌‌​‌​‌​‌‌‌​‌​​​‌‌‌​‌​​​‌‌​‌​​‌​​‌​​​​​​‌‌​‌​​‌​​‌​​​​​​‌‌​​‌​​​‌‌​‌​​‌​‌‌‌​​‌​​‌‌​‌​​‌​‌‌‌​‌​​​‌‌‌​‌​​​‌‌​‌​​‌​​‌​​​​​​‌‌‌​​‌​​‌‌​‌​​‌​‌‌‌​​‌‌​‌‌​​‌​‌​‌‌‌​​‌​​‌‌‌​‌‌​​‌‌​​​​‌​‌‌‌​‌​​​‌‌​‌​​‌⁠</p>
 <script>

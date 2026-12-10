@@ -8,7 +8,72 @@ Ogni versione indica il commit da cui è stata creata. Il repository pubblico `f
 0.20.0 (8/11/2026) da un solo commit: le versioni precedenti restano descritte qui, senza commit né pagina di rilascio. Il workflow «App Android» crea in automatico l'etichetta
 (tag) `vX.Y.Z` su quel commit e, per la versione più recente, la pagina di rilascio su GitHub con l'APK.
 
-## [0.26.0] - 2026-12-08
+## [0.27.0] - 2026-12-11
+
+Valutazione complessiva dell'app chiesta da Ale (rapporto nel progetto) e miglioramenti approvati: dati che non si
+bloccano (M1), centri abitati (M2), banco di prova degli avvisi (M3), seconda barriera, risparmio in volo e comandi più
+grandi (M4–M6). Durante il lavoro Ale ha segnalato che in volo **la posizione va e viene**; il banco di prova ha trovato
+un difetto della voce. Prove: 257 test (23 nuovi), `tools/shot_027.py` (24 controlli), `tools/banco_avvisi.py`
+(8 scenari), le prove in Chrome delle versioni precedenti.
+
+### GPS in volo
+- **Servizio «GPS attivo».** Con Avvia GPS parte un servizio Android in primo piano, con la notifica «AerIA VFR: GPS
+  attivo». Prima, con lo schermo spento o un'altra app davanti anche per un momento, Android dava all'app la posizione
+  poche volte all'ora: in volo la posizione «andava e veniva» e la traccia aveva buchi. Android 13 e successivi
+  chiedono il permesso per la notifica; senza, il servizio va lo stesso.
+- **Traccia senza buchi.** Il modulo nativo tiene le posizioni delle ultime 6 ore: tornando all'app, quelle perse si
+  aggiungono alla traccia (diradate come le altre, segnate «recuperate»).
+- **Perché si interrompe.** Ogni pausa del GPS oltre 3 s è registrata con i satelliti prima e durante, se l'app era in
+  primo piano e il calore del tablet. Impostazioni → Diagnosi la spiega (satelliti persi, app in secondo piano, tablet
+  caldo) con il consiglio, e misura il ritardo con cui le posizioni arrivano al programma. La causa sul tablet di Ale
+  non è ancora confermata: va letta nel rapporto dopo il prossimo volo.
+
+### Avvisi
+- **Difetto della voce (grave).** La memoria degli avvisi già detti valeva per tutto il volo e non si azzerava mai:
+  per il terreno la chiave era una sola, quindi dopo i primi due avvisi gravi (a 60 e a 30 secondi) **ogni altro avviso
+  grave di terreno dello stesso volo restava muto**, anche su un'altra montagna un'ora dopo. Trovato con il banco di
+  prova: verso il Velino e poi il Sirente, nel secondo incontro l'avviso grave compariva 63 s prima ma a voce si
+  sentiva solo un'attenzione 35 s prima. Ora un avviso si riarma quando sparisce (terreno e ostacoli dopo 30 s, spazi
+  aerei dopo 5 minuti; `voiceStep` in alerts.js, con i test): nel secondo incontro la voce grave arriva 63 s prima.
+- **Parole diverse per grave e attenzione.** Prima cambiava solo il tono: «Terreno tra 40 secondi. Sali subito.» contro
+  «Attenzione terreno tra 2 minuti. Sali.» (anche per gli ostacoli).
+- **Centri abitati** (SERA.5005 f)1)): sopra paesi e città 1000 ft sopra l'ostacolo più alto entro 600 m, salvo
+  decollo e atterraggio. Avviso in pianificazione (tratto e quota da tenere) e in volo entro 60 s («Centro abitato tra
+  30 secondi. Sali a 3400 piedi.»); per il VDS non avanzato «Aggiralo», perché la quota non è compatibile con il suo
+  limite sul rilievo. Confini da OpenStreetMap (`tools/make_centri.py`, nel pacchetto Italia centrale); per gli edifici
+  il programma aggiunge 100 ft al rilievo. Senza confini nel pacchetto un avviso lo dice. Le disposizioni nazionali per
+  il VDS sul sorvolo dei centri abitati non sono nel programma: il riferimento scritto nel codice («DPR 133/2010 art.
+  9») non era verificato ed è stato tolto.
+- **Banco di prova degli avvisi** (`tools/banco_avvisi.py`): ripassa nell'app scenari inventati sul terreno e sugli
+  spazi veri del pacchetto e, quando ci saranno, tracce GPX vere (in `tools/banco/`, fuori dal repository). Misura
+  anticipo, avvisi mancati e fastidio con una verità calcolata senza il codice dell'app. Risultati: cresta del Velino
+  attenzione 128 s e grave 63 s prima; salita che non basta 253/184 s; ATZ di L'Aquila e zona P249 dall'inizio della
+  traccia (299 e 186 s); volo tranquillo Avezzano–Sulmona a 7500 ft nessun avviso di terreno con 60, 90 e 120 s di
+  anticipo. Un primo «volo tranquillo» a 4000 ft nel Fucino dava avvisi di terreno: erano giusti (verso i bordi della
+  piana c'è sempre un rilievo più alto entro 2 minuti).
+
+### Dati aeronautici
+- **Per categoria.** Un export troncato degli ostacoli bloccava anche spazi aerei e campi: dal 13/11 nessun dato è
+  stato accettato e sui tablet il semaforo «Dati» è giallo dal 26/11 (ciclo AIRAC 2612). Ora una categoria con un calo
+  anomalo resta quella di prima e le altre si propongono.
+- **Scheda di revisione.** Una casella per modifica, la sezione dell'AIP dove controllarla, i valori prima e dopo
+  (spostamento in metri, piste, frequenze). Le proposte vecchie non accettate si chiudono da sole.
+- **Accettazione con un comando** (workflow «Accetta i dati aeronautici», con la data della proposta): copia i dati,
+  pubblica una versione di soli dati e i tablet la ricevono con l'aggiornamento automatico. Rifiuta proposte vecchie,
+  con un calo anomalo o confrontate con dati diversi da quelli di main.
+
+### Fluidità, ergonomia, sicurezza informatica
+- **Volo calmo:** dopo 10 s senza tocchi al massimo 15 disegni al secondo (misura: da 44 a 15); al primo tocco di nuovo
+  pieni. Il GPS cambia una volta al secondo: si vede uguale, il tablet consuma e scalda meno. Il beneficio sulla
+  batteria va misurato sul tablet.
+- **Comandi della carta in volo da 52 × 52 px** sul tablet (erano 44 × 42). Sul telefono restano da 44: più grandi
+  finivano sotto il menu «Altro» (trovato con il controllo di accessibilità).
+- **Content-Security-Policy:** niente oggetti incorporati, riquadri e immagini da altri siti, moduli verso altri siti.
+  Gli script non sono ristretti: sulle WebView vecchie Capacitor inserisce il suo codice nella pagina e una restrizione
+  bloccherebbe l'app. Prova d'iniezione (nomi di spazi aerei e punti con HTML) fissa tra le prove: nessun effetto.
+- Il pacchetto dati costruito da un ramo di prova va nel ramo «pacchetti-prova» e non tocca quello dei tablet.
+
+## [0.26.0] - 2026-12-08 · commit 70055601e7fd2173e79ab3cec0ee71294f12bc41
 
 Verifica dei volumi 3D degli spazi aerei chiesta da Ale (il tetto del parco del Velino «sembrava troppo basso rispetto
 alle montagne») e le correzioni del riesame della 0.25.0 (R-01…R-08). La verifica è fatta con misure: un raggio

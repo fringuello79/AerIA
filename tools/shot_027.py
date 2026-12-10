@@ -148,7 +148,7 @@ async def main():
         sz = await pg.evaluate("[...document.querySelectorAll('.mapctl button')].filter(b => b.offsetParent).map(b => [b.offsetWidth, b.offsetHeight])")
         check("in pianificazione restano 44 × 42 px", sz and all(w == 44 and h == 42 for w, h in sz), sz[:2])
         csp = await pg.evaluate("document.querySelector('meta[http-equiv=\"Content-Security-Policy\"]')?.content || ''")
-        check("Content-Security-Policy: oggetti, riquadri, moduli, base e immagini esterne bloccati", all(x in csp for x in ("object-src 'none'", "frame-src 'none'", "form-action 'none'", "base-uri 'none'", "img-src 'self' data: blob:")), csp)
+        check("Content-Security-Policy: oggetti, riquadri e immagini di altri siti, moduli, base bloccati", all(x in csp for x in ("object-src 'none'", "frame-src 'self'", "form-action 'none'", "base-uri 'none'", "img-src 'self' data: blob:")), csp)
         blocked = await pg.evaluate("new Promise(r => { const i = new Image(); i.onload = () => r(false); i.onerror = () => r(true); i.src = 'https://example.com/x.png?d=' + Date.now(); })")
         check("un'immagine verso un altro sito non parte (via di fuga dei dati chiusa)", blocked and any("img-src" in v for v in await pg.evaluate("window.__csp")))
         bad = '<img src=x onerror="window.__xss=(window.__xss||0)+1">'
@@ -162,11 +162,12 @@ async def main():
         check("prova d'iniezione: nessun codice eseguito dai nomi di spazi aerei e punti", await pg.evaluate("window.__xss || 0") == 0 and await pg.evaluate("document.querySelectorAll('img[src=\"x\"]').length") == 0)
         check("nessun errore JavaScript (comandi, iniezione)", not errs, errs[:2])
         await ctx.close()
-        ctx, pg, errs = await boot(b, vp=(880, 412))
-        await pg.evaluate(f"{A}.setView('fly')"); await pg.wait_for_timeout(500)
-        sz = await pg.evaluate("[...document.querySelectorAll('.mapctl button')].filter(b => b.offsetParent).map(b => [b.offsetWidth, b.offsetHeight])")
-        check("telefono in orizzontale (412 px di altezza): comandi da 44 px, la carta non si copre", sz and all(w == 44 for w, h in sz), sz[:2])
-        await ctx.close()
+        for vp, name in (((880, 412), "telefono in orizzontale"), ((412, 880), "telefono in verticale")):
+            ctx, pg, errs = await boot(b, vp=vp)
+            await pg.evaluate(f"{A}.setView('fly')"); await pg.wait_for_timeout(500)
+            sz = await pg.evaluate("[...document.querySelectorAll('.mapctl button')].filter(b => b.offsetParent).map(b => [b.offsetWidth, b.offsetHeight])")
+            check(f"{name}: comandi da 44 px (più grandi andrebbero sotto il menu «Altro»)", sz and all(w == 44 for w, h in sz), sz[:2])
+            await ctx.close()
 
         # ------------------------------------------------ 4. volo calmo: al massimo 15 disegni al secondo
         ctx, pg, errs = await boot(b, vp=(480, 620))

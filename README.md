@@ -14,7 +14,7 @@ piano di volo, assistente che controlla di continuo il volo pianificato e quello
 
 ## Stato
 
-Versione attuale: **0.26.0** (prototipo). Registro delle versioni: [CHANGELOG.md](CHANGELOG.md); come si rilascia: [docs/rilasci.md](docs/rilasci.md).
+Versione attuale: **0.27.0** (prototipo). Registro delle versioni: [CHANGELOG.md](CHANGELOG.md); come si rilascia: [docs/rilasci.md](docs/rilasci.md).
 
 | Parte | Stato |
 | --- | --- |
@@ -29,14 +29,16 @@ Versione attuale: **0.26.0** (prototipo). Registro delle versioni: [CHANGELOG.md
 | App Android | Compilata da GitHub Actions a ogni modifica: [docs/android.md](docs/android.md) |
 | Fonti dati e licenze | [docs/fonti-dati.md](docs/fonti-dati.md) |
 | NOTAM | Bollettino (PIB) di ENAV Self Briefing condiviso con l'app o aperto da file (PDF o testo): aree su carta, profilo, rotta e avvisi; NOTAM dei campi e della rotta in «Pronto al volo». Il lettore segue il formato ICAO: va ancora provato con un bollettino vero. La ricezione automatica da un servizio ufficiale (ENAV AIFS) resta in attesa: email preparate, da inviare |
-| Aggiornamento dei dati | Ogni settimana gli export openAIP si confrontano con quelli in uso e si propongono in una segnalazione, da accettare dopo il confronto con l'AIP. Un calo anomalo (oltre il 10 % di una categoria) si scarta da solo: `tools/confronta_dati.py` |
+| Aggiornamento dei dati | Ogni settimana gli export openAIP si confrontano con quelli in uso, categoria per categoria, e si propongono in una scheda di revisione da controllare con l'AIP; una categoria con un calo anomalo (oltre il 10 %) resta com'era. Si accettano con il workflow «Accetta i dati aeronautici», che pubblica una versione di soli dati: `tools/confronta_dati.py`, `tools/accetta_dati.py` |
+| Banco di prova degli avvisi | Scenari di volo (inventati, sul terreno e sugli spazi veri) e tracce GPX ripassati nell'app: anticipo di ogni avviso, avvisi mancati, avvisi di fastidio: `tools/banco_avvisi.py` |
+| Centri abitati | Quota minima sopra paesi e città (SERA.5005 f)1)) con i confini OpenStreetMap del pacchetto: `web-prototype/src/centri.js`, `tools/make_centri.py` |
 | Sicurezza | APK di rilascio firmato, aggiornamento solo dai rilasci di questo repository con impronta SHA-256; come segnalare una vulnerabilità: [SECURITY.md](SECURITY.md) |
 
 ## Struttura
 
 ```
 docs/                 interfaccia, radio, Android, fonti dati, licenze
-web-prototype/        app web (index.html + src/: geo, terrain, geoid, airspace, rules, alerts, notam, routeqr, groundcal, radio, weather, forecast, altimetry, features, radar, navlog, navlogui, devices, update, app)
+web-prototype/        app web (index.html + src/: geo, terrain, geoid, airspace, rules, alerts, centri, gpstraccia, notam, routeqr, groundcal, radio, weather, forecast, altimetry, features, radar, navlog, navlogui, devices, update, app)
 web-prototype/data/   pacchetti dati regionali pronti all'uso
 android/              progetto Android (Capacitor) generato dall'app web
 tests/                test automatici (node --test)

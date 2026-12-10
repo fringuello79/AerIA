@@ -117,3 +117,22 @@ contratti e con dato ufficiale; la lettura automatica da un servizio resta in at
   sono curati da volontari: non c'è garanzia che seguano ogni emendamento AIRAC. Nel riquadro intorno ad Avezzano (13,2–13,9 E, 41,8–42,3 N)
   26 spazi su 35 sono fermi al 24/04/2023 (CTA Roma Z4 Marsica, CTR Frosinone, P247 Collarmele, P249 Ortucchio…); P80 Avezzano è del 2/8/2024.
 - Aggiornamento: workflow «Dati aeronautici» ogni venerdì; le differenze vanno confrontate con l'AIP prima di accettarle.
+- Dalla 0.27.0 il confronto è per categoria (spazi aerei, campi, punti di riporto, radioassistenze, ostacoli): una
+  categoria con un calo anomalo resta quella di prima (`tools/accetta_dati.py`) e le altre si propongono comunque.
+  La segnalazione è una scheda di revisione con una casella per modifica e la sezione dell'AIP dove controllarla.
+  Si accetta con il workflow «Accetta i dati aeronautici» (data della proposta come conferma): copia i dati in
+  `main`, pubblica una versione di soli dati (0.27.0 → 0.27.1, `tools/versione_dati.mjs`) e i tablet la ricevono con
+  l'aggiornamento automatico. Prima i dati nuovi non arrivavano ai tablet senza una versione nuova dell'app, e dal
+  13/11 al 10/12/2026 nessun aggiornamento è stato accettato (gli ostacoli troncati bloccavano tutto).
+
+## Centri abitati (0.27.0)
+
+- Fonte: OpenStreetMap, aree `landuse` = residential, commercial, retail di almeno 1 ettaro (ODbL), scaricate da
+  Overpass a riquadri di 1° nel workflow «Pacchetto dati» (`tools/make_centri.py`) e portate su una griglia di
+  0,0025° (circa 280 × 200 m); una cella toccata da un'area è abitata (scelta prudente). Controlli prima di scrivere:
+  Avezzano, Celano, L'Aquila, Roma, Pescara, Sulmona, Rieti e Perugia coperti; Corno Grande, Velino, Sirente e Campo
+  Imperatore no; quota di celle abitate tra 0,5 % e 25 %.
+- Uso: SERA.5005 f)1), 1000 ft sopra l'ostacolo più alto entro 600 m, salvo decollo e atterraggio (entro 2 NM e
+  1000 ft da un campo). Per gli edifici, assenti dai dati, il programma aggiunge 100 ft al rilievo più alto entro 600 m.
+- Non è un dato ufficiale: i confini sono approssimati. Le disposizioni nazionali per il VDS sul sorvolo dei centri
+  abitati vanno riscontrate sul testo vigente prima di entrare nel programma.

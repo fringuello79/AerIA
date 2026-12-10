@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<!-- Seconda barriera (0.27.0): niente oggetti incorporati, riquadri, moduli verso altri siti, cambio dell'indirizzo base,
+<!-- Seconda barriera (0.27.0): niente oggetti incorporati, riquadri di altri siti (la guida è un riquadro dell'app), moduli verso altri siti, cambio dell'indirizzo base,
      immagini da altri siti (sarebbero un modo per far uscire dati). Gli script non sono ristretti: sulle WebView vecchie
      Capacitor inserisce il suo codice nella pagina e una restrizione bloccherebbe l'app. -->
-<meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; img-src 'self' data: blob:">
+<meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'self'; img-src 'self' data: blob:">
 <meta name="author" content="fringuello79, Avezzano">
 <meta name="copyright" content="© 2026 fringuello79 (Avezzano). Tutti i diritti riservati.">
 <title>AerIA VFR</title>
@@ -216,9 +216,9 @@ body.dim-2d #view { background: var(--scene); }
 .mapctl .grp button + button { border-top: 1px solid var(--line); }
 .mapctl .grp button:disabled, .btn:disabled { opacity: .38; cursor: default; }
 .mapctl button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
-/* in volo comandi della carta da 52 px, più facili da colpire con un dito in turbolenza (0.27.0); sui telefoni in
-   orizzontale restano da 44 per non coprire la carta */
-@media (min-height: 600px) { body.view-fly .mapctl button { width: 52px; height: 52px; } body.view-fly .mapctl svg.ic { width: 24px; height: 24px; } }
+/* in volo comandi della carta da 52 px, più facili da colpire con un dito in turbolenza (0.27.0), sugli schermi da
+   tablet; sui telefoni restano da 44: più grandi finirebbero sotto il menu «Altro» o coprirebbero la carta */
+@media (min-height: 600px) and (min-width: 700px) { body.view-fly .mapctl button { width: 52px; height: 52px; } body.view-fly .mapctl svg.ic { width: 24px; height: 24px; } }
 #recenterBtn { display: none; }
 body.view-fly #recenterBtn { display: grid; }
 #recenterBtn[aria-pressed="false"] { background: #f59e0b; color: #111827; animation: rcpulse 1.6s ease-in-out infinite; }

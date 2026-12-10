@@ -1,13 +1,17 @@
 <!-- AerIA VFR · © 2026 fringuello79 (Avezzano). Tutti i diritti riservati. -->
 # Registro e piano di lavoro
 
-Aggiornato il 20 novembre 2026. Dettaglio delle versioni: [../CHANGELOG.md](../CHANGELOG.md). Ordine deciso per rischio: prima ciò che può portare a un errore
+Aggiornato l'11 dicembre 2026. Dettaglio delle versioni: [../CHANGELOG.md](../CHANGELOG.md). Ordine deciso per rischio: prima ciò che può portare a un errore
 pericoloso, poi le funzioni mancanti, poi la comodità.
 
 ## Fatto
 
 | Data | Versione | Che cosa |
 | --- | --- | --- |
+| 11/12/2026 | 0.27.0 | Valutazione complessiva: GPS attivo anche a schermo spento (servizio Android) con recupero della traccia e diagnosi delle interruzioni; voce degli avvisi che si riarma (un secondo avviso grave di terreno nello stesso volo restava muto); centri abitati (SERA.5005 f)1)); dati openAIP per categoria con versione di soli dati; banco di prova degli avvisi; volo calmo a 15 disegni al secondo; comandi da 52 px |
+| 8/12/2026 | 0.26.0 | Volumi 3D degli spazi aerei verificati con misure, tetti AGL leggibili, niente tetti finti; correzioni del riesame |
+| 6/12/2026 | 0.25.0 | NOTAM dal bollettino ENAV, taratura della quota a terra, rotta con QR, barra di volo a 4 azioni |
+| 2/12/2026 | 0.24.0 | Revisione critica: tasto indietro, dati salvati guasti, carta intera in volo |
 | 20/11/2026 | 0.23.0 | Avvisi in volo: spazi evidenziati per quota con i limiti sul bordo, «vicino» entro 2 NM, tempo all'uscita, avvisi di terreno regolabili (margine, anticipo, solo gravi), «Cinquecento» sul campo d'arrivo, tocco = conferma, GPS perso con «?» e rilievo spento; discesa guidata verso il campo d'arrivo, quote sicure (qui e sulla rotta), altezza sul terreno con incertezza, campi vicini per pista minima |
 | 20/11/2026 | 0.22.0 | Collaudo critico e studio dei navigatori di riferimento: GPS che non si spegne al primo timeout, posizione vecchia dichiarata, semaforo di integrità, tratto attivo con memoria, spazi con limiti dubbi nei controlli, quote dei punti che seguono la crociera, livelli di volo esatti, voce nativa Android con priorità, avvisi di terreno entro 60/120 s con la virata, spazi aerei senza ricostruzioni (fluidità), liste a pagine sfogliabili, consigliere di quota, Pronto al volo, fondovalle nel profilo, colonna d'aria in scala |
 | 8/11/2026 | 0.18.3 | Carburante a bordo su riga propria e riepilogo aggiornato subito; rotta senza tratteggio sovrapposto, una freccia per tratto |
@@ -53,8 +57,9 @@ pericoloso, poi le funzioni mancanti, poi la comodità.
 4. PDF e condivisione su Android.
 
 ### B1. Dalla verifica dei dati del 7/11/2026 (docs/verifica-dati.md)
-1. Centri abitati: SERA.5005 f)1) (1000 ft entro 600 m) e divieto di sorvolo per il VDS (DPR 133/2010 art. 9) non
-   ancora controllati: servono i perimetri dei centri abitati (OpenStreetMap) nel pacchetto.
+1. ~~Centri abitati: SERA.5005 f)1) (1000 ft entro 600 m)~~ (0.27.0, confini OpenStreetMap). Le disposizioni
+   nazionali per il VDS sul sorvolo dei centri abitati vanno riscontrate sul testo vigente (il riferimento «DPR
+   133/2010 art. 9» scritto qui prima non è stato verificato).
 2. Campi con dati dubbi (LIRZ, LIRH, LIRE, LIRF, LIRM, LIRG, LIAF, LIBP, LIRU): controllo sull'AIP ENAV, segnalazione a
    openAIP e, per i dati di sicurezza, tabella di correzione con riferimento AIRAC.
 3. Pacchetto di terreno da rigenerare con la nuova correzione delle vette (workflow «Pacchetto dati»); il pacchetto di
