@@ -19,7 +19,8 @@ export function aerodromeKind(a) {
 export const VDS_AIRPORT_KM = 5;
 // Criterio del programma per gli ostacoli: 500 ft sopra l'ostacolo più alto entro 600 m dalla rotta. Fuori dai centri
 // abitati è più prudente di SERA.5005 f)2) (500 ft entro 150 m); sopra i centri abitati SERA.5005 f)1) chiede 1000 ft
-// entro 600 m, e i centri abitati non sono ancora controllati (per il VDS il loro sorvolo è vietato, DPR 133/2010 art. 9).
+// entro 600 m: dalla 0.27.0 lo controlla centri.js. Per il VDS ci sono anche disposizioni nazionali sul sorvolo dei
+// centri abitati: il testo vigente va riscontrato (non è ancora nel programma).
 export const OBST_RADIUS_M = 600;
 export const OBST_MARGIN_FT = 500;
 // Ostacolo senza altezza nei dati (94 % nel pacchetto): ipotesi prudente dichiarata, non un dato. Pale eoliche 200 m

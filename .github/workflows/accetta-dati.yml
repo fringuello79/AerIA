@@ -1,0 +1,98 @@
+# AerIA VFR · © 2026 fringuello79 (Avezzano). Tutti i diritti riservati.
+# Accetta i dati aeronautici proposti nel ramo «dati-openaip» e pubblica una versione di soli dati (dalla 0.27.0).
+#
+# Si avvia a mano (Actions → «Accetta i dati aeronautici» → Run workflow) dopo aver controllato con l'AIP la scheda
+# di revisione della segnalazione «Dati openAIP del …: da verificare». Per sicurezza chiede la data della proposta:
+# se non è quella dell'ultimo commit del ramo, non fa nulla. Poi copia i tre file dei dati in «main», alza la
+# versione di correzione (tools/versione_dati.mjs) e scrive la voce del registro; il workflow «App Android» parte da
+# solo dopo questo e pubblica la versione con l'APK, che i tablet ricevono con l'aggiornamento automatico.
+name: Accetta i dati aeronautici
+
+on:
+  workflow_dispatch:
+    inputs:
+      data:
+        description: "Data della proposta da accettare (AAAA-MM-GG), come nel titolo della segnalazione"
+        required: true
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: dati-aeronautici
+  cancel-in-progress: false
+
+jobs:
+  accetta:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Proposta da accettare
+        env:
+          DATA: ${{ inputs.data }}
+        run: |
+          case "$DATA" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;; *) echo "::error::data non valida: $DATA (serve AAAA-MM-GG)"; exit 1 ;; esac
+          git fetch -q origin dati-openaip
+          git log -1 --format=%B origin/dati-openaip > /tmp/messaggio.txt
+          head -1 /tmp/messaggio.txt
+          if ! head -1 /tmp/messaggio.txt | grep -q "Dati openAIP del $DATA "; then
+            echo "::error::Il ramo dati-openaip non contiene la proposta del $DATA: niente da accettare."
+            exit 1
+          fi
+          # la proposta deve essere stata confrontata con i dati che main ha adesso: se nel frattempo sono cambiati
+          # (un'altra accettazione), la scheda di revisione non vale più
+          BASE=$(git rev-parse origin/dati-openaip~1)
+          if ! git merge-base --is-ancestor "$BASE" HEAD || ! git diff --quiet "$BASE" HEAD -- web-prototype/data/centro/airspaces.json web-prototype/data/centro/features.json web-prototype/data/centro/pack.json; then
+            echo "::error::I dati in main sono cambiati dopo la proposta: rifai «Dati aeronautici» e ricontrolla la nuova scheda."
+            exit 1
+          fi
+          tail -n +3 /tmp/messaggio.txt > /tmp/rapporto.md
+          if ! grep -q "^## Spazi aerei" /tmp/rapporto.md; then
+            echo "::error::Proposta preparata prima della 0.27.0 (senza scheda di revisione): rifai «Dati aeronautici»."
+            exit 1
+          fi
+          # ultimo controllo indipendente dalla proposta: nessuna categoria con un calo anomalo rispetto a main
+          mkdir -p /tmp/proposta
+          for f in airspaces.json features.json pack.json; do git show "origin/dati-openaip:web-prototype/data/centro/$f" > "/tmp/proposta/$f"; done
+          python3 tools/confronta_dati.py web-prototype/data/centro /tmp/proposta --esito /tmp/esito > /dev/null
+          if [ "$(cat /tmp/esito)" = "anomalo" ]; then
+            echo "::error::La proposta ha un calo anomalo rispetto ai dati in main: non si accetta."
+            exit 1
+          fi
+
+      - name: Dati in main e versione di soli dati
+        env:
+          DATA: ${{ inputs.data }}
+        run: |
+          for f in airspaces.json features.json pack.json; do
+            git show "origin/dati-openaip:web-prototype/data/centro/$f" > "web-prototype/data/centro/$f"
+          done
+          npm test
+          node tools/versione_dati.mjs --data "$DATA" --riepilogo /tmp/rapporto.md --commit "$(git rev-parse HEAD)"
+          node tools/rilascio.mjs --controlla
+          V=$(node -p "require('./package.json').version")
+          echo "V=$V" >> "$GITHUB_ENV"
+          git config user.name "AerIA VFR CI"
+          git config user.email "actions@users.noreply.github.com"
+          git add web-prototype/data/centro package.json web-prototype/src/version.js README.md CHANGELOG.md
+          git commit -q -m "Versione $V: dati openAIP del $DATA" -m "Accettati con il workflow «Accetta i dati aeronautici» dopo il confronto con l'AIP."
+          git push -q origin HEAD:main
+
+      - name: Segnalazione chiusa
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DATA: ${{ inputs.data }}
+        run: |
+          for N in $(gh issue list --state open --search "Dati openAIP del $DATA in:title" --json number -q '.[].number'); do
+            gh issue close "$N" --comment "Accettati nella versione $V: l'app con questi dati esce dal workflow «App Android»." || true
+          done

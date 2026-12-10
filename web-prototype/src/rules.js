@@ -190,7 +190,7 @@ export function analyseRoute({ route, cruiseFt, pilot, qnh, airspaces, terrain, 
 // 60 s o 180°, poi prosegue diritta. Entro 120 s il passo è di 5 s (circa 250 m a 95 kt).
 // terrainWarnS / terrainCritS (dalla 0.23.0): anticipo scelto dal pilota (60, 90 o 120 s; alerts.js), grave entro 60 s.
 export const TERRAIN_CRIT_S = 60, TERRAIN_WARN_S = 120;
-export function lookahead({ pos, trackDeg, gsKt, altFt, minutes = 5, stepSec = 10, pilot, qnh, airspaces, terrain, day, uncFt = 0, obstacles = [], obstacleTopFt = null, vsFpm = 0, floorFt = -Infinity, warnAglFt = 300, turnRateDps = 0, terrainWarnS = TERRAIN_WARN_S, terrainCritS = TERRAIN_CRIT_S }) {
+export function lookahead({ pos, trackDeg, gsKt, altFt, minutes = 5, stepSec = 10, pilot, qnh, airspaces, terrain, day, uncFt = 0, obstacles = [], obstacleTopFt = null, vsFpm = 0, floorFt = -Infinity, warnAglFt = 300, turnRateDps = 0, terrainWarnS = TERRAIN_WARN_S, terrainCritS = TERRAIN_CRIT_S, congestedReqFt = null }) {
   const events = [], seen = new Set();
   // Solo gli spazi raggiungibili nel tempo della previsione (velocità × minuti + 1 NM, anche virando): stesso
   // risultato, molto meno lavoro a ogni passo (0.23.1, fluidità sul tablet)
@@ -239,6 +239,12 @@ export function lookahead({ pos, trackDeg, gsKt, altFt, minutes = 5, stepSec = 1
         events.push({ kind: 'obstacle', t, distNm: v * t / NM, lvl, clearance: a - top, obstacle: o }); break;
       }
     }
+    // centri abitati (0.27.0, centri.js; SERA.5005 f)1)): entro 60 s, a passi di 5 s, mai vicino a un campo (decollo e
+    // atterraggio). Per il VDS non avanzato, che deve restare entro il suo limite sul rilievo, il consiglio è aggirarlo.
+    if (congestedReqFt && !seen.has('congested') && t <= TERRAIN_CRIT_S && !(floorFt > -Infinity)) {
+      const req = congestedReqFt(p[0], p[1]);
+      if (req !== null && Number.isFinite(req) && a < req) { seen.add('congested'); events.push({ kind: 'congested', t, distNm: v * t / NM, lvl: 'warn', reqFt: req, avoid: pilot === 'basico' }); }
+    }
     if (pilot === 'basico' && !seen.has('vds') && t <= 120) {
       const lim = terrain.maxWithinFt(p[0], p[1]) + day.vdsAgl;
       if (a > lim) { seen.add('vds'); events.push({ kind: 'vds', t, distNm: v * t / NM, lvl: 'crit', over: a - lim, limit: lim }); }
@@ -263,9 +269,12 @@ export function lookahead({ pos, trackDeg, gsKt, altFt, minutes = 5, stepSec = 1
 export function eventSpeech(e) {
   const mm = Math.floor(e.t / 60), ss = Math.round((e.t % 60) / 10) * 10;
   const quando = e.t < 15 ? 'adesso' : `tra ${mm ? mm + (mm === 1 ? ' minuto' : ' minuti') : ''}${mm && ss ? ' e ' : ''}${ss ? ss + ' secondi' : ''}`;
-  if (e.kind === 'terrain') return `Attenzione terreno ${quando}. Sali.`;
-  if (e.kind === 'obstacle') return `Ostacolo ${quando}. Sali.`;
+  // grave e attenzione con parole diverse (0.27.0): prima cambiava solo il tono, e nel rumore della cabina il tono si
+  // perde. Grave: si finisce nel rilievo entro 60 s proseguendo così.
+  if (e.kind === 'terrain') return e.lvl === 'crit' ? `Terreno ${quando}. Sali subito.` : `Attenzione terreno ${quando}. Sali.`;
+  if (e.kind === 'obstacle') return e.lvl === 'crit' ? `Ostacolo ${quando}. Sali subito.` : `Attenzione ostacolo ${quando}. Sali.`;
   // per eccesso ai 100 ft: con 44 ft di troppo si dice «100», non «0» (fino alla 0.22.0 diceva «Scendi di 0 piedi»)
+  if (e.kind === 'congested') return e.avoid ? `Centro abitato ${quando}. Aggiralo.` : `Centro abitato ${quando}. Sali a ${Math.ceil(e.reqFt / 100) * 100} piedi.`;
   if (e.kind === 'vds') return `Limite VDS superato ${quando}. Scendi di ${Math.max(100, Math.ceil(e.over / 100) * 100)} piedi.`;
   const a = e.airspace, cat = category(a);
   const what = cat === 'P' ? 'zona proibita' : cat === 'R' ? 'zona regolamentata' : cat === 'Q' ? 'zona pericolosa' : cat === 'CTRL' ? 'spazio controllato' : 'zona';

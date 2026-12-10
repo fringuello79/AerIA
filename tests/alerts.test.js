@@ -145,3 +145,64 @@ test('regole del giorno in volo: con GPS vale oggi, in simulazione la data del p
   assert.equal(flightDate({ ...base, active: false, source: null }), '2026-12-06');
   assert.equal(flightDate({ ...base, active: true, source: 'gps', today: '' }), '2026-12-06');
 });
+
+// ---------------------------------------------------------------- memoria della voce (0.27.0), dati INVENTATI
+import { voiceStep, REARM_TERRAIN_MS, REARM_AIRSPACE_MS } from '../web-prototype/src/alerts.js';
+import { eventSpeech } from '../web-prototype/src/rules.js';
+{
+  const terr = (t, lvl = 'crit') => ({ kind: 'terrain', lvl, t });
+  const asp = (t, id = 'R1') => ({ kind: 'airspace', lvl: 'warn', t, airspace: { id, name: 'PROVA' } });
+  const run = (mem, evs, ms) => voiceStep(mem, evs, ms).map(e => `${e.kind}-${e.lvl}@${e.t}`);
+
+  test('voce: un avviso grave si dice a 60 s, di nuovo a 30 s, poi tace finché resta', () => {
+    const m = new Map();
+    assert.deepEqual(run(m, [terr(60)], 0), ['terrain-crit@60']);
+    assert.deepEqual(run(m, [terr(50)], 10000), []);
+    assert.deepEqual(run(m, [terr(30)], 30000), ['terrain-crit@30']);
+    assert.deepEqual(run(m, [terr(20)], 40000), []);
+    assert.deepEqual(run(m, [terr(5)], 55000), []);
+  });
+
+  test('voce: un secondo incontro col terreno nello stesso volo si dice di nuovo (difetto della 0.26.0)', () => {
+    const m = new Map();
+    run(m, [terr(60)], 0); run(m, [terr(30)], 30000);
+    // il pilota sale e si allontana: per più di 30 s nessun avviso di terreno
+    run(m, [], 40000); run(m, [], 40000 + REARM_TERRAIN_MS + 1);
+    // dieci minuti dopo, un'altra montagna
+    assert.deepEqual(run(m, [terr(60)], 640000), ['terrain-crit@60']);
+    assert.deepEqual(run(m, [terr(30)], 670000), ['terrain-crit@30']);
+  });
+
+  test('voce: una pausa breve (meno di 30 s) non riarma: niente ripetizioni a raffica', () => {
+    const m = new Map();
+    run(m, [terr(60)], 0); run(m, [terr(30)], 30000);
+    run(m, [], 35000);
+    assert.deepEqual(run(m, [terr(25)], 50000), []);
+  });
+
+  test('voce: uno spazio aereo si riannuncia solo dopo 5 minuti senza avvisi su di lui', () => {
+    const m = new Map();
+    assert.deepEqual(run(m, [asp(120)], 0), ['airspace-warn@120']);
+    run(m, [], 10000);
+    assert.deepEqual(run(m, [asp(100)], 200000), []);                       // ancora in memoria (3 minuti)
+    run(m, [], 200000 + REARM_AIRSPACE_MS + 1);
+    assert.deepEqual(run(m, [asp(100)], 200000 + REARM_AIRSPACE_MS + 2), ['airspace-warn@100']);
+    assert.deepEqual(run(m, [asp(90, 'R2')], 200000 + REARM_AIRSPACE_MS + 3), ['airspace-warn@90']);   // altro spazio
+  });
+
+  test('voce: attenzione e grave sono avvisi distinti; informazioni, oltre 120 s e confermati mai', () => {
+    const m = new Map();
+    assert.deepEqual(run(m, [terr(110, 'warn'), terr(55, 'crit')], 0), ['terrain-warn@110', 'terrain-crit@55']);
+    assert.deepEqual(run(new Map(), [{ ...asp(60), acked: true }, { kind: 'terrain', lvl: 'info', t: 10 }, terr(130)], 0), []);
+    // conferma del pilota (tocco sull'avviso grande): la ripetizione a 30 s non si dice
+    const q = new Map(); voiceStep(q, [terr(60)], 0);
+    assert.deepEqual(voiceStep(q, [terr(30)], 30000, () => true), []);
+  });
+
+  test('voce: parole diverse per grave e attenzione', () => {
+    assert.equal(eventSpeech({ kind: 'terrain', lvl: 'crit', t: 40 }), 'Terreno tra 40 secondi. Sali subito.');
+    assert.equal(eventSpeech({ kind: 'terrain', lvl: 'warn', t: 120 }), 'Attenzione terreno tra 2 minuti. Sali.');
+    assert.equal(eventSpeech({ kind: 'obstacle', lvl: 'crit', t: 5 }), 'Ostacolo adesso. Sali subito.');
+    assert.equal(eventSpeech({ kind: 'obstacle', lvl: 'warn', t: 90 }), 'Attenzione ostacolo tra 1 minuto e 30 secondi. Sali.');
+  });
+}

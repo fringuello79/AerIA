@@ -2,8 +2,15 @@
 """Confronta due versioni del pacchetto aeronautico (airspaces.json, features.json) e scrive l'elenco delle
 differenze in Markdown, da leggere prima di accettare un aggiornamento.
 
-Uso: python3 tools/confronta_dati.py CARTELLA_VECCHIA CARTELLA_NUOVA [--esito FILE]
+Uso: python3 tools/confronta_dati.py CARTELLA_VECCHIA CARTELLA_NUOVA [--esito FILE] [--esito-json FILE]
 Con --esito scrive «cambiati», «uguali» oppure «anomalo» nel file indicato (per il workflow).
+Con --esito-json scrive lo stesso giudizio per ogni categoria (dalla 0.27.0): {"airspaces": "cambiati", "obstacles":
+"anomalo", ...}. Il workflow propone le categorie cambiate e tiene le vecchie dove il calo è anomalo, così un export
+troncato degli ostacoli non blocca più gli spazi aerei (dal 13/11 al 10/12/2026 è rimasto tutto fermo per questo).
+
+L'elenco è una scheda di revisione (0.27.0): ogni modifica ha la sua casella da spuntare e, per gli spazi aerei, la
+sezione dell'AIP dove controllarla (struttura ICAO dell'AIP: ENR 2.1 FIR/TMA/CTA, AD 2.17 spazi degli aeroporti,
+ENR 5.1 zone P/R/D, ENR 5.6 aree di protezione della fauna).
 
 «Anomalo» (dalla 0.26.0): una categoria perde più del 10 % degli elementi (e almeno 5). Un calo così non è un
 aggiornamento ma, di solito, un'esportazione incompleta della fonte: il 4/12/2026 gli ostacoli sono passati da 3.885 a
@@ -43,8 +50,45 @@ def desc(p):
     return f"{p.get('name')} ({TYPE.get(p.get('type'), p.get('type'))}, classe {CLS.get(p.get('icaoClass'), p.get('icaoClass'))}, {lim(p.get('lowerLimit'))} – {lim(p.get('upperLimit'))})"
 
 
+# Dove controllare nell'AIP, per tipo di spazio (sezioni della struttura ICAO dell'AIP; il numero esatto della
+# pagina va cercato nell'indice dell'AIP in vigore)
+AIP_SEC = {1: "ENR 5.1", 2: "ENR 5.1", 3: "ENR 5.1", 4: "AD 2.17", 7: "ENR 2.1", 10: "ENR 2.1", 13: "AD 2.17",
+           14: "ENR 2.2 / AD 2.17", 26: "ENR 2.1", 28: "ENR 5.2–5.5", 29: "ENR 5.6", 36: "AD 2.17"}
+
+
+def aip(p):
+    return AIP_SEC.get(p.get("type"), "ENR 2–5")
+
+
 def freqs(p):
     return sorted(f"{f.get('value')} {f.get('name', '')}".strip() for f in p.get("frequencies") or [])
+
+
+def _m(a, b):
+    """Distanza in metri tra due punti {lat, lon} (abbastanza precisa per segnalare uno spostamento)."""
+    import math
+    if not all(isinstance(x.get(k), (int, float)) for x in (a, b) for k in ("lat", "lon")):
+        return None
+    dy = (b["lat"] - a["lat"]) * 111320
+    dx = (b["lon"] - a["lon"]) * 111320 * math.cos(math.radians(a["lat"]))
+    return math.hypot(dx, dy)
+
+
+def _short(v):
+    t = json.dumps(v, ensure_ascii=False, sort_keys=True)
+    return t if len(t) <= 80 else t[:77] + "…"
+
+
+def feature_diff(a, b):
+    """Che cosa è cambiato in un campo, punto o radioassistenza, con i valori: prima → dopo."""
+    out = []
+    if (a.get("lat"), a.get("lon")) != (b.get("lat"), b.get("lon")):
+        d = _m(a, b)
+        out.append(f"spostato di {round(d)} m" if d is not None else "posizione")
+    for f in sorted((set(a) | set(b)) - {"lat", "lon"}):
+        if a.get(f) != b.get(f):
+            out.append(f"{f} {_short(a.get(f))} → {_short(b.get(f))}")
+    return "; ".join(out)
 
 
 DROP_SHARE, DROP_MIN = 0.10, 5
@@ -92,13 +136,13 @@ def main():
     lines.append("")
     for t, items in (("Nuovi", added), ("Tolti", removed)):
         if items:
-            lines += [f"### {t}", ""] + [f"- {desc(p)}" for p in sorted(items, key=lambda p: p.get("name") or "")] + [""]
+            lines += [f"### {t}", ""] + [f"- [ ] {desc(p)} — AIP {aip(p)}" for p in sorted(items, key=lambda p: p.get("name") or "")] + [""]
     if changed:
-        lines += ["### Modificati", ""] + [f"- {desc(p)}: {'; '.join(w)}" for p, w in sorted(changed, key=lambda c: c[0].get("name") or "")] + [""]
+        lines += ["### Modificati", ""] + [f"- [ ] {desc(p)}: {'; '.join(w)} — AIP {aip(p)}" for p, w in sorted(changed, key=lambda c: c[0].get("name") or "")] + [""]
 
     fa, fb = json.loads((old / "features.json").read_text()), json.loads((new / "features.json").read_text())
     lines += ["## Campi, ostacoli, punti di riporto, radioassistenze", ""]
-    feat_changed = False
+    feat_changed = set()
     key = {"airports": lambda a: a.get("id") or a.get("icao") or a.get("name"),
            "navaids": lambda n: f"{n.get('ident')} {n.get('type')}",
            "reportingPoints": lambda r: f"{r.get('airport')} {r.get('name')}",
@@ -109,30 +153,37 @@ def main():
         add, rem = db.keys() - da.keys(), da.keys() - db.keys()
         mod = [x for x in da.keys() & db.keys() if json.dumps(da[x], sort_keys=True) != json.dumps(db[x], sort_keys=True)]
         if add or rem or mod:
-            feat_changed = True
+            feat_changed.add(k)
         counts[k] = (len(da), len(db), len(rem))
         lines.append(f"- **{k}**: prima {len(da)}, dopo {len(db)} · {len(add)} nuovi, {len(rem)} tolti, {len(mod)} modificati")
         if k != "obstacles":
             name = (lambda x: f"{x.get('icao') or ''} {x.get('name')}".strip()) if k == "airports" else (lambda x: f"{x.get('ident') or x.get('name')}")
             for x in sorted(add)[:30]:
-                lines.append(f"  - nuovo: {name(db[x])}")
+                lines.append(f"  - [ ] nuovo: {name(db[x])}")
             for x in sorted(rem)[:30]:
-                lines.append(f"  - tolto: {name(da[x])}")
+                lines.append(f"  - [ ] tolto: {name(da[x])}")
             for x in sorted(mod)[:40]:
-                diff = [f for f in sorted(set(da[x]) | set(db[x])) if da[x].get(f) != db[x].get(f)]
-                lines.append(f"  - modificato: {name(db[x])} ({', '.join(diff)})")
+                lines.append(f"  - [ ] modificato: {name(db[x])} ({feature_diff(da[x], db[x])})")
     lines += ["", "Ogni modifica va confrontata con l'AIP in vigore prima di accettarla: openAIP è una fonte comunitaria."]
     bad = [(k, b, a) for k, (b, a, r) in counts.items() if anomalous(b, a, r)]
     if bad:
-        head = ["## ⛔ NON ACCETTARE: calo anomalo dei dati", ""]
+        head = ["## ⛔ Scartati: calo anomalo dei dati", ""]
         head += [f"- **{NAMES[k]}**: da {b} a {a} (−{round((b - a) / b * 100)} %)" for k, b, a in bad]
         head += ["", "Una categoria ha perso più del 10 % degli elementi: di solito è un'esportazione incompleta della fonte, non un",
-                 "aggiornamento vero. Questi dati **non vanno uniti**: toglierebbero avvisi che oggi ci sono. Si riprova con",
-                 "l'esportazione successiva; se il calo resta, va capito alla fonte (openAIP) prima di qualunque modifica.", ""]
+                 "aggiornamento vero. Questi dati **non vanno uniti**: toglierebbero avvisi che oggi ci sono. Il workflow tiene",
+                 "quelli di prima per queste categorie e propone solo le altre (0.27.0). Se il calo resta per settimane, va",
+                 "capito alla fonte (openAIP).", ""]
         lines = head + lines
     print("\n".join(lines))
+    per = {"airspaces": "cambiati" if (added or removed or changed) else "uguali"}
+    for k in key:
+        per[k] = "cambiati" if k in feat_changed else "uguali"
+    for k, _, _ in bad:
+        per[k] = "anomalo"
     if esito:
         Path(esito).write_text("anomalo" if bad else "cambiati" if (added or removed or changed or feat_changed) else "uguali")
+    if "--esito-json" in sys.argv:
+        Path(sys.argv[sys.argv.index("--esito-json") + 1]).write_text(json.dumps(per))
 
 
 if __name__ == "__main__":

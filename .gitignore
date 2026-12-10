@@ -24,3 +24,6 @@ Thumbs.db
 web-prototype/data/centro/terrain/
 web-prototype/data/centro/region.json
 web-prototype/data/centro/basemap.json
+
+# tracce GPX vere per il banco di prova degli avvisi: posizioni di persone, non vanno nel repository
+tools/banco/

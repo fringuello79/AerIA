@@ -1,8 +1,12 @@
 # AerIA VFR · © 2026 fringuello79 (Avezzano). Tutti i diritti riservati.
 # Aggiornamento dei dati aeronautici del pacchetto «Italia centrale» (spazi aerei, campi, ostacoli, punti di riporto,
 # radioassistenze) dagli export openAIP Italia, rigenerati da openAIP ogni notte.
-# Non modifica mai «main» da solo: se qualcosa è cambiato prepara il ramo «dati-openaip» con l'elenco delle
-# differenze (tools/confronta_dati.py) e apre una richiesta di modifica da approvare dopo il confronto con l'AIP.
+# Non modifica mai «main» da solo: se qualcosa è cambiato prepara il ramo «dati-openaip» con la scheda di revisione
+# (tools/confronta_dati.py) e apre una segnalazione da controllare con l'AIP. Si accetta con il workflow «Accetta i
+# dati aeronautici», che pubblica una versione di soli dati (0.27.0).
+# Dalla 0.27.0 il giudizio è per categoria: una categoria con un calo anomalo (export troncato) resta quella di prima
+# (tools/accetta_dati.py) e le altre si propongono lo stesso. Prima un export troncato degli ostacoli bloccava anche
+# spazi aerei e campi (dal 13/11 al 10/12/2026 nessun dato accettato).
 # Gira ogni venerdì (il ciclo AIRAC inizia di giovedì) e a richiesta.
 name: Dati aeronautici
 
@@ -46,11 +50,25 @@ jobs:
         run: |
           cp -r web-prototype/data/centro /tmp/vecchio
           OPENAIP_DATE=$(date -u +%Y-%m-%d) python3 tools/make_centro.py
-          python3 tools/confronta_dati.py /tmp/vecchio web-prototype/data/centro --esito /tmp/esito > /tmp/differenze.md
+          python3 tools/confronta_dati.py /tmp/vecchio web-prototype/data/centro --esito /tmp/esito --esito-json /tmp/per.json > /tmp/primo.md
+          # categorie con un calo anomalo: restano quelle di prima, le altre si propongono
+          TIENI=$(python3 -c "import json; print(','.join(k for k, v in json.load(open('/tmp/per.json')).items() if v == 'anomalo'))")
+          echo "$TIENI" > /tmp/tieni
+          if [ -n "$TIENI" ]; then
+            python3 tools/accetta_dati.py /tmp/vecchio web-prototype/data/centro --tieni "$TIENI"
+            python3 tools/confronta_dati.py /tmp/vecchio web-prototype/data/centro --esito /tmp/esito > /tmp/differenze.md
+            # in testa la parte «Scartati» del primo confronto, poi le differenze proposte davvero
+            sed -n '/^## ⛔/,/^## Spazi aerei/p' /tmp/primo.md | sed '$d' > /tmp/scartati.md
+          else
+            cp /tmp/primo.md /tmp/differenze.md; : > /tmp/scartati.md
+          fi
           {
             echo "# Dati openAIP del $(date -u +%Y-%m-%d)"
             echo
-            cat /tmp/differenze.md
+            cat /tmp/scartati.md /tmp/differenze.md
+            echo
+            echo "**Per accettare**, dopo aver spuntato le caselle: Actions → «Accetta i dati aeronautici» → Run workflow, con la"
+            echo "data $(date -u +%Y-%m-%d). Esce una versione di soli dati e i tablet la ricevono con l'aggiornamento automatico."
           } > /tmp/rapporto.md
           cat /tmp/rapporto.md >> "$GITHUB_STEP_SUMMARY"
           echo "esito: $(cat /tmp/esito)"
@@ -62,22 +80,25 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          # Calo anomalo (una categoria perde oltre il 10 %): i dati non si propongono e il ramo «dati-openaip» resta
-          # com'è; si apre solo una segnalazione con l'elenco, che comincia con «NON ACCETTARE» (0.26.0).
-          if [ "$(cat /tmp/esito)" = "anomalo" ]; then
-            echo "::warning::Calo anomalo nei dati openAIP: non proposti"
-            # una sola segnalazione finché il calo dura: le settimane dopo si aggiunge un commento a quella aperta
+          # Calo anomalo in una categoria: quella categoria è già tornata com'era (passo precedente) e una sola
+          # segnalazione lo ricorda finché il calo dura; le altre categorie si propongono comunque (0.27.0)
+          if [ -s /tmp/tieni ]; then
+            echo "::warning::Calo anomalo nei dati openAIP ($(cat /tmp/tieni)): tenuti quelli di prima"
             NUM=$(gh issue list --state open --search "SCARTATI calo anomalo in:title" --json number -q '.[0].number' || true)
-            if [ -n "$NUM" ]; then gh issue comment "$NUM" --body-file /tmp/rapporto.md
-            else gh issue create --title "Dati openAIP del $(date -u +%Y-%m-%d): SCARTATI, calo anomalo" --body-file /tmp/rapporto.md; fi
-            exit 0
+            if [ -n "$NUM" ]; then gh issue comment "$NUM" --body-file /tmp/scartati.md
+            else gh issue create --title "Dati openAIP: SCARTATI, calo anomalo ($(cat /tmp/tieni))" --body-file /tmp/scartati.md; fi
           fi
-          if [ "$(cat /tmp/esito)" != "cambiati" ]; then echo "Nessuna differenza nei dati: niente da proporre."; exit 0; fi
+          if [ "$(cat /tmp/esito)" != "cambiati" ]; then echo "Nessuna differenza da proporre."; exit 0; fi
           git config user.name "AerIA VFR CI"
           git config user.email "actions@users.noreply.github.com"
           git checkout -b dati-openaip
           git add web-prototype/data/centro/airspaces.json web-prototype/data/centro/features.json web-prototype/data/centro/pack.json
-          git commit -q -m "Dati openAIP del $(date -u +%Y-%m-%d) (da confrontare con l'AIP prima di accettare)"
+          # il rapporto va nel messaggio del commit: «Accetta i dati aeronautici» ne ricava la voce del registro
+          git commit -q -F - <<MSG
+          Dati openAIP del $(date -u +%Y-%m-%d) (da confrontare con l'AIP prima di accettare)
+
+          $(cat /tmp/rapporto.md)
+          MSG
           git push -q -f origin dati-openaip
           TITLE="Dati openAIP del $(date -u +%Y-%m-%d): da verificare"
           NUM=$(gh pr list --head dati-openaip --state open --json number -q '.[0].number')
@@ -85,5 +106,9 @@ jobs:
             gh pr edit "$NUM" --title "$TITLE" --body-file /tmp/rapporto.md
           elif ! gh pr create --base main --head dati-openaip --title "$TITLE" --body-file /tmp/rapporto.md; then
             echo "Richiesta di modifica non consentita al workflow: apro una segnalazione con lo stesso elenco."
+            # le proposte precedenti non accettate sono superate da questa: si chiudono, così ne resta una sola
+            for OLD in $(gh issue list --state open --search "da verificare in:title" --json number -q '.[].number'); do
+              gh issue close "$OLD" --comment "Superata dalla proposta del $(date -u +%Y-%m-%d), che contiene anche queste modifiche." || true
+            done
             gh issue create --title "$TITLE" --body-file /tmp/rapporto.md
           fi

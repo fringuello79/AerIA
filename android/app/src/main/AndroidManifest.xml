@@ -37,6 +37,13 @@
 
         </activity>
 
+        <!-- GPS attivo anche a schermo spento o con un'altra app davanti (0.27.0): servizio in primo piano di tipo
+             «location», avviato solo quando il pilota avvia il GPS e fermato quando lo ferma -->
+        <service
+            android:name=".PosizioneServizio"
+            android:exported="false"
+            android:foregroundServiceType="location" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -55,6 +62,10 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+    <!-- servizio in primo piano con la notifica «GPS attivo» (0.27.0) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Fotocamera solo per leggere il codice QR di una rotta (0.25.0): Android chiede il permesso al primo uso -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />

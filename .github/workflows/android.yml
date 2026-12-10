@@ -7,7 +7,9 @@ on:
     branches: [main]
   workflow_dispatch:
   workflow_run:
-    workflows: ["Pacchetto dati"]
+    # dopo un nuovo pacchetto di terreno e dopo una versione di soli dati (0.27.0): i push del workflow con il token
+    # di GitHub non fanno partire altri workflow, quindi si parte da qui
+    workflows: ["Pacchetto dati", "Accetta i dati aeronautici"]
     types: [completed]
 
 permissions:
@@ -15,6 +17,8 @@ permissions:
 
 jobs:
   test-e-apk:
+    # dopo un altro workflow solo se è andato a buon fine
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -28,7 +32,7 @@ jobs:
       - name: Pacchetto Italia centrale (ramo «pacchetti»)
         run: |
           if git fetch --depth 1 origin +pacchetti; then
-            git archive FETCH_HEAD terrain region.json basemap.json | tar -x -C web-prototype/data/centro
+            git archive FETCH_HEAD terrain region.json basemap.json $(git ls-tree --name-only FETCH_HEAD centri.json) | tar -x -C web-prototype/data/centro
             du -sh web-prototype/data/centro
           else
             echo "Ramo «pacchetti» assente: l'app userà il pacchetto Marsica"

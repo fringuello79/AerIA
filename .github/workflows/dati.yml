@@ -12,6 +12,7 @@ on:
     branches: [main]
     paths:
       - tools/make_region.py
+      - tools/make_centri.py
       - .github/workflows/dati.yml
 
 permissions:
@@ -43,6 +44,12 @@ jobs:
 
       - name: Costruisce il pacchetto (con i controlli su vette e località note)
         run: python3 tools/make_region.py pacchetto-centro
+
+      # Centri abitati (0.27.0) per l'avviso di SERA.5005 f)1). Se Overpass non risponde o i controlli falliscono il
+      # pacchetto esce lo stesso, senza la maschera: l'app lo dice e non fa il controllo.
+      - name: Centri abitati (OpenStreetMap)
+        run: |
+          python3 tools/make_centri.py pacchetto-centro || echo "::warning::Centri abitati non aggiornati, il pacchetto esce senza la maschera"
 
       - name: Pubblica nel ramo «pacchetti»
         run: |

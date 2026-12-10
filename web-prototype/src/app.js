@@ -34,13 +34,15 @@ import { newPhase, phaseStep, fmtDur, fmtDurIt, fmtEte, fmtMS, reminderState, fu
 import { MINIMA_DEFAULT, minimaWarnings } from './minima.js';
 import { ingestFlarm, pruneTraffic, trafficList, trafficAlarm, trafficText, flarmAlarmText } from './traffic.js';
 import { analyzeFlight } from './debrief.js';
-import { airspacesAround, isNear, emphasisIds, exitTimeS, terrainAlertConfig, filterTerrainEvents, call500Step, safeHereFt, safeRouteFt, aglShown, nearSpeech, SAFE_RADIUS_KM, flightDate } from './alerts.js';
+import { airspacesAround, isNear, emphasisIds, exitTimeS, terrainAlertConfig, filterTerrainEvents, call500Step, safeHereFt, safeRouteFt, aglShown, nearSpeech, SAFE_RADIUS_KM, flightDate, voiceStep } from './alerts.js';
 import { descentGuide, descentCues } from './descent.js';
 import { gpsDiagnosis } from './gpsdiag.js';
 import { parseChecklists, checklistText, isEmergency, allLists, isCheckable } from './checklist.js';
 import { UPDATE_CHANNELS, pickUpdate, shouldCheck, compareVersions } from './update.js';
 import { ACM_CHECKLISTS } from './checklists-acm.js';
 import { noteFor } from './checklists-note.js';
+import { backlogPoints, mergeTrack, gapSummary } from './gpstraccia.js';
+import { decodeCentri, congestedMinFt, legCongested, SERA_RADIUS_M } from './centri.js';
 import { forecastGrid, forecastUrl, parseOpenMeteo, fromCompact, columnAt, windAtAlt, windComponents, forecastWarnings, nearestPoint } from './forecast.js';
 
 // ---------------------------------------------------------------- stato
@@ -299,6 +301,12 @@ const groups = { terrain: new THREE.Group(), radar: new THREE.Group(), air: new 
 // Disegno su richiesta: la scena si ridisegna solo quando qualcosa cambia (camera, dati, rotta, volo), non 60 volte
 // al secondo. Sul tablet è la differenza tra un'app fluida e una che scalda e si blocca.
 let dirty = true, lastRender = 0, lastInteract = 0;
+// Ultimo tocco vero del pilota (dito sullo schermo, tastiera), non i movimenti della carta che segue l'aereo: in volo la
+// carta si muove da sola a ogni fotogramma e lastInteract non distingue (0.27.0, limite dei disegni a volo calmo)
+let lastTouch = 0;
+addEventListener('pointerdown', () => { lastTouch = performance.now(); }, { capture: true, passive: true });
+addEventListener('wheel', () => { lastTouch = performance.now(); }, { capture: true, passive: true });
+addEventListener('keydown', () => { lastTouch = performance.now(); }, { capture: true });
 const invalidate = () => { dirty = true; };
 // Svuotare un gruppo libera anche la memoria della scheda grafica (geometrie, materiali, immagini delle etichette):
 // prima restava occupata e cresceva a ogni spostamento della carta.
@@ -1862,7 +1870,7 @@ function nearFieldLow(pos, altFt) {
 
 // Misure di fluidità per il rapporto di diagnosi (Impostazioni → Diagnosi): durata del passo di volo, intervallo tra i
 // fotogrammi mentre la carta si muove, attività lunghe (oltre 50 ms) degli ultimi due minuti. Solo in memoria.
-const perf = { tick: [], frame: [], long: [], errs: [] };
+const perf = { tick: [], frame: [], long: [], errs: [], fixDelay: [] };
 const keepLast = (a, x, n) => { a.push(x); if (a.length > n) a.shift(); };
 try { new PerformanceObserver(l => { for (const e of l.getEntries()) keepLast(perf.long, { t: e.startTime, d: e.duration }, 400); }).observe({ entryTypes: ['longtask'] }); } catch { /* non supportato */ }
 addEventListener('error', e => keepLast(perf.errs, `${e.message} (${(e.filename || '').split('/').pop()}:${e.lineno})`, 10));
@@ -1896,7 +1904,7 @@ function flyTickBody() {
   // scelti dal pilota (alerts.js; predefiniti 300 ft, 150 ft per il VDS non avanzato, e 120 s)
   const tcfg = terrainAlertConfig(state.alertSet, pilot);
   const la = lookahead({ pos: f.pos, trackDeg: f.trk, gsKt: f.gsKt, altFt: f.altFt, minutes: 5, stepSec: 10, pilot, qnh: qnh(), airspaces: checkAirspaces(), terrain, day: d, uncFt: unc, obstacles: state.feats?.obstacles || [], obstacleTopFt, vsFpm: airborne ? vsNow : 0,
-    floorFt: nearField && nf ? nf.a.elevM * FT : -Infinity, warnAglFt: tcfg.warnAglFt, turnRateDps: airborne ? turnRate : 0, terrainWarnS: tcfg.warnS, terrainCritS: tcfg.critS });
+    floorFt: nearField && nf ? nf.a.elevM * FT : -Infinity, warnAglFt: tcfg.warnAglFt, turnRateDps: airborne ? turnRate : 0, terrainWarnS: tcfg.warnS, terrainCritS: tcfg.critS, congestedReqFt: state.centri ? congestedReqAt : null });
   // A terra nessun avviso di terreno o ostacolo; vicino a un campo e sotto 1000 ft sul campo restano solo quelli gravi
   // (si è dentro il terreno o l'ostacolo), così decollo e atterraggio non suonano di continuo.
   f.events = filterTerrainEvents(la.events.filter(e => !['terrain', 'obstacle'].includes(e.kind) || (airborne && (e.lvl === 'crit' || !nearField))), tcfg);
@@ -1940,12 +1948,10 @@ function flyTickBody() {
   if (top && top.t <= 120 && !acked) { big.style.display = 'block'; big.dataset.key = topKey; big.innerHTML = `${esc(eventSpeech(top))}<small>Tocca per confermare</small>`; }
   else if (f.remindMsg && now - f.remindMsg.t < 20000) { big.style.display = 'block'; big.dataset.key = ''; big.textContent = f.remindMsg.text; }
   else big.style.display = 'none';
-  // voce: ogni evento una sola volta (ripetuto se si riavvicina sotto i 30 s)
-  if (state.voice) for (const e of f.events) {
-    if (e.t > 120 || e.lvl === 'info' || e.acked) continue;
-    const key = e.airspace ? e.airspace.id : `${e.kind}-${e.lvl}`, prev = f.spoken.get(key);
-    const quiet = f.bigAck?.key === alertKey(e) && performance.now() < f.bigAck.until;
-    if (prev === undefined || (prev > 40 && e.t <= 30 && !quiet)) { f.spoken.set(key, e.t); say(eventSpeech(e), e.lvl); }
+  // voce: regola e memoria in alerts.js (voiceStep): un avviso si riarma quando sparisce (0.27.0)
+  {
+    const quiet = e => f.bigAck?.key === alertKey(e) && performance.now() < f.bigAck.until;
+    if (state.voice) for (const e of voiceStep(f.voiceMem || (f.voiceMem = new Map()), f.events, now, quiet)) say(eventSpeech(e), e.lvl);
   }
   // spazi vicini: una volta per spazio e per volo, a voce bassa (senza toni)
   if (state.voice && state.alertSet.near) for (const x of f.near) { const k = `near-${x.a.id}`; if (!f.spoken.has(k)) { f.spoken.set(k, 0); say(nearSpeech(x), 'info'); } }
@@ -2007,6 +2013,39 @@ function arrivalStep(nw, airborne, d, ac) {
   }
   const r = call500Step(f.c5, f.altFt - field.elevM * FT, distM(f.pos, field) / NM); f.c5 = r.st;
   if (r.fire && state.alertSet.call500) say('Cinquecento.', 'info');
+}
+// Quota minima sopra un centro abitato in un punto (centri.js, SERA.5005 f)1)), o null: rilievo più alto e ostacolo
+// noto più alto entro 600 m
+function congestedReqAt(lon, lat) {
+  if (!state.centri || terrain.demo) return null;
+  let ob = -Infinity;
+  for (const o of state.feats?.obstacles || []) {
+    if (Math.abs(o.lat - lat) > 0.006 || Math.abs(o.lon - lon) > 0.008 || distM(o, { lon, lat }) > SERA_RADIUS_M) continue;
+    const t = obstacleTopFt(o); if (t > ob) ob = t;
+  }
+  return congestedMinFt(state.centri, lon, lat, terrain.maxNearFt(lon, lat, SERA_RADIUS_M), ob);
+}
+// In pianificazione: tratti sopra un centro abitato più bassi della quota minima. Partenza e arrivo esclusi (entro
+// 2 km dal primo e dall'ultimo punto: decollo e atterraggio sono ammessi dalla norma).
+function congestedWarnings() {
+  const R = state.route, pr = state.profile;
+  if (!pr || R.length < 2 || terrain.demo) return [];
+  if (!state.centri) return [{ lvl: 'info', kind: 'congested', title: 'Centri abitati non controllati',
+    text: 'Il pacchetto di dati in uso non ha i confini dei centri abitati: la quota minima sopra i paesi (1000 ft sopra l\'ostacolo più alto entro 600 m, SERA.5005 f)1)) va controllata sulla carta.',
+    plain: 'Il programma non conosce i confini dei paesi: controlla tu sulla carta di passarci alti abbastanza.' }];
+  const out = [], total = pr.total ?? R.slice(1).reduce((s, p, i) => s + distM(R[i], p), 0);
+  let acc = 0;
+  for (let i = 1; i < R.length; i++) {
+    const len = distM(R[i - 1], R[i]), start = acc;
+    const w = legCongested(R[i - 1], R[i], len, d => (start + d < 2000 || start + d > total - 2000 ? NaN : pr.altAt(start + d)), congestedReqAt);
+    acc += len;
+    if (!w) continue;
+    const A = R[i - 1].name || `P${i}`, B = R[i].name || `P${i + 1}`, near = positionWords({ lon: w.lon, lat: w.lat }), req = Math.ceil(w.reqFt / 100) * 100, basico = ui.pilot.value === 'basico';
+    out.push({ lvl: 'warn', kind: 'congested', title: `Tratto ${A}–${B}: sopra un centro abitato a ${Math.round(w.altFt / 100) * 100} ft`,
+      text: `${near}: la rotta passa a ${Math.round(w.altFt)} ft; sopra i centri abitati servono almeno ${req} ft, cioè 1000 ft sopra l'ostacolo più alto entro 600 m (SERA.5005 f)1); per gli edifici, che non sono nei dati, il programma aggiunge 100 ft al rilievo). ${basico ? 'Con il VDS e il limite sul rilievo quella quota non si può tenere: sposta la rotta per aggirare il centro.' : 'Alza il tratto o sposta la rotta per aggirare il centro.'} Confini dei centri da OpenStreetMap: approssimati.`,
+      plain: `Tra ${A} e ${B} passi sopra un centro abitato troppo basso: ${basico ? 'aggiralo' : `servono ${req} piedi`}.` });
+  }
+  return out;
 }
 // Dati che cambiano lentamente, ogni 3 s: quota sicura qui (rilievo e ostacoli più alti entro 5 km + 1000 ft) e tempo
 // all'uscita dagli spazi in cui si è, proseguendo diritti alla quota attuale
@@ -2070,8 +2109,8 @@ function renderFlyWarnings() {
   }
   const items = f.events.map(e => {
     const mm = Math.floor(e.t / 60), ss = String(Math.round(e.t % 60)).padStart(2, '0'), when = e.t < 15 ? 'adesso' : `tra ${mm}:${ss}`;
-    const title = e.kind === 'terrain' ? 'Terreno' : e.kind === 'obstacle' ? `Ostacolo (${e.obstacle.kind})` : e.kind === 'vds' ? 'Limite VDS' : (e.marginal ? 'Vicino a ' : '') + e.airspace.name;
-    const text = e.kind === 'obstacle' ? `Margine ${Math.round(e.clearance)} ft sulla sommità${e.obstacle.heightM == null ? ` (altezza non nota, considerata ${unknownHeightM(e.obstacle)} m)` : ''}.` : e.kind === 'airspace' ? (e.marginal ? `Potresti entrarci: sei a ${Math.round(e.gap)} ft dal limite, meno dell'incertezza della quota. ` : '') + e.rule.text : e.kind === 'vds' ? `Saresti ${Math.round(e.over)} ft sopra il limite.` : `Margine ${Math.round(e.clearance)} ft.`;
+    const title = e.kind === 'terrain' ? 'Terreno' : e.kind === 'obstacle' ? `Ostacolo (${e.obstacle.kind})` : e.kind === 'vds' ? 'Limite VDS' : e.kind === 'congested' ? 'Centro abitato' : (e.marginal ? 'Vicino a ' : '') + e.airspace.name;
+    const text = e.kind === 'obstacle' ? `Margine ${Math.round(e.clearance)} ft sulla sommità${e.obstacle.heightM == null ? ` (altezza non nota, considerata ${unknownHeightM(e.obstacle)} m)` : ''}.` : e.kind === 'airspace' ? (e.marginal ? `Potresti entrarci: sei a ${Math.round(e.gap)} ft dal limite, meno dell'incertezza della quota. ` : '') + e.rule.text : e.kind === 'vds' ? `Saresti ${Math.round(e.over)} ft sopra il limite.` : e.kind === 'congested' ? (e.avoid ? `Sopra i centri abitati servono ${Math.ceil(e.reqFt / 100) * 100} ft (SERA.5005 f)1)): con il limite VDS sul rilievo non si può, aggiralo.` : `Servono almeno ${Math.ceil(e.reqFt / 100) * 100} ft: 1000 ft sopra l'ostacolo più alto entro 600 m (SERA.5005 f)1)).`) : `Margine ${Math.round(e.clearance)} ft.`;
     const c = e.airspace ? contactInfo(e.airspace) : null;
     if (e.acked) return `<div class="warn info"><b>${esc(title)} ${when}</b>Autorizzazione o contatto confermati da te: nessun avviso sonoro per questo spazio in questo volo.</div>`;
     const ack = e.airspace && e.rule && ['autorizzazione', 'radio', 'transponder', 'verifica'].includes(e.rule.need) ? `<button type="button" class="btn sm" data-ack="${esc(e.airspace.id)}">${e.rule.need === 'autorizzazione' ? 'Ho l’autorizzazione' : e.rule.need === 'verifica' ? 'Verificata: non attiva' : 'In contatto'}</button>` : '';
@@ -2151,7 +2190,7 @@ function startGps() {
   if (f.active && f.source !== 'ext') { stopFly(); return; }
   if (f.active) stopFly();
   if (!('geolocation' in navigator)) { showFlyMsg('Questo dispositivo non offre il GPS al programma.'); return; }
-  f.active = true; f.source = 'gps'; f.spoken.clear(); f.sessionT = Date.now(); keepAwake(true); f.nFix = 0; f.fonte = ''; f.lastCb = Date.now(); f.gcal = newGroundCal(); syncNotams();
+  f.active = true; f.source = 'gps'; f.spoken.clear(); f.voiceMem = new Map(); f.sessionT = Date.now(); keepAwake(true); f.nFix = 0; f.fonte = ''; f.lastCb = Date.now(); f.gcal = newGroundCal(); syncNotams();
   $('gpsLbl').textContent = 'Ferma GPS'; $('gpsBtn').classList.remove('primary');
   const onFix = p => {
     const c = p.coords, pos = { lon: c.longitude, lat: c.latitude };
@@ -2195,12 +2234,20 @@ function startGps() {
       timestamp: Number.isFinite(o.tempo) && o.tempo > 1.6e12 ? o.tempo : Date.now() - (o.etaS || 0) * 1000, fonte: o.fonte });
     n.handles.push(np.addListener('fix', o => {
       if (f.native !== n) return;
+      // ritardo tra l'invio dal modulo nativo e l'arrivo qui: misura se il programma ha tenuto ferma la posizione
+      if (Number.isFinite(o.inviato)) keepLast(perf.fixDelay, Math.max(0, Date.now() - o.inviato), 600);
       if (n.st) { Object.assign(n.st, { visti: o.visti, usati: o.usati }); if (o.fonte === 'gps') { n.st.fixGps = (n.st.fixGps || 0) + 1; n.st.etaGpsS = 0; } else n.st.fixRete = (n.st.fixRete || 0) + 1; }
       onFix(toP(o));
     }));
     n.handles.push(np.addListener('satelliti', o => { if (f.native === n && n.st) Object.assign(n.st, o); }));
     n.handles.push(np.addListener('stato', o => { if (f.native === n) { n.st = o; renderIntegrity(); } }));
-    np.avvia().then(st => { if (f.native !== n) return; n.st = st; renderIntegrity(); }).catch(e => {
+    np.avvia().then(st => {
+      if (f.native !== n) return; n.st = st; renderIntegrity();
+      // servizio «GPS attivo» (0.27.0): se Android non lo avvia, la posizione vale solo con l'app aperta, e va detto
+      setTimeout(() => nativePos()?.stato().then(s2 => {
+        if (f.native === n && s2?.attivo && 'servizio' in s2 && !s2.servizio) toast('GPS attivo solo con l’app aperta: Android non ha avviato il servizio «GPS attivo». Tieni AerIA davanti e lo schermo acceso.', 9000);
+      }).catch(() => {}), 4000);
+    }).catch(e => {
       if (f.native !== n) return;
       if (/NEGATO|negato/.test(`${e?.code} ${e?.message}`)) { stopFly(); showFlyMsg('Il permesso di usare la posizione è stato negato: Impostazioni → App → AerIA VFR → Autorizzazioni → Posizione.'); return; }
       // modulo nativo non disponibile (APK vecchio): posizione della WebView
@@ -2362,7 +2409,7 @@ function startSim() {
   if (f.active) stopFly();
   const legs = routeLegs();
   if (!legs.length) { showFlyMsg('Per simulare serve una rotta con almeno due punti (scheda «Pianifica»).'); return; }
-  f.active = true; f.source = 'sim'; f.spoken.clear(); f.sessionT = Date.now(); keepAwake(true); f.simClock = Date.now(); setTimeout(renderIntegrity, 0);
+  f.active = true; f.source = 'sim'; f.spoken.clear(); f.voiceMem = new Map(); f.sessionT = Date.now(); keepAwake(true); f.simClock = Date.now(); setTimeout(renderIntegrity, 0);
   f.sim = { leg: 0, along: 0 }; f.gsKt = state.mode === 'beginner' ? 80 : 90;
   const pr = state.profile || planProfile(), legStart = legs.map((l, k) => legs.slice(0, k).reduce((q, x) => q + x.d, 0));
   f.altFt = pr ? pr.altAt(0) : legAltFt(state.route, 0, cruise());
@@ -2412,7 +2459,7 @@ function onExtLine(line) {
   // posizione da GPS esterno se non c'è il GPS interno attivo; aggiornamento al massimo una volta al secondo
   // solo con una frase valida recente: una RMC «non valida» non deve ripresentare la vecchia posizione come nuova
   if (e.gps && now - (e.seen.gps || 0) < 2000 && (f.source === 'ext' || !f.active) && (!e.lastTick || now - e.lastTick > 900)) {
-    if (!f.active) { f.active = true; f.source = 'ext'; f.spoken.clear(); f.sessionT = Date.now(); startWatchdog(); }
+    if (!f.active) { f.active = true; f.source = 'ext'; f.spoken.clear(); f.voiceMem = new Map(); f.sessionT = Date.now(); startWatchdog(); }
     if (f.fallbackWatch != null) { navigator.geolocation?.clearWatch(f.fallbackWatch); f.fallbackWatch = null; f.extFallback = false; }
     f.pos = { lon: e.gps.lon, lat: e.gps.lat }; f.fixWall = now; f.gpsAcc = NaN;
     if (Number.isFinite(e.gps.gsKt)) f.gsKt = e.gps.gsKt;
@@ -2957,6 +3004,7 @@ function refresh() {
   state.analysis.warnings.push(...daylightWarnings());
   if (state.profile) state.analysis.warnings.push(...runwayWindWarnings());
   state.analysis.warnings.unshift(...clearanceWarnings());
+  state.analysis.warnings.push(...congestedWarnings());
   if (state.radar.sri) state.analysis.warnings.push(...radarWarnings({ route: state.route, sri: state.radar.sri, cappi: state.radar.cappi }));
   if (state.feats) state.analysis.warnings.push(...featureWarnings({ route: state.route, cruiseFt: cruise(), pilot: ui.pilot.value, feats: state.feats }), ...fieldDoubtWarnings(state.route, state.feats));
   state.alt = state.fc ? altimetryCheck({ fc: state.fc, ti: state.fcTi, route: state.route, cruiseFt: cruise(), qnh: qnh() }) : null;
@@ -3176,13 +3224,15 @@ async function loadPack(dir = './data/centro/') {
   const feats = meta.features ? await J(meta.features.file).catch(() => null) : null;
   const decl = meta.declination ? await J(meta.declination.file).catch(() => null) : null;
   const geoid = meta.geoid ? await J(meta.geoid.file).catch(() => null) : null;
-  let grids = [], tiles = null, basemap = null, attrib;
+  let grids = [], tiles = null, basemap = null, centri = null, attrib;
   if (region) {
     const T = region.terrain, ov = T.overview;
     grids.push(gridFromPack({ ...ov, source: T.source, blockMax: true }, await decodePackGrid(await J(ov.file), ov.w, ov.h)));
     tiles = { recs: T.tiles, load: async rec => gridFromPack({ ...rec, source: T.source, blockMax: true }, await decodePackGrid(await J(rec.file), rec.w, rec.h)) };
     basemap = region.basemap ? await J(region.basemap.file).catch(() => null) : null;
-    attrib = [`Terreno: ${T.attribution}`, ...(basemap ? [region.basemap.attribution] : [])];
+    // centri abitati (0.27.0): maschera OpenStreetMap del pacchetto; se manca, il controllo non c'è e si dice
+    centri = region.centri ? await J(region.centri.file).then(decodeCentri).catch(() => null) : null;
+    attrib = [`Terreno: ${T.attribution}`, ...(basemap ? [region.basemap.attribution] : []), ...(centri && region.centri.attribution ? [region.centri.attribution] : [])];
     state.packInfo = { name: meta.name, created: region.created, peaks: T.peaks, sea: T.sea, tiles: T.tiles.length };
   } else {
     const t = meta.terrain;
@@ -3195,7 +3245,7 @@ async function loadPack(dir = './data/centro/') {
   terrain.setDemo();
   grids.forEach(g => terrain.add(g));
   if (tiles) { terrain.setTiles(tiles.recs, tiles.load); terrain.regionBounds = meta.bounds; terrain.name = meta.name; }
-  state.feats = feats; state.decl = decl; state.geoid = geoid; state.basemap = basemap;
+  state.feats = feats; state.decl = decl; state.geoid = geoid; state.basemap = basemap; state.centri = centri;
   state.airspaces = fromGeojson(gj, `${meta.airspaces.source}, scaricato il ${meta.airspaces.downloaded}`);
   state.airDemo = false; state.airSource = `${meta.airspaces.source} ${meta.airspaces.downloaded}`;
   state.packInfo.meta = meta;
@@ -4100,6 +4150,7 @@ new ResizeObserver(() => schedule('profile')).observe($('profileWrap'));
 let lastFocusCheck = 0;
 const stats = { frames: 0, k: TABELLA_K.length };
 let lastLoopT = 0;
+const FLY_FPS = 15, FLY_CALM_MS = 10000;
 renderer.setAnimationLoop(t => {
   const idle = t - lastInteract > 250;
   // a carta ferma: un lavoro pesante per fotogramma (dettaglio del terreno, poi spazi aerei, campi, base cartografica)
@@ -4121,8 +4172,13 @@ renderer.setAnimationLoop(t => {
   if (smoothPlane(Math.min(200, t - (lastLoopT || t)))) dirty = true;
   lastLoopT = t;
   if (!dirty && t - lastRender < 2000) return;
-  // fluidità: intervallo tra due disegni consecutivi mentre la carta si muove (dito, inerzia o camera in volo)
-  if (t - lastInteract < 250 || (g && !jobs.size)) { const dt = t - lastRender; if (dt > 0 && dt < 250) { adaptQuality(dt); keepLast(perf.frame, dt, 600); } }
+  // In volo, dopo 10 s senza tocchi, al massimo FLY_FPS disegni al secondo (0.27.0): il GPS cambia una volta al secondo
+  // e l'aereo scivola tra due posizioni; oltre i 15 disegni non si vede differenza, il tablet consuma e scalda meno.
+  const calm = state.view === 'fly' && state.fly.active && t - lastTouch > FLY_CALM_MS;
+  if (calm && t - lastRender < 1000 / FLY_FPS - 2) return;
+  // fluidità: intervallo tra due disegni consecutivi mentre la carta si muove (dito, inerzia o camera in volo).
+  // Con il limite del volo calmo l'intervallo è voluto: non conta per la qualità automatica.
+  if (t - lastInteract < 250 && !calm || (g && !jobs.size && !calm)) { const dt = t - lastRender; if (dt > 0 && dt < 250) { adaptQuality(dt); keepLast(perf.frame, dt, 600); } }
   dirty = false; lastRender = t; stats.frames++;
   scaleLabels(); renderer.render(scene, cam());
 });
@@ -4303,6 +4359,24 @@ function storageFull(what) {
   if (state.storageWarned) return; state.storageWarned = true;
   toast(`${what} non si salva più nel dispositivo: memoria piena. A fine volo salva la traccia con «GPX»; poi togli il bollettino NOTAM o i dati che non servono.`, 9000);
 }
+// Posizioni che il modulo nativo ha ricevuto mentre l'app era in secondo piano o a schermo spento (0.27.0): al ritorno
+// si aggiungono alla traccia, che così non ha buchi. Non rifanno gli avvisi: quelli valgono per il momento presente.
+async function recoverBacklog() {
+  const f = state.fly, np = nativePos();
+  if (!f.active || !f.native || typeof np?.arretrati !== 'function') return;
+  const last = state.track.at(-1);
+  let res;
+  try { res = await np.arretrati({ dopo: last?.t || 0 }); } catch { return; }
+  const toFt = (lon, lat, altM) => { if (!Number.isFinite(altM)) return NaN; const N = geoidN(state.geoid, lon, lat); return (altM - (Number.isFinite(N) ? N : 0)) * FT; };
+  const pts = backlogPoints(state.track.at(-1), res?.fix, toFt);
+  if (!pts.length) return;
+  state.track = mergeTrack(state.track, pts);
+  f.recovered = (f.recovered || 0) + pts.length;
+  try { localStorage.setItem('airplanning.traccia', JSON.stringify(state.track.slice(-20000))); } catch { storageFull('La traccia del volo'); }
+  if (state.showTrail) buildTrail();
+  dirty = true;
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) recoverBacklog(); });
 // traccia del volo: un punto ogni 5 s o 100 m, salvata anche nel dispositivo (ultimo volo)
 function recordTrack(now = Date.now()) {
   const f = state.fly, last = state.track.at(-1);
@@ -4595,6 +4669,10 @@ async function diagReport() {
     `GPS: ${f.active ? (f.source === 'gps' ? 'del tablet' : f.source) : 'spento'} · posizioni ricevute ${f.nFix || 0} · ultima ${f.active ? `${fixAgeS().toFixed(1)} s fa` : '—'} · precisione ${Number.isFinite(f.gpsAcc) ? `${Math.round(f.gpsAcc)} m` : '—'} · fonte ${f.fonte || '—'} · errore ${f.gpsErr || 0} · permesso (web) ${perm}`,
     `GPS nativo: ${st ? Object.entries(st).filter(([k]) => !['modello', 'android'].includes(k)).map(([k, v]) => `${k}=${v}`).join(' ') : 'non disponibile (pagina web o app precedente alla 0.23.1)'}`,
     `Diagnosi: ${(st ? gpsDiagnosis(st, fixAgeS(), f.fonte) : null)?.text || '—'}`,
+    `GPS con l'app chiusa o a schermo spento: ${!st ? '—' : st.servizio ? 'attivo (notifica «GPS attivo»)' : st.attivo ? `non attivo${st.erroreServizio ? ` (${st.erroreServizio})` : ''}: la posizione si ferma se lo schermo si spegne o si apre un'altra app` : 'GPS fermo'}${st && st.notifiche === false ? ' · notifiche di AerIA non consentite' : ''}`,
+    `Interruzioni del GPS: ${gapSummary(st)?.text || '—'}${gapSummary(st)?.advice ? ` ${gapSummary(st).advice}` : ''}`,
+    `Tempo con l'app in secondo piano: ${st && Number.isFinite(st.secondoPianoS) ? `${Math.round(st.secondoPianoS)} s` : '—'} · posizioni recuperate nella traccia: ${f.recovered || 0} · calore del tablet: ${st && st.termicoMax >= 0 ? ['normale', 'leggero', 'moderato', 'forte', 'critico', 'emergenza', 'spegnimento'][st.termicoMax] || st.termicoMax : '—'}`,
+    `Consegna delle posizioni al programma: ${msStats(perf.fixDelay)}`,
     `Errori del programma: ${perf.errs.join(' | ') || 'nessuno'}`,
   ].join('\n');
 }
@@ -4888,6 +4966,9 @@ addEventListener('pointerdown', () => { if (!wakeLock) keepAwake(true); }, { pas
 
 // Aggancio per i test automatici (tools/shot.py)
 window.__airplanning = {
+  // maschera dei centri abitati di prova (dati INVENTATI nei test), o null per toglierla
+  async setCentri(json) { state.centri = json ? await decodeCentri(json) : null; refresh(); return !!state.centri; },
+  congestedReqAt,
   lodAt(lon, lat) { const m = LOD.shown.find(m => { const b = m.userData.tile.b; return lon >= b.lonMin && lon < b.lonMax && lat >= b.latMin && lat < b.latMax; }); return m ? m.userData.tile.level : null; },
   groupCounts: () => Object.fromEntries(Object.entries(groups).map(([k, g]) => { let n = 0, sp = 0; g.traverseVisible(o => { if (o.isMesh || o.isLine || o.isPoints) n++; if (o.isSprite) sp++; }); return [k, { draw: n, sprites: sp }]; })),
   // quota (ft) della superficie di spazio aereo più alta disegnata sopra un punto, e del terreno lì

@@ -155,3 +155,34 @@ export function aglShown(aglFt, uncFt = 0) {
 export function flightDate({ planDate, today, active, source }) {
   return active && source && source !== 'sim' && today ? today : planDate;
 }
+
+// ---------------------------------------------------------------- memoria della voce (dalla 0.27.0)
+// Che cosa dire a voce a ogni posizione. Un avviso si dice la prima volta (entro 120 s) e di nuovo se, dopo essere
+// stato detto oltre i 40 s, arriva entro 30 s; poi tace finché resta lo stesso. Fino alla 0.26.0 la memoria era una
+// per tutto il volo e non si azzerava mai: per il terreno la chiave era solo «terrain-crit», quindi dopo i primi due
+// avvisi gravi (60 s e 30 s) ogni altro avviso grave di terreno dello stesso volo restava muto, anche su un'altra
+// montagna un'ora dopo (trovato con il banco di prova, tools/banco_avvisi.py). Ora l'avviso si riarma quando sparisce:
+// terreno e ostacoli dopo 30 s senza avvisi di quel tipo (è un incontro nuovo), spazi aerei dopo 5 minuti (lo stesso
+// spazio ripassato più tardi si annuncia di nuovo; prima mai più).
+export const VOICE_MAX_S = 120, VOICE_REPEAT_FROM_S = 40, VOICE_REPEAT_AT_S = 30;
+export const REARM_TERRAIN_MS = 30000, REARM_AIRSPACE_MS = 300000;
+export const voiceKey = e => (e.airspace ? `asp-${e.airspace.id}` : `${e.kind}-${e.lvl}`);
+// mem: Map chiave → { t: secondi all'evento quando detto, seen: istante (ms, ora del GPS) dell'ultima volta presente }
+// events: avvisi del passo; nowMs: ora del GPS; quiet(e): l'avviso è stato appena confermato dal pilota (tocco).
+// Restituisce gli avvisi da dire, nell'ordine ricevuto.
+export function voiceStep(mem, events, nowMs, quiet = () => false) {
+  const present = new Set(), speak = [];
+  for (const e of events) {
+    if (!(e.t <= VOICE_MAX_S) || e.lvl === 'info' || e.acked) continue;
+    const k = voiceKey(e), m = mem.get(k);
+    present.add(k);
+    if (!m || (m.t > VOICE_REPEAT_FROM_S && e.t <= VOICE_REPEAT_AT_S && !quiet(e))) { mem.set(k, { t: e.t, seen: nowMs }); speak.push(e); }
+    else m.seen = nowMs;
+  }
+  for (const [k, m] of mem) {
+    if (present.has(k)) continue;
+    const rearm = k.startsWith('asp-') ? REARM_AIRSPACE_MS : REARM_TERRAIN_MS;
+    if (nowMs - m.seen > rearm) mem.delete(k);
+  }
+  return speak;
+}
