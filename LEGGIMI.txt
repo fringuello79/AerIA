@@ -1,0 +1,3 @@
+APK di prova AerIA VFR
+versione 0.26.0+20, commit 70055601e7fd2173e79ab3cec0ee71294f12bc41, 2026-12-11T00:47Z
+Firmato con la chiave di AerIA (impronta SHA-256 in android/firma-sha256.txt).
