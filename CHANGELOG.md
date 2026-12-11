@@ -40,8 +40,14 @@ un difetto della voce. Prove: 257 test (23 nuovi), `tools/shot_027.py` (24 contr
 - **Centri abitati** (SERA.5005 f)1)): sopra paesi e città 1000 ft sopra l'ostacolo più alto entro 600 m, salvo
   decollo e atterraggio. Avviso in pianificazione (tratto e quota da tenere) e in volo entro 60 s («Centro abitato tra
   30 secondi. Sali a 3400 piedi.»); per il VDS non avanzato «Aggiralo», perché la quota non è compatibile con il suo
-  limite sul rilievo. Confini da OpenStreetMap (`tools/make_centri.py`, nel pacchetto Italia centrale); per gli edifici
-  il programma aggiunge 100 ft al rilievo. Senza confini nel pacchetto un avviso lo dice. Le disposizioni nazionali per
+  limite sul rilievo. Confini da OpenStreetMap (`tools/make_centri.py`, nel pacchetto Italia centrale): aree
+  residenziali e commerciali più un cerchio attorno a ogni località, perché nei centri storici l'uso del suolo spesso
+  non è mappato (il primo tentativo lasciava scoperto il centro di Roma e il controllo dello strumento lo ha scartato).
+  Per gli edifici il programma aggiunge 100 ft al rilievo. Maschera dell'11/12/2026: 40.835 aree, 4,6 % delle celle del
+  pacchetto, 119 kB; nella Marsica coperti Avezzano, Celano, Pescina, Trasacco, Luco, Magliano, Tagliacozzo,
+  Ortucchio, Gioia, Collarmele, Aielli, Capistrello, e liberi la piana del Fucino, Velino, Sirente e l'altopiano delle
+  Rocche. Quote minime calcolate: Avezzano 3430 ft, Pescina 3760 ft, Celano 4610 ft (paese sul pendio). Costo nullo
+  sulla fluidità (ricalcolo della rotta e passo GPS invariati). Senza confini nel pacchetto un avviso lo dice. Le disposizioni nazionali per
   il VDS sul sorvolo dei centri abitati non sono nel programma: il riferimento scritto nel codice («DPR 133/2010 art.
   9») non era verificato ed è stato tolto.
 - **Banco di prova degli avvisi** (`tools/banco_avvisi.py`): ripassa nell'app scenari inventati sul terreno e sugli
