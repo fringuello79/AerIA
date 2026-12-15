@@ -1,6 +1,7 @@
 # AerIA VFR · © 2026 fringuello79 (Avezzano). Tutti i diritti riservati.
 """Prova automatica della 0.26.0 (Chrome headless, Playwright), pacchetto Marsica incluso nell'app:
-- volumi 3D degli spazi aerei MISURATI: un raggio verticale su punti interni di ogni spazio legge la quota disegnata e
+- volumi 3D degli spazi aerei MISURATI (quelli costruiti, attorno al punto guardato): un raggio verticale su punti
+  interni di ogni spazio legge la quota disegnata e
   la confronta con quella del dato (tetti assoluti esatti; tetti AGL entro la risoluzione del rilievo; nessun tetto
   disegnato dove lo spazio continua sopra la quota «Spazi fino a»);
 - tetto AGL leggibile (Monte Velino: cielo più pieno, maglia di linee, etichetta in cima); bordo del pacchetto (Le Marane);
@@ -29,14 +30,14 @@ MEAS = r"""
   const A = window.__airplanning, S = A.state, FT = 3.28084;
   const inR = (ring, x, y) => { let c = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const a = ring[i], b = ring[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
   const lim = (l, t) => l.value >= 99999 ? 99999 : (l.unit === 'M' ? l.value * FT : l.unit === 'FL' ? l.value * 100 : l.value) + (l.ref === 'GND' ? t : 0);
-  const names = new Set(A.visibleNames()), out = [];
+  const names = new Set((A.builtNames || A.visibleNames)()), out = [];   // solo i volumi costruiti (attorno al punto guardato)
   for (const a of S.airspaces) { if (!names.has(a.name)) continue;
     const agl = a.upper.ref === 'GND' && a.upper.value > 0 && a.upper.value < 99999, floating = !(a.lower.ref === 'GND' && a.lower.value === 0), rows = [];
     for (const ring of a.clipped) { let lo0 = 1e9, lo1 = -1e9, la0 = 1e9, la1 = -1e9; for (const p of ring) { lo0 = Math.min(lo0, p[0]); lo1 = Math.max(lo1, p[0]); la0 = Math.min(la0, p[1]); la1 = Math.max(la1, p[1]); }
       for (let j = 1; j < n; j++) for (let i = 1; i < n; i++) { const lon = lo0 + (lo1 - lo0) * (i + 0.37) / n, lat = la0 + (la1 - la0) * (j + 0.41) / n; if (!inR(ring, lon, lat)) continue;
         const t = A.elevM(lon, lat) * FT, R = A.airTopFtAt(lon, lat), h = R.hits.filter(x => x.a === a.name).map(x => x.ft), open = R.open.includes(a.name);
         rows.push({ open, top: open || !h.length ? null : Math.max(...h) - lim(a.upper, t), bot: floating && h.length ? Math.min(...h) - Math.max(lim(a.lower, t), t) : null, none: !open && !h.length }); } }
-    out.push({ name: a.name, agl, fl: a.upper.unit === 'FL', real: lim(a.upper, 0), rows });
+    out.push({ name: a.name, agl, fl: a.upper.unit === 'FL', unl: lim(a.upper, 0) >= 60000, real: lim(a.upper, 0), rows });
   }
   return { ceil: A.airCeil(), out };
 }
@@ -120,7 +121,7 @@ async def main():
         dev = lambda fl: max((abs(q["top"]) for x in flat if x["fl"] == fl for q in x["rows"] if q["top"] is not None), default=None)
         # i livelli di volo si convertono in quota con il QNH impostato (1013 hPa di partenza: 7 ft sotto FL × 100)
         check("«tutti»: ogni tetto in quota assoluta è alla quota del dato (ft: ≤ 5 ft; FL al QNH 1013: ≤ 10 ft); aperto in alto solo lo spazio senza limite",
-              dev(False) is not None and dev(False) <= 5 and dev(True) is not None and dev(True) <= 10 and op == ["L'AQUILA - COPPITO(LASERBEAM)"], [len(flat), dev(False), dev(True), op])
+              dev(False) is not None and dev(False) <= 5 and dev(True) is not None and dev(True) <= 10 and "L'AQUILA - COPPITO(LASERBEAM)" in op and sorted(op) == sorted(x["name"] for x in flat if x["unl"] and x["rows"]), [len(flat), dev(False), dev(True), op])
         cp = await pg.evaluate(f"{A}.airStyle(\"L'AQUILA - COPPITO(LASERBEAM)\")")
         check("«tutti»: lo spazio senza limite (GND–FL 999) si ferma a 20.000 ft, non a 99.900", cp["cut"] and 19000 <= cp["labelFt"] <= 21000, [cp["labelFt"], cp["label"]])
         check("nessun errore JavaScript (volumi)", not errs, errs[:2])

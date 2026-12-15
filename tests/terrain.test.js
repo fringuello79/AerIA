@@ -59,10 +59,14 @@ test('Terrain: la tessera fine ha la precedenza sulla griglia d’insieme e si c
   const p = [fx.cx0 + 10 * fx.dx, fx.cy0 + 10 * fx.dy];
   assert.equal(t.elevM(...p), 3000, 'prima del caricamento vale la griglia d’insieme (più alta, prudente)');
   assert.deepEqual(t.missing({ lonMin: p[0] - 0.001, lonMax: p[0] + 0.001, latMin: p[1] - 0.001, latMax: p[1] + 0.001 }), ['velino']);
+  // l'area che cambierà è la tessera INTERA, non il fazzoletto chiesto: lì dentro va rifatto tutto ciò che usava il rilievo d'insieme
+  const tess = { lonMin: fx.cx0 - fx.dx / 2, lonMax: fx.cx0 + (fx.w - 0.5) * fx.dx, latMin: fx.cy0 + (fx.h - 0.5) * fx.dy, latMax: fx.cy0 - fx.dy / 2 };
+  assert.deepEqual(t.missingBounds({ lonMin: p[0] - 0.001, lonMax: p[0] + 0.001, latMin: p[1] - 0.001, latMax: p[1] + 0.001 }), tess);
   await Promise.all([t.ensure({ lonMin: 13.3, lonMax: 13.5, latMin: 42.1, latMax: 42.2 }), t.ensure({ lonMin: 13.3, lonMax: 13.5, latMin: 42.1, latMax: 42.2 })]);
   assert.equal(loads, 1, 'due richieste contemporanee caricano la tessera una volta sola');
   assert.ok(t.elevM(...p) < 3000 && t.elevM(...p) > 1000);
   assert.deepEqual(t.missing({ lonMin: 13.3, lonMax: 13.5, latMin: 42.1, latMax: 42.2 }), []);
+  assert.equal(t.missingBounds({ lonMin: 13.3, lonMax: 13.5, latMin: 42.1, latMax: 42.2 }), null, 'tessera caricata: niente da rifare');
   assert.deepEqual(t.bounds(), coarse.bounds);
   // area senza tessere fini: nessun caricamento
   assert.equal(await t.ensure({ lonMin: 14.0, lonMax: 14.2, latMin: 41.6, latMax: 41.7 }), 0);

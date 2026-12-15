@@ -8,7 +8,7 @@ Ogni versione indica il commit da cui è stata creata. Il repository pubblico `f
 0.20.0 (8/11/2026) da un solo commit: le versioni precedenti restano descritte qui, senza commit né pagina di rilascio. Il workflow «App Android» crea in automatico l'etichetta
 (tag) `vX.Y.Z` su quel commit e, per la versione più recente, la pagina di rilascio su GitHub con l'APK.
 
-## [0.27.0] - 2026-12-11
+## [0.27.0] - 2026-12-15
 
 Valutazione complessiva dell'app chiesta da Ale (rapporto nel progetto) e miglioramenti approvati: dati che non si
 bloccano (M1), centri abitati (M2), banco di prova degli avvisi (M3), seconda barriera, risparmio in volo e comandi più
@@ -35,14 +35,29 @@ ricalcolato a mano con strumenti indipendenti: il log dava 92 minuti contro 108,
   indicata: la fine salita arriva un po' più avanti (a 6500 ft da Celano 7,9 NM invece di 7,4).
 - **Stessi minuti ovunque.** L'elenco dei punti e le etichette dei tratti sulla carta mostrano i minuti del log (vento
   e salita compresi); prima davano una stima senza vento, diversa dal log.
-- Limiti dichiarati: il vento non entra nella distanza di salita e di discesa; il passaggio della rotta via codice QR
-  non porta ancora gli scali; in volo la discesa guidata resta sull'ultimo campo.
-- Prove: 267 test (10 nuovi in `tests/scali.test.js`, valori calcolati a mano); prova nel browser nuova
+- **Scali nel codice QR.** La rotta passata da tablet a tablet porta «atterro qui» e i minuti di sosta; una versione
+  precedente che legge il codice apre la rotta con quel punto sorvolato.
+- Limiti dichiarati: il vento non entra nella distanza di salita e di discesa; in volo la discesa guidata resta
+  sull'ultimo campo; il rateo di salita non è corretto per il peso.
+- Prove: 268 test (11 nuovi: `tests/scali.test.js`, scali nel codice QR, tessere del terreno); prova nel browser nuova
   `tools/shot_scali.py` (19 controlli) che riapre il giro del 15/12 (`tests/fixtures/giro-scali-2026-12-15.json`):
   15,4 – 14,3 – 27,9 – 8,5 – 42,9 minuti contro 15,5 – 14,4 – 28,4 – 8,5 – 41,2 del calcolo indipendente.
-- Da sapere: `tools/shot_026.py` passa 27/27 col pacchetto Marsica per cui è scritta; col pacchetto «Italia centrale»
-  caricato dà 23/27 (misura dei tetti 3D), anche sul ramo prima di queste modifiche. Da capire se è la prova o il
-  disegno.
+
+### Volumi 3D col pacchetto «Italia centrale» (due difetti trovati rifacendo le misure della 0.26.0)
+La prova dei volumi (`tools/shot_026.py`) era stata fatta col solo pacchetto Marsica. Rifatta col pacchetto che sta
+davvero sul tablet dava 23 controlli su 27. Due dei quattro erano difetti del programma, presenti anche nella 0.26.0:
+- **Tetti AGL fermi al rilievo d'insieme.** Le tessere fini del terreno sono più grandi dell'area che le fa caricare,
+  ma si rifacevano solo gli spazi dentro quell'area: gli altri della stessa tessera restavano disegnati sul rilievo
+  d'insieme, più alto. Sui Sibillini e sulla Laga i tetti dei parchi e delle zone erano fino a 1900 ft troppo alti
+  (95° percentile +246 ft). Ora si rifanno tutti gli spazi della tessera: 95° percentile +99 ft, massimo +714 ft
+  (pendii ripidi tra un nodo e l'altro della maglia). Per gli stessi spazi si rileggono anche i limiti col rilievo
+  fine. L'errore era dal lato prudente (volume disegnato più alto del vero); effetti sugli avvisi non misurati.
+- **«Senza tetto» a FL 600.** Uno spazio con tetto a FL 600 doveva restare aperto in alto a 20.000 ft, ma col QNH
+  1013 FL 600 vale 59.993 ft e sfuggiva alla soglia di 60.000: con «Spazi fino a: tutti» LI-R62/A Garigliano e
+  LI-R62/B Fondi erano colonne alte 18 km. Ora conta il valore scritto.
+- Gli altri due erano della prova: misurava anche gli spazi lontani, che il programma costruisce solo attorno al punto
+  guardato, e si aspettava un solo spazio senza tetto. Ora misura i volumi costruiti e passa 27/27 con entrambi i
+  pacchetti.
 
 ### GPS in volo
 - **Servizio «GPS attivo».** Con Avvia GPS parte un servizio Android in primo piano, con la notifica «AerIA VFR: GPS

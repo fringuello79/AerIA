@@ -51,3 +51,14 @@ test('quote fuori scala ignorate, nomi puliti', () => {
   assert.equal(route[0].altFt, undefined); assert.equal(route[1].altFt, undefined);
   assert.equal(cleanName('  Pòrto   Sant’Elpìdio  '), 'Porto Sant Elpidio');
 });
+
+test('scali (0.27.0): «atterro qui» e minuti di sosta passano nel codice, solo sui punti intermedi', () => {
+  const S = [{ lon: 13.4, lat: 42.0, name: 'Prova A', land: true }, { lon: 13.5, lat: 42.1, name: 'Prova B', altFt: 4500, land: true, stopMin: 25 },
+    { lon: 13.6, lat: 42.2, name: 'Prova C', land: true }, { lon: 13.7, lat: 42.3, name: 'Prova D', land: true, stopMin: 10 }];
+  const t = encodeRoute(S, 3500);
+  assert.ok(t.includes(',4500,L25|') && /Prova C,,L\|/.test(t), t);
+  const { route } = decodeRoute(t);
+  assert.deepEqual(route.map(p => [!!p.land, p.stopMin]), [[false, undefined], [true, 25], [true, undefined], [false, undefined]]);
+  // una rotta senza scali resta identica a prima (stesso testo della 0.25.0)
+  assert.ok(!/,L\d*\|/.test(encodeRoute(R, 3500)));
+});

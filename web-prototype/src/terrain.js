@@ -131,6 +131,17 @@ export class Terrain {
   }
   // tessere fini che toccano l'area e non sono ancora caricate (i calcoli usano intanto la griglia d'insieme, più prudente)
   missing(b) { return this.tiles ? this.tiles.recs.filter(r => overlaps(r.bounds, b) && !this.grids.some(g => g.key === r.key)).map(r => r.key) : []; }
+  // Area che cambierà quando arrivano le tessere mancanti per b: l'unione delle TESSERE INTERE, più grandi dell'area
+  // chiesta. Chi ha calcolato qualcosa col rilievo d'insieme dentro quell'area lo deve rifare (0.27.0).
+  missingBounds(b) {
+    if (!this.tiles) return null;
+    let u = null;
+    for (const r of this.tiles.recs) {
+      if (!overlaps(r.bounds, b) || this.grids.some(g => g.key === r.key)) continue;
+      u = !u ? { ...r.bounds } : { lonMin: Math.min(u.lonMin, r.bounds.lonMin), lonMax: Math.max(u.lonMax, r.bounds.lonMax), latMin: Math.min(u.latMin, r.bounds.latMin), latMax: Math.max(u.latMax, r.bounds.latMax) };
+    }
+    return u;
+  }
   elevM(lon, lat) {
     if (this.demo) return demoElevM(lon, lat);
     const c = this.cell?.get(Math.floor(lat) * 1000 + Math.floor(lon));

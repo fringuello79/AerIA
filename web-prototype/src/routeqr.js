@@ -4,7 +4,7 @@
 // coordinate a 5 decimali (circa 1 m), nome e quota del tratto, e una somma di controllo CRC-32 in fondo. Un codice
 // che non è di AerIA, letto male o modificato si rifiuta con un messaggio in italiano: la rotta non cambia mai da sola.
 //
-//   AERIA-R1|C3500|42.03050,13.42610,LIAP,,A|42.06000,13.45000,P2,4500,|…|K1a2b3c4d
+//   AERIA-R1|C3500|42.03050,13.42610,LIAP,,A|42.06000,13.45000,P2,4500,|42.10000,13.50000,SCALO,3500,L25|…|K1a2b3c4d
 //
 // Si usa la sola parte ASCII: i nomi perdono gli accenti (CELANO resta CELANO, «Città» diventa «Citta»).
 // Codice di fringuello79 di Avezzano.
@@ -18,14 +18,19 @@ export function crc32(s) { let c = 0xffffffff; for (let i = 0; i < s.length; i++
 
 export const cleanName = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9 .'/()-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 24);
 
-// route: [{ lon, lat, name, altFt?, airborne? }]; cruiseFt: quota di crociera. Errore se la rotta non entra.
+// Ultimo campo di un punto: «A» sul primo se il volo è già iniziato; «L» su un punto intermedio dove si atterra
+// (scalo, 0.27.0), seguita dai minuti di sosta se scritti («L25»). Una versione precedente che legge il codice ignora
+// la «L» e apre la rotta con quel punto sorvolato.
+const flagOf = (p, i, n) => (i === 0 ? (p.airborne ? 'A' : '') : i < n - 1 && p.land ? `L${Number.isFinite(p.stopMin) ? Math.round(p.stopMin) : ''}` : '');
+
+// route: [{ lon, lat, name, altFt?, airborne?, land?, stopMin? }]; cruiseFt: quota di crociera. Errore se la rotta non entra.
 export function encodeRoute(route, cruiseFt) {
   if (!Array.isArray(route) || route.length < 2) throw new Error('servono almeno due punti di rotta');
   if (route.length > MAX_POINTS) throw new Error(`la rotta ha ${route.length} punti: nel codice ne entrano al massimo ${MAX_POINTS}. Usa il file del piano`);
   const parts = [HEAD, `C${Number.isFinite(cruiseFt) ? Math.round(cruiseFt) : ''}`];
   route.forEach((p, i) => {
     if (!Number.isFinite(p.lat) || !Number.isFinite(p.lon)) throw new Error(`coordinate mancanti nel punto ${i + 1}`);
-    parts.push([p.lat.toFixed(5), p.lon.toFixed(5), cleanName(p.name), Number.isFinite(p.altFt) ? Math.round(p.altFt) : '', i === 0 && p.airborne ? 'A' : ''].join(','));
+    parts.push([p.lat.toFixed(5), p.lon.toFixed(5), cleanName(p.name), Number.isFinite(p.altFt) ? Math.round(p.altFt) : '', flagOf(p, i, route.length)].join(','));
   });
   const body = parts.join('|'), text = `${body}|K${crc32(body)}`;
   if (text.length > MAX_CHARS) throw new Error('la rotta è troppo lunga per un codice leggibile: usa il file del piano o accorcia i nomi');
@@ -50,6 +55,7 @@ export function decodeRoute(text) {
     if (!Number.isFinite(p.lat) || !Number.isFinite(p.lon) || Math.abs(p.lat) > 90 || Math.abs(p.lon) > 180) throw new Error(`coordinate non valide nel punto ${i + 1}`);
     if (alt !== '' && alt !== undefined) { const a = Number(alt); if (Number.isFinite(a) && a > 0 && a <= 30000) p.altFt = a; }
     if (i === 0 && flag === 'A') p.airborne = true;
+    if (i > 0 && i < pts.length - 1 && /^L\d{0,3}$/.test(flag || '')) { p.land = true; if (flag.length > 1 && Number(flag.slice(1)) <= 600) p.stopMin = Number(flag.slice(1)); }
     return p;
   });
   return { route, cruiseFt: Number.isFinite(cruiseFt) && cruiseFt >= 0 && cruiseFt <= 30000 ? cruiseFt : NaN };

@@ -694,9 +694,13 @@ const unionB = (a, b) => (!a ? { ...b } : { lonMin: Math.min(a.lonMin, b.lonMin)
 const bOverlap = (a, b) => !(a.lonMax < b.lonMin || a.lonMin > b.lonMax || a.latMax < b.latMin || a.latMin > b.latMax);
 function ensureTerrainFor(b) {
   if (!b || !terrain.missing(b).length) return;
+  // Le tessere sono più grandi dell'area chiesta: il rilievo fine arriva in tutta la tessera. Fino alla 0.26.0 si
+  // rifacevano solo gli spazi dentro l'area chiesta: gli altri della stessa tessera restavano disegnati sul rilievo
+  // d'insieme (tetti AGL fino a 1900 ft troppo alti sui Sibillini e sulla Laga, misurati col pacchetto Italia centrale).
+  const tb = unionB(terrain.missingBounds(b), b);
   terrain.ensure(b).then(n => {
     if (!n) return;
-    terrainNewB = unionB(terrainNewB, b);
+    terrainNewB = unionB(terrainNewB, tb);
     clearTimeout(terrainReloadT);
     terrainReloadT = setTimeout(() => {
       const nb = terrainNewB; terrainNewB = null;
@@ -970,7 +974,10 @@ function airGeom(a, ceil) {
     // alto, con le pareti che sfumano: il cielo tagliato serve solo alla carta 2D e al tocco.
     const bot = ring.map((p, i) => Math.max(limitFt(a.lower, terr[i], q), Number.isFinite(terr[i]) ? terr[i] : 0));
     const upFt = limitFt(a.upper, 0, q);
-    const drawCeil = !aglTop && upFt >= NO_ROOF_FT ? Math.min(ceil, Math.max(UNL_DRAW_FT, Math.max(...bot) + 3000)) : ceil;
+    // «senza tetto» si decide sul valore SCRITTO: FL 600 col QNH 1013 vale 59.993 ft e sfuggiva alla soglia (LI-R62 A e B
+    // disegnate come colonne alte 18 km con «Spazi fino a: tutti»; trovato con le misure sul pacchetto Italia centrale)
+    const upNomFt = a.upper?.unit === 'FL' ? a.upper.value * 100 : upFt;
+    const drawCeil = !aglTop && upNomFt >= NO_ROOF_FT ? Math.min(ceil, Math.max(UNL_DRAW_FT, Math.max(...bot) + 3000)) : ceil;
     const cut = !aglTop && upFt > drawCeil;
     const top = ring.map((p, i) => aglTop ? limitFt(a.upper, terr[i], q) : Math.min(limitFt(a.upper, terr[i], q), drawCeil));
     const pos = [];
@@ -3650,7 +3657,7 @@ $('qrDlg').addEventListener('click', e => {
   if (e.target === e.currentTarget || e.target.closest('[data-q="close"]')) qrClose();
   else if (e.target.closest('[data-q="use"]') && qr.got) {
     const { route, cruiseFt } = qr.got;
-    state.route = route.map(p => ({ lon: p.lon, lat: p.lat, name: p.name, ...(Number.isFinite(p.altFt) ? { altFt: p.altFt } : {}), ...(p.airborne ? { airborne: true } : {}) }));
+    state.route = route.map(p => ({ lon: p.lon, lat: p.lat, name: p.name, ...(Number.isFinite(p.altFt) ? { altFt: p.altFt } : {}), ...(p.airborne ? { airborne: true } : {}), ...(p.land ? { land: true, ...(Number.isFinite(p.stopMin) ? { stopMin: p.stopMin } : {}) } : {}) }));
     state.routeDemo = false; state.selWp = state.selAlt = state.profSel = null;
     if (Number.isFinite(cruiseFt)) ui.cruise.value = cruiseFt;
     qrClose(); buildRoute(); buildForecast(); refresh(); setTimeout(() => fitRoute(), 0);
@@ -5041,6 +5048,8 @@ window.__airplanning = {
   // punti della rotta sullo schermo (px) e area libera dai pannelli: per verificare l'inquadratura
   routeScreen: () => { const W = view.clientWidth, H = view.clientHeight, y = yOf(cruise()); return { W, H, ins: visibleInsets(), pts: state.route.map(p => { const l = state.proj.toLocal(p.lon, p.lat), v = new THREE.Vector3(l.x, y, l.z).project(cam()); return [Math.round((v.x + 1) / 2 * W), Math.round((1 - v.y) / 2 * H)]; }) }; },
   visibleNames: () => visibleAirspaces().map(a => a.name),
+  // spazi il cui volume è davvero costruito: quelli attorno al punto guardato (gli altri si costruiscono spostando la vista)
+  builtNames: () => visibleAirspaces().filter(a => bboxInFocus(a.bbox)).map(a => a.name),
   // due tocchi nello stesso punto della carta (vista dall'alto): nomi e quote inferiori degli spazi scelti
   pickTest(lon, lat) {
     setDim('2d'); lookAt(lon, lat); renderer.render(scene, cam()); buildAirspaces(); scene.updateMatrixWorld(true);
