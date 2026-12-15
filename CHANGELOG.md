@@ -16,6 +16,34 @@ grandi (M4–M6). Durante il lavoro Ale ha segnalato che in volo **la posizione 
 un difetto della voce. Prove: 257 test (23 nuovi), `tools/shot_027.py` (24 controlli), `tools/banco_avvisi.py`
 (8 scenari), le prove in Chrome delle versioni precedenti.
 
+
+### Salite, discese e scali (dal piano di volo vero del 15/12/2026)
+Nati dal primo piano compilato davvero con AerIA (Celano – Carsoli – Rieti – Perugia – Foligno – Celano, P96 Golf),
+ricalcolato a mano con strumenti indipendenti: il log dava 92 minuti contro 108, e i tre scali non si potevano scrivere.
+- **Tempi e carburante con la salita.** Il tempo di ogni tratto ora comprende la salita (alla velocità di salita, col
+  rateo dell'aereo) e la salita o discesa sul campo che il rilievo richiede; prima contava solo la crociera. Accanto al
+  tempo il log dice quanta parte è salita. Foligno → Celano a 9500 ft: 43 minuti invece di 31 (a mano, col vento
+  anche in salita: 41). Circuito, atterraggio e rullaggio restano fuori.
+- **Scali.** Nella vista Pianifica ogni punto intermedio ha la casella «atterro qui» con i minuti di sosta. La rotta
+  diventa più voli: a ogni scalo il profilo scende al circuito e a terra e riparte in salita; la quota minima del punto
+  guarda solo il tratto che riparte (prima Perugia veniva alzata a 3400 ft come se fosse sorvolata); gli avvisi di
+  salita e discesa sul campo valgono per ogni campo e ne dicono il nome; la sosta sposta gli orari, non il tempo di
+  volo. Log e stampa mostrano decollo, atterraggio e sosta di ogni volo. Gli scali si salvano nel file del piano.
+- **Tabella «Salite e discese»** nel piano di volo: per ogni volo fine salita, inizio discesa, salita o discesa sul
+  campo, con la distanza dal decollo, quella all'arrivo e l'ora prevista.
+- **Rampa di salita con la velocità vera.** La distanza percorsa salendo usa la velocità vera alla quota e non la
+  indicata: la fine salita arriva un po' più avanti (a 6500 ft da Celano 7,9 NM invece di 7,4).
+- **Stessi minuti ovunque.** L'elenco dei punti e le etichette dei tratti sulla carta mostrano i minuti del log (vento
+  e salita compresi); prima davano una stima senza vento, diversa dal log.
+- Limiti dichiarati: il vento non entra nella distanza di salita e di discesa; il passaggio della rotta via codice QR
+  non porta ancora gli scali; in volo la discesa guidata resta sull'ultimo campo.
+- Prove: 267 test (10 nuovi in `tests/scali.test.js`, valori calcolati a mano); prova nel browser nuova
+  `tools/shot_scali.py` (19 controlli) che riapre il giro del 15/12 (`tests/fixtures/giro-scali-2026-12-15.json`):
+  15,4 – 14,3 – 27,9 – 8,5 – 42,9 minuti contro 15,5 – 14,4 – 28,4 – 8,5 – 41,2 del calcolo indipendente.
+- Da sapere: `tools/shot_026.py` passa 27/27 col pacchetto Marsica per cui è scritta; col pacchetto «Italia centrale»
+  caricato dà 23/27 (misura dei tetti 3D), anche sul ramo prima di queste modifiche. Da capire se è la prova o il
+  disegno.
+
 ### GPS in volo
 - **Servizio «GPS attivo».** Con Avvia GPS parte un servizio Android in primo piano, con la notifica «AerIA VFR: GPS
   attivo». Prima, con lo schermo spento o un'altra app davanti anche per un momento, Android dava all'app la posizione

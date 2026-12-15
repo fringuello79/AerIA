@@ -11,7 +11,7 @@ import { parseNotams, notamActive, notamAirspace, subjectText, fmtNotamTime } fr
 import { newGroundCal, groundSample, groundResult, calibratedUncFt } from './groundcal.js';
 import { FT, NM, KT, makeProjection, distM, bearingDeg, destPoint, clipRing, densify, ringBBox, cardinal, degLengths, insideAlong } from './geo.js';
 import { Terrain, parseHgt, parseTiff, gridFromPack, decodePackGrid } from './terrain.js';
-import { verticalProfile } from './vprofile.js';
+import { verticalProfile, splitFlights, altAtPts, profileTimes } from './vprofile.js';
 import { rootTiles, selectLod } from './lod.js';
 import { VERSION, AUTHOR, DONATE_URL, SPONSORS_URL, PROJECT_URL, TABELLA_K } from './version.js';
 import { fromGeojson, fromOpenAir, limitFt, limitText, category, CAT_COLOR, CAT_LABEL, TYPE_LABEL, FIR_TYPES, entryRule, contactInfo, readUpper, isOverflightArea } from './airspace.js';
@@ -24,7 +24,7 @@ import { newNavSeq, navStep, setLeg } from './navseq.js';
 import { altitudeOptions } from './advisor.js';
 import { altimetryCheck } from './altimetry.js';
 import { initNavlog, renderNavlog, computePlan } from './navlogui.js';
-import { PLANNING_DEFAULTS, runwayWind, crosswindChecks, tasFromIas, windTriangle, computeNavlog, decl as declOf, decimalYear, KMH_PER_KT } from './navlog.js';
+import { PLANNING_DEFAULTS, STOP_MIN, runwayWind, crosswindChecks, tasFromIas, windTriangle, computeNavlog, decl as declOf, decimalYear, KMH_PER_KT } from './navlog.js';
 import { fetchRadar, parseRadarTiff, sampleRadar, radarWarnings, rainColor, dbzColor } from './radar.js';
 import { freshnessWarnings, staleAirspaceInfo, airacCycle, pibWarning } from './freshness.js';
 import { featureWarnings, fieldAt, aerodromeKind, obstacleTopFt, unknownHeightM, VDS_AIRPORT_KM, aliasesFor, fieldDoubtWarnings } from './features.js';
@@ -126,13 +126,13 @@ const currentAircraft = () => state.nl.aircraft.find(a => a.id === state.nl.st.a
 // rilievo più alto entro 600 m lungo la rotta, ogni 200 m, nei primi e negli ultimi 40 km (per le salite e discese
 // vicino ai campi); null finché il terreno dettagliato non è caricato. In memoria per geometria della rotta.
 const rampCache = { key: '', val: null };
-function rampTerrain(total) {
-  const R = state.route, key = R.map(p => `${p.lon.toFixed(6)},${p.lat.toFixed(6)}`).join(';');
+function rampTerrain(total, ends = [0, total]) {
+  const R = state.route, key = R.map(p => `${p.lon.toFixed(6)},${p.lat.toFixed(6)}`).join(';') + '|' + ends.map(Math.round).join();
   if (rampCache.key === key) return rampCache.val;
   if (terrain.missing(boundsAround(R, 1)).length) return null;
   const out = [];
   for (let d = 0; d <= total; d += 200) {
-    if (d > 40000 && d < total - 40000) continue;
+    if (!ends.some(e => Math.abs(d - e) <= 40000)) continue;   // entro 40 km da un decollo o da un atterraggio (scali compresi)
     const q = routePointAt(d), t = terrain.maxNearFt(q.lon, q.lat, LEG_CORRIDOR_M);
     if (Number.isFinite(t)) out.push({ d, t });
   }
@@ -146,34 +146,27 @@ function groundFtOf(p, field) {
   const g = terrain.elevFt(p.lon, p.lat);
   return Number.isFinite(g) ? Math.round(g) : null;
 }
-function planProfile() {
-  const R = state.route;
-  if (R.length < 2) return null;
-  const ac = currentAircraft(), c = ac.climb || {};
-  // rateo del manuale se c'è, altrimenti un valore prudente dichiarato (salita lenta = rampa lunga)
-  const climb = Number.isFinite(c.rocSlFpm) && c.rocSlFpm > 0
-    ? { rocSlFpm: c.rocSlFpm, rocHiFpm: c.rocHiFpm, hiFt: c.hiFt, kt: c.kt || PLANNING_DEFAULTS.climbKt, src: `${Math.round(c.rocSlFpm)} ft/min al livello del mare${Number.isFinite(c.rocHiFpm) ? `, ${Math.round(c.rocHiFpm)} a ${Math.round(c.hiFt)} ft` : ''} (${ac.name})` }
-    : { rocSlFpm: PLANNING_DEFAULTS.rocFpm, kt: c.kt || PLANNING_DEFAULTS.climbKt, src: `${PLANNING_DEFAULTS.rocFpm} ft/min, valore prudente: inserisci il rateo del tuo aereo nel piano di volo` };
-  const descent = { fpm: ac.descentFpm || PLANNING_DEFAULTS.descentFpm, kt: ac.iasKt || 90 };
+// Profilo di UN volo (da un campo o punto a terra al successivo): R = punti del volo, d0 = distanza del primo punto
+// dall'inizio della rotta, T = rilievo vicino ai campi (rampTerrain) o null.
+function flightProfile(R, d0, T, climb, descent, circuitFt, first) {
   const dep = fieldAt(state.feats, R[0]), arr = fieldAt(state.feats, R.at(-1));
-  const circuitFt = ui.pilot.value === 'basico' ? Math.min(1000, day().vdsAgl) : 1000;
   const legs = R.slice(0, -1).map((p, i) => ({ distM: distM(p, R[i + 1]), altFt: legAltFt(R, i, cruise()) }));
   // partenza e arrivo sempre a terra (campo noto o terreno del punto, oppure la quota scritta dal pilota); la
-  // partenza è in aria solo se il pilota segna «già in volo» (piano fatto in volo)
-  const airStart = !!R[0].airborne;
+  // partenza è in aria solo se il pilota segna «già in volo» (piano fatto in volo): vale per il primo punto della rotta
+  const airStart = first && !!R[0].airborne;
   const base = { legs, depElevFt: airStart ? null : groundFtOf(R[0], dep), arrElevFt: groundFtOf(R.at(-1), arr), climb, descent, circuitFt, land: true };
   const depG = Number.isFinite(base.depElevFt), arrG = Number.isFinite(base.arrElevFt);
   let vp = verticalProfile(base);
   // Montagne vicino ai campi: se la salita dopo il decollo (o la discesa verso l'arrivo) in linea dritta passerebbe a
   // meno di 500 ft dal rilievo più alto entro 600 m, si prende quota SUL campo prima di partire (o si scende sul
-  // campo). Oltre 1,5 km dal campo; quota arrotondata ai 100 ft superiori. Il tempo in spirale non è nei tempi del log.
+  // campo). Oltre 1,5 km dal campo; quota arrotondata ai 100 ft superiori.
   let depOver = null, arrOver = null;
-  if ((depG || arrG) && !terrain.demo) {
-    const T = rampTerrain(vp.total);
-    for (let it = 0; it < 3 && T; it++) {
+  const Tf = T && T.filter(q => q.d >= d0 - 1 && q.d <= d0 + vp.total + 1).map(q => ({ d: q.d - d0, t: q.t }));
+  if ((depG || arrG) && !terrain.demo && Tf) {
+    for (let it = 0; it < 3; it++) {
       const toc = vp.events.find(e => e.kind === 'TOC'), tod = vp.events.filter(e => e.kind === 'TOD').at(-1);
       let needD = 0, needA = 0;
-      for (const q of T) {
+      for (const q of Tf) {
         if (depG && toc && q.d > 1500 && q.d <= toc.d) needD = Math.max(needD, q.t + LEG_CLEAR_FT - vp.altAt(q.d));
         if (arrG && tod && q.d < vp.total - 1500 && q.d >= tod.d) needA = Math.max(needA, q.t + LEG_CLEAR_FT - vp.altAt(q.d));
       }
@@ -184,8 +177,39 @@ function planProfile() {
     }
   }
   const toc = vp.events.find(e => e.kind === 'TOC'), tods = vp.events.filter(e => e.kind === 'TOD');
-  return { ...vp, climb, descent, circuitFt, depField: dep, arrField: arr, depGround: depG, arrGround: arrG, depElevFt: base.depElevFt, arrElevFt: base.arrElevFt, depOverheadFt: depOver, arrOverheadFt: arrOver,
+  return { vp, depField: dep, arrField: arr, depGround: depG, arrGround: arrG, depElevFt: base.depElevFt, arrElevFt: base.arrElevFt, depOverheadFt: depOver, arrOverheadFt: arrOver,
     depEnd: depG ? (toc ? toc.d : 0) : 0, arrStart: arrG ? (tods.length ? tods.at(-1).d : vp.total) : vp.total };
+}
+// Profilo dell'intera rotta. Con gli scali (punti intermedi segnati «atterro qui», 0.27.0) è la somma dei profili dei
+// singoli voli: a ogni scalo si scende al circuito e a terra, e da lì si riparte in salita. I campi di sempre
+// (depField, depEnd, arrStart…) valgono per il primo decollo e l'ultimo atterraggio; `flights` li dà per ogni volo.
+function planProfile() {
+  const R = state.route;
+  if (R.length < 2) return null;
+  const ac = currentAircraft(), c = ac.climb || {};
+  // rateo del manuale se c'è, altrimenti un valore prudente dichiarato (salita lenta = rampa lunga); velocità di salita:
+  // la vera alla quota (dalla indicata), così la rampa non risulta più corta del vero
+  const kt = c.kt || PLANNING_DEFAULTS.climbKt, tasAt = h => tasFromIas(kt, h, qnh());
+  const climb = Number.isFinite(c.rocSlFpm) && c.rocSlFpm > 0
+    ? { rocSlFpm: c.rocSlFpm, rocHiFpm: c.rocHiFpm, hiFt: c.hiFt, kt, tasAt, src: `${Math.round(c.rocSlFpm)} ft/min al livello del mare${Number.isFinite(c.rocHiFpm) ? `, ${Math.round(c.rocHiFpm)} a ${Math.round(c.hiFt)} ft` : ''} (${ac.name})` }
+    : { rocSlFpm: PLANNING_DEFAULTS.rocFpm, kt, tasAt, src: `${PLANNING_DEFAULTS.rocFpm} ft/min, valore prudente: inserisci il rateo del tuo aereo nel piano di volo` };
+  const descent = { fpm: ac.descentFpm || PLANNING_DEFAULTS.descentFpm, kt: ac.iasKt || 90 };
+  const circuitFt = ui.pilot.value === 'basico' ? Math.min(1000, day().vdsAgl) : 1000;
+  let acc = 0; const wpD = R.map((p, i) => (i ? (acc += distM(R[i - 1], p)) : 0)), total = acc;
+  const FL = splitFlights(R), T = terrain.demo ? null : rampTerrain(total, [...new Set(FL.flatMap(f => [wpD[f.i0], wpD[f.i1]]))]);
+  const parts = FL.map((f, k) => ({ ...f, d0: wpD[f.i0], d1: wpD[f.i1], ...flightProfile(R.slice(f.i0, f.i1 + 1), wpD[f.i0], T, climb, descent, circuitFt, k === 0) }));
+  const flights = parts.map(p => ({ i0: p.i0, i1: p.i1, d0: p.d0, d1: p.d1, depField: p.depField, arrField: p.arrField, depGround: p.depGround, arrGround: p.arrGround, depElevFt: p.depElevFt, arrElevFt: p.arrElevFt,
+    depOverheadFt: p.depOverheadFt, arrOverheadFt: p.arrOverheadFt, depEnd: p.d0 + p.depEnd, arrStart: p.d0 + p.arrStart }));
+  const A = parts[0], Z = parts.at(-1);
+  const common = { climb, descent, circuitFt, flights, legStarts: wpD, depField: A.depField, arrField: Z.arrField, depGround: A.depGround, arrGround: Z.arrGround, depElevFt: A.depElevFt, arrElevFt: Z.arrElevFt,
+    depOverheadFt: A.depOverheadFt, arrOverheadFt: Z.arrOverheadFt, depEnd: A.depEnd, arrStart: Z.d0 + Z.arrStart };
+  if (parts.length === 1) return { ...A.vp, ...common };
+  const pts = [], events = [];
+  parts.forEach((p, k) => {
+    p.vp.pts.forEach((q, j) => pts.push({ ...q, d: q.d + p.d0, ...(k > 0 && j === 0 && p.depGround ? { gnd: true } : {}) }));
+    for (const e of p.vp.events) events.push({ ...e, d: e.d + p.d0, flight: k + 1 });
+  });
+  return { pts, events, total, starts: wpD.slice(0, -1), altAt: x => altAtPts(pts, x), ...common };
 }
 // Nessun tratto dentro le montagne (rules.js): ogni nodo (quota del punto) almeno 500 ft sopra il rilievo più alto entro
 // 600 m dai tratti che toccano il punto; i nodi troppo bassi vengono ALZATI e la modifica è segnalata. Si aspetta il
@@ -205,7 +229,7 @@ function legMins() {
     return m;
   });
 }
-const nodeMin = i => nodeMinFt(legMins(), Math.min(i, state.route.length - 2));
+const nodeMin = i => { const k = Math.min(i, state.route.length - 2), L = legMins(); return state.route[k]?.land && k === i ? (L[k] || null) : nodeMinFt(L, k); };   // scalo: conta solo il tratto che riparte
 function applyClearance() {
   const R = state.route;
   if (R.length < 2 || terrain.demo) return false;
@@ -230,17 +254,22 @@ function clearanceWarnings() {
       plain: `Ho alzato ${a.name} a ${a.toFt} piedi per passare sopra il rilievo più alto del tratto, a ${a.terrFt} piedi.` });
   });
   const pr = state.profile, R = state.route;
-  const onDep = pr?.depField ? 'sul campo' : 'sopra il punto di partenza', onArr = pr?.arrField ? 'sul campo' : 'sopra il punto d’arrivo';
-  if (pr?.depOverheadFt) out.push({ lvl: 'warn', kind: 'terrain', title: `Sali ${onDep} fino a ${pr.depOverheadFt} ft prima di partire`,
-    text: `Dopo il decollo da ${R[0].name || 'P1'}, salendo in linea col rateo dell'aereo passeresti a meno di ${LEG_CLEAR_FT} ft dal rilievo: prendi quota sopra il campo (in spirale, rispettando il circuito) fino a ${pr.depOverheadFt} ft, poi prosegui. Il tempo della salita sul campo non è nei tempi del log.`,
-    plain: `Dopo il decollo sali ${onDep} fino a ${pr.depOverheadFt} piedi prima di partire: le montagne vicine non lasciano salire in linea.` });
-  if (pr?.arrOverheadFt) out.push({ lvl: 'warn', kind: 'terrain', title: `Arriva ${onArr} a ${pr.arrOverheadFt} ft e scendi lì`,
-    text: `Scendendo in linea verso ${R.at(-1).name || 'l\'arrivo'} passeresti a meno di ${LEG_CLEAR_FT} ft dal rilievo: arriva sopra il campo a ${pr.arrOverheadFt} ft e scendi lì fino alla quota di circuito.` });
+  for (const f of pr?.flights || []) {
+    const onDep = f.depField ? 'sul campo' : 'sopra il punto di partenza', onArr = f.arrField ? 'sul campo' : 'sopra il punto d’arrivo';
+    const depN = R[f.i0].name || `P${f.i0 + 1}`, arrN = R[f.i1].name || `P${f.i1 + 1}`;
+    if (f.depOverheadFt) out.push({ lvl: 'warn', kind: 'terrain', at: f.d0, title: `${depN}: sali ${onDep} fino a ${f.depOverheadFt} ft prima di partire`,
+      text: `Dopo il decollo da ${depN}, salendo in linea col rateo dell'aereo passeresti a meno di ${LEG_CLEAR_FT} ft dal rilievo: prendi quota sopra il campo (in spirale, rispettando il circuito) fino a ${f.depOverheadFt} ft, poi prosegui. Il tempo della salita sul campo è nei tempi del piano di volo.`,
+      plain: `Dopo il decollo da ${depN} sali ${onDep} fino a ${f.depOverheadFt} piedi prima di partire: le montagne vicine non lasciano salire in linea.` });
+    if (f.arrOverheadFt) out.push({ lvl: 'warn', kind: 'terrain', at: f.d1, title: `${arrN}: arriva ${onArr} a ${f.arrOverheadFt} ft e scendi lì`,
+      text: `Scendendo in linea verso ${arrN} passeresti a meno di ${LEG_CLEAR_FT} ft dal rilievo: arriva sopra il campo a ${f.arrOverheadFt} ft e scendi lì fino alla quota di circuito. Il tempo della discesa sul campo è nei tempi del piano di volo.`,
+      plain: `Verso ${arrN} non scendere in linea: arriva sopra il campo a ${f.arrOverheadFt} piedi e scendi lì.` });
+  }
   // quota di un punto non raggiungibile sul punto col rateo dell'aereo (tratto troppo corto per la salita)
   if (pr && R.length > 2) {
     let acc = 0;
     for (let i = 1; i < R.length - 1; i++) {
       acc += distM(R[i - 1], R[i]);
+      if (R[i].land) continue;   // scalo: lì si è a terra, la quota della casella è quella dopo il nuovo decollo
       const want = legAltFt(R, i, cruise()), got = pr.altAt(acc);
       if (want - got > 100) out.push({ lvl: 'warn', kind: 'terrain', title: `${R[i].name || `P${i + 1}`}: quota raggiunta dopo il punto`,
         text: `Col rateo di salita dell'aereo su ${R[i].name || `P${i + 1}`} arrivi a ${Math.round(got / 100) * 100} ft invece di ${want} ft: la salita continua dopo il punto. Allunga il tratto prima o abbassa la quota.` });
@@ -1168,17 +1197,18 @@ function buildRoute() {
   if (!state.route.length || !state.proj) return;
   const P = state.proj, cr = cruise(), col = routeCol(), is3d = state.dim !== '2d';
   const R = state.route, pr = state.route.length > 1 ? (state.profile = planProfile()) : null;
+  if (pr) { try { state.nav = planNav(); } catch { state.nav = null; } }   // tempi dei tratti per le etichette
   // la rotta è una linea dritta tra i vertici del profilo (punti, inizio e fine di salite e discese) alla quota
   // pianificata: non segue il rilievo. Se il rilievo è troppo alto, si alza la quota (rules.js, applyClearance)
   const toV = (lon, lat, ft) => { const l = P.toLocal(lon, lat); return new THREE.Vector3(l.x, yOf(ft), l.z); };
   let acc = 0; const wpD = R.map((p, i) => (i ? (acc += distM(R[i - 1], p)) : 0));
   if (pr) {
     // vertici del profilo nell'ordine (i tratti verticali di salita o discesa sul campo restano) più i punti di virata
-    const V = pr.pts.map(q => ({ d: q.d, alt: q.alt }));
+    const V = pr.pts.map(q => ({ d: q.d, alt: q.alt, gnd: !!q.gnd }));
     for (const d of wpD) if (!V.some(v => Math.abs(v.d - d) < 0.5)) V.push({ d, alt: pr.altAt(d) });
     V.sort((x, y) => x.d - y.d);
     // sui campi (a terra) la linea si appoggia sul terreno disegnato, che lì può essere appena più alto della quota del campo
-    const pts = V.map((v, k) => { const q = routePointAt(v.d), onField = (k === 0 && pr.depGround) || (k === V.length - 1 && pr.arrGround);   // a terra su partenza e arrivo
+    const pts = V.map((v, k) => { const q = routePointAt(v.d), onField = (k === 0 && pr.depGround) || (k === V.length - 1 && pr.arrGround) || v.gnd;   // a terra su partenza, arrivo e scali
       if (!onField) return toV(q.lon, q.lat, v.alt); const l = P.toLocal(q.lon, q.lat); return new THREE.Vector3(l.x, yAbove(q.lon, q.lat, v.alt), l.z); });
     const S = routeSamples(pr);
     // 1. parete trasparente dalla rotta al terreno (solo 3D): mostra a colpo d'occhio quanto si è alti sul rilievo
@@ -1220,9 +1250,9 @@ function buildRoute() {
         const arw = symbol('arrow', 13); arw.userData.anchor = toV(q.lon, q.lat, pr.altAt(d)); arw.userData.dir = [arw.userData.anchor, toV(q2.lon, q2.lat, pr.altAt(Math.min(wpD[i + 1], d + 200)))];
         arw.userData.noBig = true; arw.renderOrder = 11; groups.route.add(arw);
       }
-      // etichetta del tratto: rotta magnetica, distanza e tempo senza vento (come la «bolla» dei navigatori)
+      // etichetta del tratto: rotta magnetica, distanza e tempo (quello del log, con vento e salita, se c'è)
       const mid = (wpD[i] + wpD[i + 1]) / 2, q = routePointAt(mid), trkM = Math.round((bearingDeg(R[i], R[i + 1]) - declAt(R[i].lon, R[i].lat) + 360) % 360) || 360;
-      const ias = currentAircraft().iasKt, min = ias ? Math.round(L / NM / ias * 60) : null;
+      const min = legMin(i, distM(R[i], R[i + 1]));
       const lab = makeLabel(`${String(trkM).padStart(3, '0')}° · ${(L / NM).toFixed(1).replace('.', ',')} NM${min ? ` · ${min}′` : ''}`, col.line, 0.72);
       lab.userData.anchor = toV(q.lon, q.lat, pr.altAt(mid)); lab.userData.offPx = -22; lab.userData.maxKm = 140; lab.userData.prio = 5; groups.route.add(lab);
     }
@@ -1505,10 +1535,17 @@ function renderDay() {
     : p === 'avanzato' ? 'VDS avanzato: spazio aereo aperto al VFR, con le autorizzazioni previste'
       : 'PPL/LAPL VFR: classi di spazio aereo, quote minime e autorizzazioni') + '</span>' + sunLine();
 }
+// Minuti di un tratto, uguali in elenco, sulla carta e nel log: quelli del log (vento, salita, discesa sul campo) se è
+// calcolato sulla rotta di adesso; altrimenti la stima senza vento alla velocità di crociera.
+function legMin(i, d) {
+  const l = state.nav?.legs;
+  if (l?.length === state.route.length - 1 && Number.isFinite(l[i]?.timeMin) && Math.abs(l[i].distKm * 1000 - d) < 100) return Math.round(l[i].timeMin);
+  const ias = currentAircraft().iasKt; return ias ? Math.round(d / NM / ias * 60) : null;
+}
 function legInfo(i) {
-  const R = state.route, a = R[i], b = R[i + 1], d = distM(a, b), ias = currentAircraft().iasKt;
+  const R = state.route, a = R[i], b = R[i + 1], d = distM(a, b);
   const trkM = Math.round((bearingDeg(a, b) - declAt(a.lon, a.lat) + 360) % 360) || 360;
-  return { d, trkM, min: ias ? Math.round(d / NM / ias * 60) : null };
+  return { d, trkM, min: legMin(i, d) };
 }
 // Mentre si scrive in un campo (tastiera del tablet aperta) l'elenco non si ridisegna: il campo verrebbe sostituito,
 // perderebbe il fuoco e la tastiera si chiuderebbe subito. Si ridisegna quando si esce dal campo.
@@ -1530,7 +1567,7 @@ function renderWaypoints() {
     const m = last || R.length < 2 ? null : nodeMin(i);
     const li = last ? null : legInfo(i);
     return `<div class="wp${end ? ' end' : ''}"><span class="no">${i + 1}</span><input aria-label="Nome del punto ${i + 1}" data-wp="${i}" value="${esc(p.name || `P${i + 1}`)}">${alt}<button class="x" type="button" data-del="${i}" aria-label="Togli il punto ${i + 1}">${ic('close')}</button>
-      <div class="meta">${i === 0 && R.length > 1 ? `${onGround ? `a terra ${gIn}<span class="u">ft</span> · ` : ''}<label class="air"><input type="checkbox" data-air ${p.airborne ? 'checked' : ''}> già in volo</label> · ` : ''}${last && R.length > 1 ? 'arrivo a terra (quota a destra) · ' : ''}terreno ${Number.isFinite(g) ? Math.round(g) + ' ft' : '—'}${fld ? ` · campo ${Math.round(fld.elevM * FT)} ft` : ''}${i === 0 && onGround ? ' · casella: quota dopo il decollo' : ''}${m ? ` · <b title="${LEG_CLEAR_FT} ft sopra il rilievo più alto entro ${LEG_CORRIDOR_M} m dai tratti del punto (${m.terrFt} ft)">min ${m.minFt} ft</b>` : ''}</div>${mv}
+      <div class="meta">${i === 0 && R.length > 1 ? `${onGround ? `a terra ${gIn}<span class="u">ft</span> · ` : ''}<label class="air"><input type="checkbox" data-air ${p.airborne ? 'checked' : ''}> già in volo</label> · ` : ''}${last && R.length > 1 ? 'arrivo a terra (quota a destra) · ' : ''}${i > 0 && !last ? `<label class="air"><input type="checkbox" data-land="${i}" ${p.land ? 'checked' : ''}> atterro qui</label>${p.land ? ` · sosta <input class="alt gnd" aria-label="Minuti di sosta a ${esc(p.name || `P${i + 1}`)}" data-stop="${i}" inputmode="numeric" placeholder="${STOP_MIN}" value="${Number.isFinite(Number(p.stopMin)) && p.stopMin !== '' && p.stopMin != null ? p.stopMin : ''}"><span class="u">min</span> · casella: quota dopo il decollo` : ''} · ` : ''}terreno ${Number.isFinite(g) ? Math.round(g) + ' ft' : '—'}${fld ? ` · campo ${Math.round(fld.elevM * FT)} ft` : ''}${i === 0 && onGround ? ' · casella: quota dopo il decollo' : ''}${m ? ` · <b title="${LEG_CLEAR_FT} ft sopra il rilievo più alto entro ${LEG_CORRIDOR_M} m dai tratti del punto (${m.terrFt} ft)">min ${m.minFt} ft</b>` : ''}</div>${mv}
       ${li ? `<div class="leg">↓ ${String(li.trkM).padStart(3, '0')}° M · ${(li.d / NM).toFixed(1).replace('.', ',')} NM${li.min ? ` · ${li.min} min` : ''}</div>` : ''}</div>`;
   }).join('') + (R.length > 1 ? `<p class="note beginner-only" style="margin-top:8px">Sulla carta trascina il cerchio di un punto per spostarlo e la maniglia blu per cambiarne la quota (3D); nel profilo in basso tocca un punto e trascinalo su o giù. La quota di un punto si raggiunge sul punto; la rotta tra due punti è dritta e resta almeno ${LEG_CLEAR_FT} ft sopra il rilievo più alto che incontra.</p>
     ${state.profile ? `<p class="note" style="margin-top:4px">Salite e discese con ${esc(state.profile.climb.src)}, discesa ${state.profile.descent.fpm} ft/min${state.profile.arrGround ? `, sull'arrivo circuito a ${state.profile.circuitFt} ft e atterraggio` : ''}. Tempi senza vento a ${Math.round(currentAircraft().iasKt) || '—'} kt. Aereo: ${esc(currentAircraft().name)} (si cambia nel «Piano di volo»).</p>` : ''}` : '') || '<p class="note" style="margin-top:8px">Nessun punto.</p>';
@@ -1542,10 +1579,12 @@ function planNav() {
   const year = decimalYear(new Date((ui.date.value || localDate()) + 'T12:00:00Z'));
   const legs = route.slice(0, -1).map((p, k) => { const l = (st.legs || [])[k] || {};
     return { ...l, levelFt: Number.isFinite(p.altFt) ? p.altFt : undefined, ...(l.ias !== '' && l.ias != null ? { iasKt: Number(l.ias) / (unit === 'kmh' ? KMH_PER_KT : 1) } : {}) }; });
-  const nav = computeNavlog({ route, aircraft: ac, cruiseFt: cruise(), qnh: qnh(), toTime: st.toTime, legs }, { decl: (lon, lat) => declOf(state.decl, lon, lat, year), windAt: ctx.windAt, oatAt: ctx.oatAt });
+  const nav = computeNavlog({ route, aircraft: ac, cruiseFt: cruise(), qnh: qnh(), toTime: st.toTime, legs }, { decl: (lon, lat) => declOf(state.decl, lon, lat, year), windAt: ctx.windAt, oatAt: ctx.oatAt, profileTimes: ctx.profileTimes });
   nav.withWind = !!ctx.windAt || (st.legs || []).some(l => l && l.windKt !== '' && l.windKt != null);
   return nav;
 }
+// tempo dall'ora di decollo all'ultimo atterraggio: tempo di volo più le soste agli scali
+const routeElapsedMin = () => { const n = state.nav, t = routeTimeMin(); return n && Number.isFinite(n.elapsedMin) ? Math.round(n.elapsedMin) : t; };
 function routeTimeMin() {
   const n = state.nav;
   if (n && Number.isFinite(n.totalMin)) return Math.round(n.totalMin);
@@ -1559,7 +1598,7 @@ function takeoffMs() {
   return st.timeRef === 'locale' ? romeToUtcMs(d, st.toTime) : Date.parse(`${d}T${st.toTime.padStart(5, '0')}:00Z`);
 }
 function daylightWarnings() {
-  const R = state.route, t = routeTimeMin();
+  const R = state.route, t = routeElapsedMin();
   if (R.length < 2 || !t || !ui.date.value) return [];
   const dep = { ...R[0], name: R[0].name || 'partenza' }, arr = { ...R.at(-1), name: R.at(-1).name || 'arrivo' }, reserve = Number(state.nl.st.reserveMin) || 30;
   const to = takeoffMs();
@@ -2992,6 +3031,7 @@ function refresh() {
   if (state.pib && notamsOnRoute().map(n => n.id).join() !== state.notamOnRKey) renderNotams();   // cambiata la rotta: cambiano i NOTAM «in rotta»
   if (applyClearance()) buildRoute();
   state.profile = planProfile();
+  try { state.nav = planNav(); } catch { state.nav = null; }   // prima dell'elenco dei punti, che ne mostra i tempi
   // selezioni non più valide (punto tolto, rotta cambiata)
   if (Number.isInteger(state.selWp) && state.selWp >= state.route.length) state.selWp = null;
   if (Number.isInteger(state.selAlt) && state.selAlt >= state.route.length - 1) state.selAlt = null;
@@ -3000,7 +3040,6 @@ function refresh() {
   renderChips(); renderDay(); renderWaypoints(); renderInfo();
   ensureTerrainForRoute();
   state.analysis = analyseRoute({ route: state.route, cruiseFt: cruise(), pilot: ui.pilot.value, qnh: qnh(), airspaces: checkAirspaces(), terrain, day: day(), profile: state.profile });
-  try { state.nav = planNav(); } catch { state.nav = null; }
   state.analysis.warnings.push(...daylightWarnings());
   if (state.profile) state.analysis.warnings.push(...runwayWindWarnings());
   state.analysis.warnings.unshift(...clearanceWarnings());
@@ -3041,6 +3080,7 @@ function nodeAltFt(i, d) {
   if (!pr) return cruise();
   if (i === 0 && pr.depGround) return pr.altAt(0);
   if (i === n - 1) return pr.arrGround ? pr.altAt(pr.total) : legAltFt(R, n - 2, cruise());
+  if (R[i].land) { const f = pr.flights?.find(x => x.i0 === i); if (f && Number.isFinite(f.depElevFt)) return f.depElevFt; }
   return legAltFt(R, i, cruise());
 }
 function drawProfileNow() {
@@ -3122,7 +3162,7 @@ function fieldWind(f) {
 }
 // Minimi personali: partenza all'ora del piano di volo (o adesso), arrivo dopo il tempo della rotta
 function personalMinimaWarnings() {
-  const pr = state.profile, t = routeTimeMin(), dep = Number.isFinite(takeoffMs()) ? takeoffMs() : Date.now();
+  const pr = state.profile, t = routeElapsedMin(), dep = Number.isFinite(takeoffMs()) ? takeoffMs() : Date.now();
   const mins = { ...state.minima, xwindKt: Number.isFinite(state.minima.xwindKt) ? state.minima.xwindKt : currentAircraft().crosswindKt };
   const R = state.route;
   return minimaWarnings({ route: R, stations: state.wx.stations, minima: mins, depMs: dep, arrMs: t ? dep + t * 60000 : NaN,
@@ -3150,6 +3190,10 @@ function navCtx() {
     date: () => ui.date.value, cruise, qnh,
     fields: () => (state.feats ? state.feats.airports.filter(a => ['aeroporto', 'aviosuperficie'].includes(aerodromeKind(a))) : []),
     fieldAt: p => fieldAt(state.feats, p),
+    // tempi con salite, discese sul campo e scali (vprofile.js): solo se il profilo è quello della rotta attuale
+    profileTimes: state.profile?.legStarts?.length === state.route.length && state.route.length > 1
+      ? gs => profileTimes({ pts: state.profile.pts, legStarts: state.profile.legStarts, gsKt: k => gs[k], climb: state.profile.climb, descent: state.profile.descent }) : null,
+    profile: () => state.profile,
     declGrid: () => state.decl,
     windAt: fc ? (lon, lat, alt) => { const w = windAtAlt(col(lon, lat), alt); return w && { ...w, src: `ICON-2I ${fcTime()} UTC` }; } : null,
     oatAt: fc ? (lon, lat, alt) => {
@@ -3170,7 +3214,7 @@ function navCtx() {
     download: (name, text, mime) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: mime })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); },
     setLegAlt: (i, v) => { const n = parseInt(v, 10); if (state.route[i]) { if (Number.isFinite(n) && n > 0) state.route[i].altFt = n; else delete state.route[i].altFt; buildRoute(); } },
     // rotta da un piano o da un GPX aperto: si inquadra tutta (prima poteva restare in parte fuori dalla carta) (0.24.0)
-    setRoute: (pts, cruiseFt) => { state.route = pts.map(p => ({ lon: p.lon, lat: p.lat, name: p.name, ...(Number.isFinite(p.altFt) ? { altFt: p.altFt } : {}) })); state.routeDemo = false; if (cruiseFt) ui.cruise.value = cruiseFt; buildRoute(); refresh(); if (!state.fly.active) setTimeout(() => fitRoute(), 0); },
+    setRoute: (pts, cruiseFt) => { state.route = pts.map((p, i) => ({ lon: p.lon, lat: p.lat, name: p.name, ...(Number.isFinite(p.altFt) ? { altFt: p.altFt } : {}), ...(p.land === true && i > 0 && i < pts.length - 1 ? { land: true, ...(Number.isFinite(p.stopMin) && p.stopMin >= 0 && p.stopMin <= 600 ? { stopMin: p.stopMin } : {}) } : {}) })); state.routeDemo = false; if (cruiseFt) ui.cruise.value = cruiseFt; buildRoute(); refresh(); if (!state.fly.active) setTimeout(() => fitRoute(), 0); },
     error: m => $('navlog').insertAdjacentHTML('afterbegin', `<div class="warn crit"><b>Errore</b>${esc(m)}</div>`),
     changed: () => { buildRoute(); refresh(); },
   };
@@ -3668,6 +3712,10 @@ $('wpList').addEventListener('change', e => {
     if (Number.isFinite(v) && v > -100 && v < 15000) p.groundFt = v; else delete p.groundFt;
     buildRoute(); buildForecast(); refresh(); return;
   }
+  if (t.dataset.land !== undefined) { const p = state.route[Number(t.dataset.land)];
+    // diventando uno scalo, la quota che il programma aveva alzato per sorvolare il punto torna quella del pilota
+    if (t.checked) { p.land = true; const r = p.autoRaised; if (r && p.altFt === r.toFt) { if (r.fromCruise) delete p.altFt; else p.altFt = r.fromFt; delete p.autoRaised; } } else { delete p.land; delete p.stopMin; } buildRoute(); buildForecast(); renderWaypoints(); refresh(); return; }
+  if (t.dataset.stop !== undefined) { const p = state.route[Number(t.dataset.stop)], v = parseInt(t.value, 10); if (Number.isFinite(v) && v >= 0 && v <= 600) p.stopMin = v; else delete p.stopMin; refresh(); return; }
   if (t.matches('[data-air]')) { if (t.checked) state.route[0].airborne = true; else delete state.route[0].airborne; buildRoute(); buildForecast(); renderWaypoints(); refresh(); return; }
   const i = e.target.dataset.alt;
   // quota scritta: passi liberi, ma tra 500 e 19500 ft (come col trascinamento); vuota = quota di crociera

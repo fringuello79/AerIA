@@ -1,0 +1,140 @@
+{
+ "format": "airplanning-piano",
+ "version": 1,
+ "app": "AerIA VFR 0.27.0",
+ "author": "fringuello79, Avezzano",
+ "savedAt": "2026-12-15T06:29:28.532Z",
+ "plan": {
+  "route": [
+   {
+    "lon": 13.55778,
+    "lat": 42.05167,
+    "name": "LIAH Celano",
+    "altFt": 6500
+   },
+   {
+    "lon": 13.042,
+    "lat": 42.094,
+    "name": "AQ07 Il Pratone",
+    "altFt": 6500
+   },
+   {
+    "lon": 12.85,
+    "lat": 42.427,
+    "name": "LIQN Rieti",
+    "altFt": 4500,
+    "land": true,
+    "stopMin": 25
+   },
+   {
+    "lon": 12.51361,
+    "lat": 43.097,
+    "name": "LIRZ Perugia S. Francesco",
+    "altFt": 2500,
+    "land": true,
+    "stopMin": 25
+   },
+   {
+    "lon": 12.71236,
+    "lat": 42.933,
+    "name": "LIAF Foligno",
+    "altFt": 9500,
+    "land": true,
+    "stopMin": 25
+   },
+   {
+    "lon": 13.55778,
+    "lat": 42.05167,
+    "name": "LIAH Celano"
+   }
+  ],
+  "state": {
+   "aircraftId": "p96-golf-manuale",
+   "legs": [
+    {
+     "windDir": "8",
+     "windKt": "8"
+    },
+    {
+     "windDir": "14",
+     "windKt": "16"
+    },
+    {
+     "windDir": "19",
+     "windKt": "9"
+    },
+    {
+     "windDir": "356",
+     "windKt": "3"
+    },
+    {
+     "windDir": "17",
+     "windKt": "26"
+    }
+   ],
+   "alternate": "AVIOSUPERFICIE L AQUILA",
+   "reserveMin": 30,
+   "reserveL": "",
+   "altL": "",
+   "extraL": 0,
+   "load": {
+    "pilotKg": "",
+    "copilotKg": "",
+    "luggageKg": "",
+    "fuelL": "70"
+   },
+   "startTime": "",
+   "toTime": "10:45",
+   "timeRef": "locale",
+   "takeoff": {
+    "rw": "08",
+    "qnh": "1028"
+   },
+   "landing": {
+    "rw": "08",
+    "qnh": "1028"
+   },
+   "from": "LIAH Celano",
+   "to": "LIAH Celano (via AQ07 LIQN LIRZ LIAF)",
+   "speedUnit": "kmh"
+  },
+  "aircraft": {
+   "id": "p96-golf-manuale",
+   "name": "P96 Golf (dati del manuale)",
+   "reg": "",
+   "type": "Tecnam P96 Golf",
+   "ref": false,
+   "note": "Dati del manuale Tecnam P96 Golf (ottobre 1998, motore 912 UL): MTOW 544 kg, baricentro 22–25 % della corda = 0,308–0,350 m, serbatoi 2 × 35 l, 16 l/h a 5000 giri, Vy 65 kt. Peso a vuoto e bracci di carico dell’aereo non disponibili (servono scheda di pesata e foglio di carico): peso e centraggio non calcolabili.",
+   "iasKt": 97.19222462203024,
+   "speedUnit": "kmh",
+   "fuelFlowLh": 16,
+   "fuelDensity": 0.78,
+   "reserveL": 10,
+   "mtowKg": 544,
+   "cgMinM": 0.308,
+   "cgMaxM": 0.35,
+   "emptyKg": null,
+   "arms": {
+    "empty": null,
+    "pilot": null,
+    "copilot": null,
+    "fuel": null,
+    "luggage": null
+   },
+   "tankL": 70,
+   "maxLuggageKg": null,
+   "climb": {
+    "rocSlFpm": 885.8,
+    "rocHiFpm": 315,
+    "hiFt": 9842.5,
+    "kt": 65
+   },
+   "descentFpm": 500,
+   "crosswindKt": 15,
+   "glideRatio": null,
+   "glideKt": 60
+  },
+  "cruiseFt": 6500,
+  "date": "2026-12-15"
+ }
+}

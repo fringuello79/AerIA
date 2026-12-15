@@ -4,6 +4,7 @@
 import { computeNavlog, alternateLeg, fuelPlan, weightBalance, planChecks, planToJson, planFromJson, routeToGpx, routeFromGpx, routeName,
   msaForLeg, decl, decimalYear, fmtHM, clock, FORM_ACM, REFERENCE_AIRCRAFT, KMH_PER_KT } from './navlog.js';
 import { VERSION } from './version.js';
+import { profileTimes, eventMin } from './vprofile.js';
 
 const LS_PLAN = 'airplanning.piano', LS_AC = 'airplanning.aerei';
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
@@ -42,7 +43,7 @@ export function computePlan(ctx) {
   const plan = { route, aircraft: ac, cruiseFt: ctx.cruise(), qnh: ctx.qnh(), toTime: st.toTime, legs: legsKt, alternate: alt ? { lon: alt.lon, lat: alt.lat, name: alt.name } : null };
   const env = {
     decl: (lon, lat) => decl(ctx.declGrid(), lon, lat, year),
-    windAt: ctx.windAt, oatAt: ctx.oatAt,
+    windAt: ctx.windAt, oatAt: ctx.oatAt, profileTimes: ctx.profileTimes,
     msaFt: (a, b) => msaForLeg(ctx.terrain, a, b),
     alternateNear: p => { const c = fields.filter(f => ctx.dist(f, p) > 1500).sort((x, y) => ctx.dist(x, p) - ctx.dist(y, p))[0]; return c ? { name: c.name, km: ctx.dist(c, p) / 1000 } : null; },
     freqsNear: p => { const f = ctx.fieldAt(p); return f ? f.freqs.filter(x => x.mhz).map(x => `${x.mhz}${x.name ? ' ' + x.name : ''}`) : []; },
@@ -61,6 +62,33 @@ export function computePlan(ctx) {
   return { st, ac, route, year, fields, alt, unit, plan, env, nav, altLeg, altManual, reserveL, fuel, fuelOnBoard, fuelEntered, wb, checks, dep, dest };
 }
 
+// Salite e discese del piano: per ogni volo fine salita (TOC), inizio discesa (TOD), salita o discesa sul campo, con la
+// distanza dal decollo di quel volo e l'ora prevista. I dati vengono dal profilo verticale (vprofile.js).
+export function climbEvents(profile, nav, toTime) {
+  if (!profile?.flights?.length || !nav?.legs?.length || !profile.legStarts) return [];
+  let pt = null;
+  try { pt = profileTimesOf(profile, nav); } catch { pt = null; }
+  const out = [];
+  profile.flights.forEach((f, k) => {
+    const first = nav.legs[f.i0], stopsBefore = nav.legs.slice(0, f.i0).reduce((s, l) => s + (l.stopMin || 0), 0);
+    const ev = (profile.events || []).filter(e => e.d >= f.d0 - 1 && e.d <= f.d1 + 1 && (e.flight ? e.flight === k + 1 : true));
+    out.push({ flight: k + 1, from: first?.from, to: nav.legs[f.i1 - 1]?.to, dep: first?.dep || '', levelFt: first?.levelFt,
+      events: ev.map(e => { const min = pt ? eventMin(pt, f, e) : NaN;
+        return { kind: e.kind, nm: (e.d - f.d0) / 1852, toGoNm: (f.d1 - e.d) / 1852, altFt: Math.round(e.alt), at: Number.isFinite(min) ? clock(toTime, min + stopsBefore) : '' }; }) });
+  });
+  return out;
+}
+function profileTimesOf(profile, nav) {
+  return profileTimes({ pts: profile.pts, legStarts: profile.legStarts, gsKt: k => nav.legs[k].gsKt, climb: profile.climb, descent: profile.descent });
+}
+const EV_IT = { 'SALITA SUL CAMPO': 'salita sul campo fino a', TOC: 'fine salita (TOC) a', TOD: 'inizio discesa (TOD) da', 'DISCESA SUL CAMPO': 'discesa sul campo da', ATTERRAGGIO: 'circuito a' };
+function climbTable(ctx, nav, st, esc) {
+  const F = ctx.profile ? climbEvents(ctx.profile(), nav, st.toTime) : [];
+  if (!F.length || !F.some(f => f.events.length)) return '';
+  return `<h4 style="margin:10px 0 4px">Salite e discese</h4><table class="nl-table sm nl-climb"><thead><tr><th>Volo</th><th>Che cosa</th><th>Dal decollo</th><th>All’arrivo</th><th>Ora ${esc(st.timeRef === 'locale' ? 'locale' : 'UTC')}</th></tr></thead><tbody>${F.map(f => f.events.map((e, j) =>
+    `<tr>${j === 0 ? `<td rowspan="${f.events.length}"><b>${esc(f.from)}</b> → <b>${esc(f.to)}</b>${f.dep ? `<br><small>decollo ${esc(f.dep)}</small>` : ''}</td>` : ''}<td>${EV_IT[e.kind] || esc(e.kind)} ${e.altFt} ft</td><td>${n1(e.nm)} NM</td><td>${n1(e.toGoNm)} NM</td><td>${esc(e.at) || '—'}</td></tr>`).join('')).join('')}</tbody></table>`;
+}
+
 export function renderNavlog(root, ctx) {
   const { nl, esc } = ctx, st = nl.st;
   const { ac, route, year, fields, alt, unit, plan, env, nav, altLeg, altManual, reserveL, fuel, fuelOnBoard, wb, checks, dep, dest } = computePlan(ctx);
@@ -72,14 +100,14 @@ export function renderNavlog(root, ctx) {
 
   const rwyOpts = f => (f ? f.rwyInfo || [] : []);
   const legRows = nav.legs.map((l, k) => `<tr>
-      <td><b>${esc(l.from)}</b> → <b>${esc(l.to)}</b><br>${inp(`route.${k}.altFt`, Number.isFinite(route[k].altFt) ? route[k].altFt : '', `placeholder="${l.levelFt}" inputmode="numeric" aria-label="Quota del tratto" class="sm"`)} ft</td>
+      <td>${l.takeoff && l.dep ? `<small>decollo ${esc(l.dep)}</small><br>` : ''}<b>${esc(l.from)}</b> → <b>${esc(l.to)}</b>${l.landing && k < nav.legs.length - 1 ? `<br><small>atterraggio · sosta ${n0(l.stopMin)}′</small>` : ''}<br>${inp(`route.${k}.altFt`, Number.isFinite(route[k].altFt) ? route[k].altFt : '', `placeholder="${l.levelFt}" inputmode="numeric" aria-label="Quota del tratto" class="sm"`)} ft</td>
       <td>${deg(l.tcM)}<small> M</small><br>${n1(l.distKm)} km<br><small>${n1(l.distNm)} NM</small></td>
       <td>${inp(`legs.${k}.ias`, st.legs[k]?.ias ?? '', `placeholder="${sp(l.iasKt)}" inputmode="numeric" class="xs" aria-label="IAS del tratto"`)}<br><small>TAS ${sp(l.tasKt)}</small></td>
       <td>${l.wind ? `${deg(l.wind.dir)}/${n0(l.wind.kt)}<br><small>${esc(l.wind.src || '')}</small>` : '—'}<br>
         ${inp(`legs.${k}.windDir`, st.legs[k]?.windDir ?? '', 'placeholder="dir" inputmode="numeric" class="xs" aria-label="Direzione del vento"')}${inp(`legs.${k}.windKt`, st.legs[k]?.windKt ?? '', 'placeholder="kt" inputmode="numeric" class="xs" aria-label="Intensità del vento"')}</td>
       <td><b>${deg(l.thM)}</b><br><small>WCA ${Number.isFinite(l.wca) ? (l.wca >= 0 ? '+' : '') + n0(l.wca) + '°' : '—'}</small></td>
       <td>${sp(l.gsKt)}</td>
-      <td>${n0(l.timeMin)}′<br><small>tot ${fmtHM(l.cumMin)}</small></td>
+      <td>${n0(l.timeMin)}′<br><small>tot ${fmtHM(l.cumMin)}</small>${l.climbMin > 0.5 || l.descOverMin > 0.5 ? `<br><small>${[l.climbMin > 0.5 ? `salita ${n0(l.climbMin)}′` : '', l.descOverMin > 0.5 ? `discesa sul campo ${n0(l.descOverMin)}′` : ''].filter(Boolean).join(' · ')}</small>` : ''}</td>
       <td>${esc(l.eto) || '—'}</td>
       <td>${n1(l.fuelL)} l</td>
       <td>${n0(l.msaFt)} ft</td>
@@ -142,8 +170,8 @@ export function renderNavlog(root, ctx) {
   <section class="nl-box nl-wide"><h3>Log di navigazione</h3>
     <table class="nl-table"><thead><tr><th>Tratto · quota</th><th>Rotta M · distanza</th><th>IAS (${spU})</th><th>Vento (da/kt)</th><th>Prua M</th><th>GS (${spU})</th><th>LEG (tempo)</th><th>ETO ${esc(st.timeRef === 'locale' ? 'locale' : 'UTC')}</th><th>Carb.</th><th>MSA</th><th>Alternato in rotta</th><th>Frequenze</th></tr></thead>
     <tbody>${legRows}</tbody>
-    <tfoot><tr><td><b>Totale</b></td><td>${n1(nav.totalKm)} km</td><td></td><td></td><td></td><td></td><td><b>${fmtHM(nav.totalMin)}</b></td><td>${esc(clock(st.toTime, nav.totalMin))}</td><td>${n1(nav.tripFuelL)} l</td><td></td><td></td><td></td></tr></tfoot></table>
-    <p class="note">Rotte e prue magnetiche con la declinazione WMM2025 (circa +4° est in Marsica). Vento: inserito a mano oppure previsto da ICON-2I alla quota del tratto. TAS calcolata con l'atmosfera standard o con la temperatura del modello; IAS considerata uguale alla CAS. MSA: rilievo più alto entro 5 NM più 1000 ft, senza ostacoli artificiali. Tempi e carburante per tratto alla velocità di crociera: le salite (TOC) e le discese (TOD) sono nel profilo della vista Pianifica e nei controlli, non ancora nei tempi del log.</p></section>
+    <tfoot><tr><td><b>Totale</b></td><td>${n1(nav.totalKm)} km</td><td></td><td></td><td></td><td></td><td><b>${fmtHM(nav.totalMin)}</b>${nav.flights > 1 ? `<br><small>${nav.flights} voli</small>` : ''}</td><td>${esc(clock(st.toTime, nav.elapsedMin ?? nav.totalMin))}</td><td>${n1(nav.tripFuelL)} l</td><td></td><td></td><td></td></tr></tfoot></table>
+    <p class="note">Rotte e prue magnetiche con la declinazione WMM2025 (circa +4° est in Marsica). Vento: inserito a mano oppure previsto da ICON-2I alla quota del tratto. TAS calcolata con l'atmosfera standard o con la temperatura del modello; IAS considerata uguale alla CAS. MSA: rilievo più alto entro 5 NM più 1000 ft, senza ostacoli artificiali. ${nav.withProfile ? 'Tempi e carburante comprendono la salita (alla velocità di salita, col rateo dell’aereo) e la salita o discesa sul campo dove il rilievo le richiede; circuito, atterraggio e rullaggio no. Negli scali («atterro qui» nella vista Pianifica) la sosta sposta gli orari, non il tempo di volo.' : 'Tempi e carburante per tratto alla velocità di crociera (profilo non disponibile).'}</p>${climbTable(ctx, nav, st, esc)}</section>
 
   <section class="nl-box"><h3>Alternato</h3><div class="nl-grid">
     <label>Campo <select data-p="alternate"><option value="">nessuno</option>${(route.length ? fields.slice().sort((x, y) => ctx.dist(x, route.at(-1)) - ctx.dist(y, route.at(-1))) : fields).filter(f => !dest || f.name !== dest.name).slice(0, 30).map(f => `<option value="${esc(f.name)}" ${st.alternate === f.name ? 'selected' : ''}>${esc(f.icao || f.name)} · ${route.length ? n1(ctx.dist(f, route.at(-1)) / 1000) + ' km' : ''}</option>`).join('')}</select></label>
@@ -238,7 +266,7 @@ function buildPrint(el, r, st, ctx, plan, wxDep, wxDest) {
   const unit = st.speedUnit || ac.speedUnit || 'kt';
   const sp = kt => (unit === 'kmh' ? n0(kt * KMH_PER_KT) : n0(kt));
   // come nel modulo compilato dall'aeroclub: LEG = minuti del tratto, T.T. = tempo progressivo; la prua va nella cella della rotta
-  const rows = nav.legs.map(l => `<tr><td class="wp"><b>${esc(l.from)}</b><div class="lv">${l.levelFt} ft</div><b>${esc(l.to)}</b></td>
+  const rows = nav.legs.map((l, k) => `<tr><td class="wp">${l.takeoff && l.dep && (k > 0 || nav.flights > 1) ? `<small>T/O ${esc(l.dep)}</small><br>` : ''}<b>${esc(l.from)}</b><div class="lv">${l.levelFt} ft</div><b>${esc(l.to)}</b>${l.landing && k < nav.legs.length - 1 ? `<br><small>ATTERRAGGIO · sosta ${n0(l.stopMin)}′</small>` : ''}</td>
     <td>${deg(l.tcM)}<br><small>HDG ${deg(l.thM)}</small><hr>${n1(l.distKm)}</td><td>${sp(l.iasKt)}<hr>${n0(l.timeMin)}</td><td><hr>${fmtHM(l.cumMin)}</td>
     <td>${esc(l.eto)}</td><td></td><td></td><td></td><td>${sp(l.gsKt)}</td><td>${l.alternate ? esc(l.alternate.name) + ' ' + n1(l.alternate.km) + ' km' : ''}</td><td>${l.freqs.map(esc).join('<br>')}</td></tr>`).join('');
   const blank = '<tr><td class="wp"><div class="lv"></div></td>' + '<td></td>'.repeat(10) + '</tr>';

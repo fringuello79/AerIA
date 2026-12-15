@@ -87,7 +87,8 @@ export function nodeMinFt(legMins, i) {
 export function enforceLegClearance({ route, cruiseFt, legMins }) {
   const changes = [];
   for (let i = 0; i < route.length - 1; i++) {
-    const m = nodeMinFt(legMins, i);
+    // scalo (route[i].land): la casella è la quota del volo che RIPARTE da lì, quindi conta solo il tratto che segue
+    const m = route[i].land ? legMins[i] : nodeMinFt(legMins, i);
     if (!m) continue;
     const cur = legAltFt(route, i, cruiseFt);
     if (cur < m.minFt) { route[i].altFt = m.minFt; changes.push({ node: i, fromFt: cur, toFt: m.minFt, leg: legMins[i] === m ? i : i - 1, terrFt: m.terrFt }); }
@@ -102,6 +103,20 @@ export function enforceLegClearance({ route, cruiseFt, legMins }) {
 // Nei tratti di salita dal campo di partenza e di discesa verso il campo di arrivo il margine dal terreno è per forza
 // piccolo vicino al campo: lì si segnala solo il terreno sopra la rampa (oltre 1 km dal campo) o un margine sotto i
 // 300 ft (oltre 3 km dal campo). Altrove valgono le regole normali.
+// Fase del volo alla distanza d: 'dep' nella salita dal campo, 'arr' nella discesa verso il campo, altrimenti 'cruise'.
+// Con gli scali (profile.flights, 0.27.0) vale per ogni volo, non solo per il primo decollo e l'ultimo atterraggio.
+export function phaseAt(profile, d) {
+  if (!profile) return 'cruise';
+  if (profile.flights?.length) {
+    for (const f of profile.flights) {
+      if (d < f.d0 - 1e-6 || d > f.d1 + 1e-6) continue;
+      if (f.depGround && d < f.depEnd) return 'dep';
+      if (f.arrGround && d > f.arrStart) return 'arr';
+    }
+    return 'cruise';
+  }
+  return (profile.depField || profile.depGround) && d < profile.depEnd ? 'dep' : (profile.arrField || profile.arrGround) && d > profile.arrStart ? 'arr' : 'cruise';
+}
 export function analyseRoute({ route, cruiseFt, pilot, qnh, airspaces, terrain, day, uncFt = 200, profile = null }) {
   const res = { samples: [], total: 0, hits: [], warnings: [], legs: [] };
   if (route.length < 2) return res;
@@ -116,7 +131,7 @@ export function analyseRoute({ route, cruiseFt, pilot, qnh, airspaces, terrain, 
       // terr: rilievo più alto entro 150 m (quote minime SERA.5005(f)), per i margini; terrC: terreno sulla linea,
       // per i limiti degli spazi aerei riferiti al suolo
       const dist = acc + t * L, terrC = terrain.elevFt(lon, lat), terr = terrain.maxNearFt ? terrain.maxNearFt(lon, lat) : terrC, alt = profile ? Math.round(profile.altAt(dist)) : legAltFt(route, i, cruiseFt);
-      const phase = (profile?.depField || profile?.depGround) && dist < profile.depEnd ? 'dep' : (profile?.arrField || profile?.arrGround) && dist > profile.arrStart ? 'arr' : 'cruise';
+      const phase = phaseAt(profile, dist);
       const s = { dist, lon, lat, terr, alt, phase, vds: pilot === 'basico' ? terrain.maxWithinFt(lon, lat) + day.vdsAgl : NaN, air: airspacesAt(lon, lat, terrC, airspaces, qnh) };
       for (const h of s.air) if (alt >= h.lo && alt <= h.hi) {
         const x = hits.get(h.a) || { a: h.a, from: dist, to: dist };
@@ -137,9 +152,13 @@ export function analyseRoute({ route, cruiseFt, pilot, qnh, airspaces, terrain, 
   const worst = cruiseS.length ? cruiseS.reduce((b, s) => (s.alt - s.terr < b.alt - b.terr ? s : b), cruiseS[0]) : { alt: Infinity, terr: 0, dist: 0 };
   const minClear = worst.alt - worst.terr;
   // salita dal campo e discesa verso il campo
-  for (const [ph, field, from] of [['dep', profile?.depField, 0], ['arr', profile?.arrField, res.total]]) {
+  // con gli scali (profile.flights) ogni volo ha la sua salita dal campo e la sua discesa verso il campo
+  const ramps = profile?.flights?.length
+    ? profile.flights.flatMap(f => [['dep', f.depField, f.d0, f.d0, f.depEnd], ['arr', f.arrField, f.d1, f.arrStart, f.d1]])
+    : [['dep', profile?.depField, 0, 0, profile?.depEnd], ['arr', profile?.arrField, res.total, profile?.arrStart, res.total]];
+  for (const [ph, field, from, r0, r1] of ramps) {
     if (!field) continue;
-    const S = res.samples.filter(s => s.phase === ph && Number.isFinite(s.terr));
+    const S = res.samples.filter(s => s.phase === ph && Number.isFinite(s.terr) && s.dist >= r0 - 1 && s.dist <= r1 + 1);
     const inside = S.filter(s => Math.abs(s.dist - from) > 1000 && s.alt < s.terr);
     const low = S.filter(s => Math.abs(s.dist - from) > 3000 && s.alt - s.terr < 300);
     const what = ph === 'dep' ? 'salita dopo il decollo' : 'discesa verso l’arrivo';

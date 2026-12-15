@@ -126,9 +126,25 @@ Su indicazione di Ale (6/11/2026) le salite e le discese non sono più gradini: 
 - Velocità di salita = Vy, di discesa = crociera, 500 ft/min se l'aereo non ha un valore. Vento non considerato.
 - Profilo, rotta 3D, controlli (terreno, spazi aerei, VDS) e simulazione usano le rampe. Vicino ai campi di partenza
   e arrivo il controllo del terreno segnala il rilievo sopra la rampa (oltre 1 km dal campo) e i margini sotto
-  300 ft (oltre 3 km dal campo). I tempi del log sono ancora alla velocità di crociera.
+  300 ft (oltre 3 km dal campo). Dalla 0.27.0 i tempi del log comprendono le salite (vedi «Scali e tempi con le salite»).
 - Verifica: `tests/vprofile.test.js` confronta con calcoli a mano (tempo = dislivello / rateo, distanza = tempo ×
   velocità) e con la formula esatta per il rateo variabile.
+
+## Scali e tempi con le salite (0.27.0)
+
+- **Scali.** Un punto intermedio con «atterro qui» (vista Pianifica) divide la rotta in più voli (`splitFlights` in
+  `src/vprofile.js`). Ogni volo ha il suo profilo: salita dal campo, eventuale salita sul campo, discesa al circuito,
+  eventuale discesa sul campo, atterraggio. `planProfile` in `app.js` li unisce e li elenca in `profile.flights`.
+- **Controlli.** Le fasi «salita dal campo» e «discesa verso il campo» valgono per ogni volo (`phaseAt` in
+  `src/rules.js`); sul punto di uno scalo la quota minima guarda solo il tratto che riparte.
+- **Tempi.** `profileTimes` (`src/vprofile.js`) percorre il profilo: in salita si avanza alla velocità di salita, in
+  piano e in discesa alla velocità al suolo del tratto, sul campo il tempo è dislivello diviso rateo; dal circuito a
+  terra nulla. `computeNavlog` usa questi tempi se l'ambiente li fornisce (`env.profileTimes`) e conserva in
+  `cruiseMin` quello alla sola crociera. T.T. è il tempo di volo; gli orari comprendono le soste (`stopMin`, 20 minuti
+  se non scritto).
+- **Verifica.** `tests/scali.test.js` con valori calcolati a mano. Il piano del 15/12/2026 (quattro voli, P96 Golf) è
+  stato ricalcolato con pyproj, pygeomag e formule proprie: differenza sul totale 1,4 minuti su 108, tutta nel vento
+  durante la salita, che il profilo non considera.
 
 ## Quota per tratto
 

@@ -88,7 +88,15 @@ const round5 = x => Math.round(x / 5) * 5;
 
 // ---------------------------------------------------------------- log di navigazione
 // env: { windAt(lon, lat, altFt) → {dir, kt, src} | null, oatAt(lon, lat, altFt) → °C | null, decl(lon, lat) → °,
-//        msaFt(a, b) → ft | NaN, alternateNear(p) → { name, km } | null, freqsNear(p) → [stringhe] }
+//        msaFt(a, b) → ft | NaN, alternateNear(p) → { name, km } | null, freqsNear(p) → [stringhe],
+//        profileTimes(gsKt[]) → { legMin, climbMin, overMin } | null (vprofile.js: tempi con salite e discese) }
+// Dalla 0.27.0:
+// - se l'ambiente dà i tempi del profilo, il tempo di ogni tratto comprende la salita (a Vy, col rateo dell'aereo) e
+//   la salita o discesa sul campo; `cruiseMin` resta il tempo alla sola velocità di crociera, `climbMin` e `overMin`
+//   dicono quanta parte è salita e quanta è sul campo. Prima il log contava solo la crociera;
+// - scali: un punto intermedio con `land` è un atterraggio. Il tempo di volo (cumMin, T.T.) non conta la sosta; gli orari
+//   (eto del tratto = arrivo; `dep` = decollo del volo che parte da quel punto) sì. Sosta: `stopMin` del punto, altrimenti STOP_MIN.
+export const STOP_MIN = 20;
 export function computeNavlog(plan, env) {
   const ac = plan.aircraft, legs = [], r = plan.route;
   let cum = 0, cumKm = 0, fuel = 0;
@@ -116,14 +124,30 @@ export function computeNavlog(plan, env) {
       msaFt: env.msaFt ? env.msaFt(a, b) : NaN, alternate: env.alternateNear ? env.alternateNear(b) : null, freqs: env.freqsNear ? env.freqsNear(b) : [],
     });
   }
-  return { legs, totalKm: cumKm, totalMin: cum, tripFuelL: fuel };
+  let pt = null;
+  if (env.profileTimes && legs.length && legs.every(l => Number.isFinite(l.gsKt) && l.gsKt > 0)) { try { pt = env.profileTimes(legs.map(l => l.gsKt)); } catch { pt = null; } }
+  if (pt && pt.legMin?.length !== legs.length) pt = null;
+  cum = 0; fuel = 0;
+  let elapsed = 0, flight = 1;
+  legs.forEach((l, k) => {
+    const a = r[k], b = r[k + 1], last = k === legs.length - 1;
+    l.cruiseMin = l.timeMin;
+    if (pt && Number.isFinite(pt.legMin[k])) { l.timeMin = pt.legMin[k]; l.climbMin = pt.climbMin[k]; l.overMin = pt.overMin[k]; l.descOverMin = pt.descOverMin?.[k] ?? 0; }
+    l.flight = flight; l.takeoff = k === 0 || !!a.land; l.landing = last || !!b.land;
+    if (l.takeoff) l.dep = clock(plan.toTime, elapsed);
+    cum += l.timeMin; elapsed += l.timeMin;
+    l.cumMin = cum; l.elapsedMin = elapsed; l.eto = clock(plan.toTime, elapsed);
+    l.fuelL = ac.fuelFlowLh ? l.timeMin / 60 * ac.fuelFlowLh : NaN; fuel += l.fuelL; l.cumFuelL = fuel;
+    if (b.land && !last) { l.stopMin = Number.isFinite(Number(b.stopMin)) && b.stopMin !== '' && b.stopMin != null ? Math.max(0, Number(b.stopMin)) : STOP_MIN; elapsed += l.stopMin; flight++; }
+  });
+  return { legs, totalKm: cumKm, totalMin: cum, elapsedMin: elapsed, flights: flight, tripFuelL: fuel, withProfile: !!pt };
 }
 
 // Tratto verso l'alternato: dall'ultimo punto all'alternato, alla quota e velocità di crociera, con il vento dell'ambiente
 export function alternateLeg(plan, env) {
   if (!plan.alternate || plan.route.length < 1) return null;
   const sub = { ...plan, route: [plan.route.at(-1), plan.alternate], legs: [{}] };
-  const r = computeNavlog(sub, env);
+  const r = computeNavlog(sub, { ...env, profileTimes: null });   // l'alternato non ha un profilo: tempo alla velocità di crociera
   return r.legs[0];
 }
 
