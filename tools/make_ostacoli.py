@@ -1,0 +1,191 @@
+# AerIA VFR · © 2026 fringuello79 (Avezzano). Tutti i diritti riservati.
+"""Ostacoli del pacchetto «Italia centrale» presi direttamente da OpenStreetMap (dalla 0.28.0).
+
+Uso: python3 tools/make_ostacoli.py CARTELLA_PACCHETTO --base CARTELLA_DI_PRIMA [--osm FILE.json] [--rapporto FILE.md]
+
+Perché: gli ostacoli di openAIP sono importati da OpenStreetMap, e dall'11/12/2026 l'export openAIP Italia ne ha persi
+il 79 % di ogni tipo (anche un ripetitore di 269 m). Qui si va alla fonte con Overpass, una volta alla settimana.
+
+Che cosa entra (scelta dichiarata, vedi docs/fonti-dati.md):
+- pale eoliche (power=generator + generator:source=wind) sempre: senza altezza il programma le considera di 200 m;
+- tralicci, torri, antenne, ciminiere ed edifici solo con l'altezza scritta in OpenStreetMap e di almeno 30 m (60 m per
+  gli edifici): senza altezza diventerebbero di 300 m ciascuno, migliaia di avvisi falsi per antenne di pochi metri.
+Altezza: «height»; per le pale, se manca, altezza del mozzo + metà del diametro del rotore.
+Quota del piede: dal terreno del pacchetto (Copernicus GLO-30, massimo del blocco di 3": un po' alta, quindi prudente).
+
+Regole prudenti: nessun ostacolo di prima sparisce (se OpenStreetMap non lo ha più, resta e si conta nel rapporto);
+uno uguale (entro 40 m) tiene il dato di prima e prende l'altezza da OpenStreetMap solo se prima mancava o era più
+bassa. Se Overpass risponde con meno di MIN_PALE pale eoliche (risposta troncata) non scrive nulla ed esce con errore.
+Licenza: ODbL 1.0, «© OpenStreetMap contributors». Firma: fringuello79 di Avezzano.
+"""
+import base64, datetime, gzip, json, math, re, sys, time
+from pathlib import Path
+
+LON0, LON1, LAT0, LAT1 = 9.5, 16.0, 40.0, 45.0
+MIN_PALE = 1500          # nel riquadro ce ne sono circa 3700 (6/11/2026): sotto 1500 la risposta è incompleta
+MIN_ALTO_M, MIN_EDIFICIO_M, STESSO_M = 30, 60, 40
+UA = {"User-Agent": "AerIA-VFR/0.28 (navigatore VFR, github.com/fringuello79/AerIA)"}
+OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter",
+            "https://overpass.private.coffee/api/interpreter"]
+
+
+def metri(v):
+    """«123», «123 m», «123,5», «400 ft» → metri; altrimenti None."""
+    if v is None:
+        return None
+    m = re.match(r"^\s*([0-9]+(?:[.,][0-9]+)?)\s*(m|ft|')?\s*$", str(v))
+    if not m:
+        return None
+    x = float(m.group(1).replace(",", "."))
+    return round(x * 0.3048 if m.group(2) in ("ft", "'") else x, 1)
+
+
+def tipo(t):
+    if t.get("power") == "generator" and t.get("generator:source") == "wind":
+        return "pala eolica"
+    mm = t.get("man_made")
+    if mm == "chimney":
+        return "ciminiera"
+    if mm in ("mast", "tower", "communications_tower"):
+        return "torre o antenna"
+    if "building" in t:
+        return "edificio"
+    return None
+
+
+def ostacolo(el):
+    t = el.get("tags") or {}
+    k = tipo(t)
+    if not k:
+        return None
+    lon, lat = (el["lon"], el["lat"]) if "lon" in el else (el.get("center", {}).get("lon"), el.get("center", {}).get("lat"))
+    if lon is None or not (LON0 <= lon < LON1 and LAT0 <= lat < LAT1):
+        return None
+    h = metri(t.get("height"))
+    if h is None and k == "pala eolica":
+        hub, rot = metri(t.get("generator:hub_height") or t.get("hub_height")), metri(t.get("rotor:diameter") or t.get("generator:rotor_diameter"))
+        if hub is not None:
+            h = round(hub + (rot or 0) / 2, 1)
+    if k != "pala eolica" and (h is None or h < (MIN_EDIFICIO_M if k == "edificio" else MIN_ALTO_M)):
+        return None
+    return {"lon": round(lon, 6), "lat": round(lat, 6), "heightM": h, "kind": k, "name": (t.get("name") or "")[:60]}
+
+
+def overpass_all():
+    q = (f'[out:json][timeout:900];('
+         f'node["power"="generator"]["generator:source"="wind"]({LAT0},{LON0},{LAT1},{LON1});'
+         f'nwr["man_made"~"^(mast|tower|communications_tower|chimney)$"]["height"]({LAT0},{LON0},{LAT1},{LON1});'
+         f'nwr["building"]["height"~"^([6-9][0-9]|[1-9][0-9][0-9])"]({LAT0},{LON0},{LAT1},{LON1});'
+         f');out center tags;')
+    import requests
+    last = None
+    for url in OVERPASS:
+        for k in range(3):
+            try:
+                r = requests.post(url, data={"data": q}, headers=UA, timeout=1000)
+                if r.status_code == 200:
+                    return r.json()["elements"]
+                last = f"{url}: {r.status_code} {r.text[:200]}"
+            except requests.RequestException as e:
+                last = f"{url}: {e}"
+            print("  Overpass, nuovo tentativo:", last, flush=True)
+            time.sleep(30 * (k + 1))
+    raise RuntimeError(last)
+
+
+class Terreno:
+    """Quota del terreno dalle tessere del pacchetto (int16, differenze per riga, gzip, base64)."""
+    def __init__(self, cartella):
+        self.c = Path(cartella)
+        reg = json.loads((self.c / "region.json").read_text())
+        self.idx, self.cache = reg["terrain"]["tiles"], {}
+
+    def quota(self, lon, lat):
+        import numpy as np
+        rec = next((r for r in self.idx if r["bounds"]["lonMin"] <= lon < r["bounds"]["lonMax"] and r["bounds"]["latMin"] <= lat < r["bounds"]["latMax"]), None)
+        if rec is None:
+            return 0
+        g = self.cache.get(rec["file"])
+        if g is None:
+            f = json.loads((self.c / rec["file"]).read_text())
+            g = self.cache[rec["file"]] = np.cumsum(np.frombuffer(gzip.decompress(base64.b64decode(f["data"])), dtype="<i2").reshape(rec["h"], rec["w"]).astype(np.int64), axis=1)
+        x = min(rec["w"] - 1, max(0, round((lon - rec["cx0"]) / rec["dx"])))
+        y = min(rec["h"] - 1, max(0, round((lat - rec["cy0"]) / rec["dy"])))
+        return int(g[y, x])
+
+
+def dist_m(a, b):
+    k = math.cos(math.radians((a["lat"] + b["lat"]) / 2))
+    return math.hypot((a["lon"] - b["lon"]) * 111320 * k, (a["lat"] - b["lat"]) * 111320)
+
+
+def unisci(prima, nuovi, quota):
+    """Unione prudente. Restituisce (ostacoli, conteggi)."""
+    cella = lambda o: (int(o["lon"] * 1000), int(o["lat"] * 1000))   # celle di ~0,001° (~80 × 110 m)
+    griglia = {}
+    out = [dict(o) for o in prima]
+    for i, o in enumerate(out):
+        griglia.setdefault(cella(o), []).append(i)
+    n = {"prima": len(prima), "nuovi": 0, "altezza": 0, "visti": 0}
+    trovati = set()
+    for o in nuovi:
+        cx, cy = cella(o)
+        vicino = None
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                for i in griglia.get((cx + dx, cy + dy), []):
+                    if dist_m(out[i], o) <= STESSO_M:
+                        vicino = i
+        if vicino is not None:
+            trovati.add(vicino)
+            v = out[vicino]
+            if o["heightM"] is not None and (v.get("heightM") is None or o["heightM"] > v["heightM"]):
+                v["heightM"] = o["heightM"]; n["altezza"] += 1
+            if not v.get("name") and o["name"]:
+                v["name"] = o["name"]
+            continue
+        o = dict(o, elevM=quota(o["lon"], o["lat"]))
+        griglia.setdefault(cella(o), []).append(len(out)); out.append(o); n["nuovi"] += 1
+    n["visti"] = len(trovati)
+    n["non_in_osm"] = len(prima) - len(trovati)
+    n["dopo"] = len(out)
+    return out, n
+
+
+def main():
+    cart = Path(sys.argv[1])
+    base = Path(sys.argv[sys.argv.index("--base") + 1]) if "--base" in sys.argv else cart
+    els = json.loads(Path(sys.argv[sys.argv.index("--osm") + 1]).read_text())["elements"] if "--osm" in sys.argv else overpass_all()
+    nuovi = [o for o in (ostacolo(e) for e in els) if o]
+    pale = sum(1 for o in nuovi if o["kind"] == "pala eolica")
+    minimo = int(sys.argv[sys.argv.index("--min-pale") + 1]) if "--min-pale" in sys.argv else MIN_PALE
+    if pale < minimo:
+        sys.exit(f"OpenStreetMap: solo {pale} pale eoliche (attese almeno {minimo}): risposta incompleta, ostacoli non aggiornati")
+    prima = json.loads((base / "features.json").read_text())["obstacles"]
+    t = Terreno(cart)
+    ost, n = unisci(prima, nuovi, t.quota)
+    feats = json.loads((cart / "features.json").read_text())
+    feats["obstacles"] = ost
+    (cart / "features.json").write_text(json.dumps(feats, ensure_ascii=False, separators=(",", ":")))
+    pack = json.loads((cart / "pack.json").read_text())
+    fm = pack.setdefault("features", {})
+    fm.setdefault("counts", {})["obstacles"] = len(ost)
+    oggi = datetime.date.today().isoformat()
+    fm.setdefault("downloadedBy", {})["obstacles"] = oggi
+    fm["obstaclesSource"] = {"source": "OpenStreetMap (Overpass API)", "downloaded": oggi, "license": "ODbL 1.0",
+                             "attribution": "Ostacoli: © OpenStreetMap contributors (ODbL)", "tool": "tools/make_ostacoli.py"}
+    (cart / "pack.json").write_text(json.dumps(pack, ensure_ascii=False, indent=2))
+    tipi = {}
+    for o in nuovi:
+        tipi[o["kind"]] = tipi.get(o["kind"], 0) + 1
+    righe = ["## Ostacoli da OpenStreetMap", "",
+             f"- in OpenStreetMap nel riquadro: {len(nuovi)} ({', '.join(f'{v} {k}' for k, v in sorted(tipi.items(), key=lambda x: -x[1]))})",
+             f"- prima {n['prima']}, dopo {n['dopo']}: {n['nuovi']} nuovi, {n['altezza']} con l'altezza presa da OpenStreetMap",
+             f"- di prima non più in OpenStreetMap: {n['non_in_osm']} (tenuti: un ostacolo non si toglie senza verifica)", ""]
+    if "--rapporto" in sys.argv:
+        Path(sys.argv[sys.argv.index("--rapporto") + 1]).write_text("\n".join(righe))
+    print("\n".join(righe))
+
+
+if __name__ == "__main__":
+    main()

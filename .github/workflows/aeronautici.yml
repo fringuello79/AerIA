@@ -15,6 +15,11 @@ name: Dati aeronautici
 
 on:
   workflow_dispatch:
+    inputs:
+      prova:
+        description: "Solo prova: scarica, confronta e scrive il rapporto, senza ramo né segnalazione (0.28.0)"
+        type: boolean
+        default: false
   schedule:
     - cron: "23 4 * * 5"
 
@@ -39,7 +44,7 @@ jobs:
           python-version: "3.12"
 
       - name: Dipendenze
-        run: pip install egm96==0.3.0 pygeomag==1.1.0
+        run: pip install egm96==0.3.0 pygeomag==1.1.0 numpy requests
 
       - name: Scarica gli export openAIP Italia
         run: |
@@ -49,10 +54,21 @@ jobs:
             python3 -c "import json,sys; d=json.load(open('data/it_$f.geojson')); n=len(d['features']); print('it_$f', n); sys.exit(0 if n > 0 else 1)"
           done
 
+      # terreno del pacchetto: serve a dare la quota del piede agli ostacoli nuovi (tools/make_ostacoli.py)
+      - name: Terreno del pacchetto (ramo «pacchetti»)
+        run: |
+          git fetch --depth 1 origin +pacchetti
+          git archive FETCH_HEAD terrain region.json | tar -x -C web-prototype/data/centro
+
       - name: Rigenera il pacchetto e confronta
         run: |
           cp -r web-prototype/data/centro /tmp/vecchio
           OPENAIP_DATE=$(date -u +%Y-%m-%d) python3 tools/make_centro.py
+          # ostacoli dalla fonte, OpenStreetMap (0.28.0): unione prudente con quelli di prima; se Overpass non risponde
+          # bene restano quelli dell'export openAIP e il controllo del calo anomalo decide come prima
+          if ! python3 tools/make_ostacoli.py web-prototype/data/centro --base /tmp/vecchio --rapporto /tmp/ostacoli.md; then
+            echo "::warning::Ostacoli da OpenStreetMap non aggiornati"; echo "Ostacoli da OpenStreetMap: non aggiornati questa settimana." > /tmp/ostacoli.md
+          fi
           # mai più piccole senza l'AIP (0.27.3): zone tolte o ristrette dalla fonte restano come prima, in elenco
           python3 tools/accetta_dati.py /tmp/vecchio web-prototype/data/centro --non-restringere --rapporto /tmp/tenute.md
           python3 tools/confronta_dati.py /tmp/vecchio web-prototype/data/centro --esito /tmp/esito --esito-json /tmp/per.json > /tmp/primo.md
@@ -70,7 +86,7 @@ jobs:
           {
             echo "# Dati openAIP del $(date -u +%Y-%m-%d)"
             echo
-            cat /tmp/scartati.md /tmp/tenute.md /tmp/differenze.md
+            cat /tmp/scartati.md /tmp/tenute.md /tmp/ostacoli.md /tmp/differenze.md
             echo
             echo "**Per accettare**, dopo aver spuntato le caselle: Actions → «Accetta i dati aeronautici» → Run workflow, con la"
             echo "data $(date -u +%Y-%m-%d). Esce una versione di soli dati e i tablet la ricevono con l'aggiornamento automatico."
@@ -82,6 +98,7 @@ jobs:
         run: npm test
 
       - name: Ramo «dati-openaip» e richiesta di modifica
+        if: ${{ !inputs.prova }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
