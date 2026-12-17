@@ -1,7 +1,7 @@
 // AerIA VFR · © 2026 fringuello79 (Avezzano). Tutti i diritti riservati.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseVersion, compareVersions, pickUpdate, sha256Of, notesOf, shouldCheck, CHECK_EVERY_MS, UPDATE_CHANNELS, OFFICIAL_ASSET } from '../web-prototype/src/update.js';
+import { parseVersion, compareVersions, pickUpdate, sha256Of, notesOf, noteTitle, shouldCheck, CHECK_EVERY_MS, UPDATE_CHANNELS, OFFICIAL_ASSET } from '../web-prototype/src/update.js';
 
 const H = 'a'.repeat(64), H2 = 'b'.repeat(64);
 const rel = (tag, extra = {}) => ({ tag_name: tag, draft: false, prerelease: true, html_url: `https://github.com/fringuello79/AerIA/releases/${tag}`, published_at: '2026-11-08T10:00:00Z',
@@ -57,4 +57,15 @@ test('aggiornamento solo da allegati pubblicati da fringuello79 su GitHub', () =
   const buona = pickUpdate([fuori, rel('v0.25.0')], '0.24.0');
   assert.equal(buona.version, '0.25.0');
   assert.match(buona.url, OFFICIAL_ASSET);
+});
+
+test('note della finestra: titolo breve, mai una parola tagliata (0.27.1)', () => {
+  assert.equal(noteTitle('Tempi e carburante con la salita. Il tempo di ogni tratto ora comprende la salita (alla velocità di salita, col'), 'Tempi e carburante con la salita');
+  assert.equal(noteTitle('Tabella «Salite e discese» nel piano di volo: per ogni volo fine salita, inizio discesa'), 'Tabella «Salite e discese» nel piano di volo');
+  assert.equal(noteTitle('Versione 0.27.1 per i telefoni'), 'Versione 0.27.1 per i telefoni');   // «0.27» non è fine frase
+  const lunga = 'Una nota senza punti che continua a lungo con molte parole per superare il limite di cento caratteri sicuramente oltre';
+  const t = noteTitle(lunga);
+  assert.ok(t.length <= 101 && t.endsWith('…') && lunga.startsWith(t.slice(0, -1)) && lunga[t.length - 1] === ' ', t);
+  assert.equal(noteTitle('Corta.'), 'Corta.');   // nulla dopo il punto: la riga resta com'è
+  assert.deepEqual(notesOf('- Scali. Nella vista Pianifica ogni punto\n- prima'), ['Scali', 'prima']);
 });

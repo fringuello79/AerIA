@@ -2975,7 +2975,7 @@ function bindWx() {
 }
 
 // sul telefono il pannello coprirebbe la carta: il messaggio compare in basso e resta anche negli avvisi (0.24.0)
-function showFlyMsg(msg) { $('warnings').innerHTML = `<div class="warn warn"><b>Attenzione</b><span class="wt">${esc(msg)}</span></div>`; if (view.clientWidth < 700) toast(msg, 5000); else openRight(); }
+function showFlyMsg(msg) { $('warnings').innerHTML = `<div class="warn warn"><b>Attenzione</b><span class="wt">${esc(msg)}</span></div>`; if (!roomy()) toast(msg, 5000); else openRight(); }
 
 // ---------------------------------------------------------------- ricostruzione e aggiornamenti
 // Aggiornamenti raggruppati: più modifiche ravvicinate (per esempio cifre digitate) producono un solo ricalcolo
@@ -3172,7 +3172,9 @@ function personalMinimaWarnings() {
   const pr = state.profile, t = routeElapsedMin(), dep = Number.isFinite(takeoffMs()) ? takeoffMs() : Date.now();
   const mins = { ...state.minima, xwindKt: Number.isFinite(state.minima.xwindKt) ? state.minima.xwindKt : currentAircraft().crosswindKt };
   const R = state.route;
-  return minimaWarnings({ route: R, stations: state.wx.stations, minima: mins, depMs: dep, arrMs: t ? dep + t * 60000 : NaN,
+  // il giorno del TAF («070500Z») si legge rispetto a quando il bollettino è stato scaricato, non ad «adesso»: una copia
+  // salvata di qualche settimana prima non slitta al mese dopo (0.27.1)
+  return minimaWarnings({ route: R, stations: state.wx.stations, minima: mins, depMs: dep, arrMs: t ? dep + t * 60000 : NaN, tafRef: state.wx.fetched || Date.now(),
     rwys: p => ((p === R[0] ? pr?.depField : pr?.arrField)?.rwy || []) });
 }
 function runwayWindWarnings() {
@@ -3342,7 +3344,7 @@ function setView(v) {
   if (v !== 'plan' && state.showAdv) { state.showAdv = false; renderAdvisor(); }
   state.view = v;
   // sul telefono il pannello coprirebbe tutta la carta: resta chiuso (si apre col fumetto degli avvisi) (0.24.0)
-  if (v === 'fly' && view.clientWidth >= 700) openRight();
+  if (v === 'fly' && roomy()) openRight();
   document.body.classList.remove('view-plan', 'view-fly', 'view-radio', 'view-navlog');
   document.body.classList.add(`view-${v}`);
   document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === v)));
@@ -3352,6 +3354,9 @@ function setView(v) {
 }
 // Pannelli sopra la carta: larghezza fissa, si chiudono e si riaprono; la carta non cambia dimensione e il suo
 // centro resta nel mezzo dello spazio libero (spostamento della proiezione, come nei navigatori professionali).
+// Schermo con spazio per il pannello degli avvisi accanto alla carta: largo e non basso. Sul telefono in orizzontale
+// (alto meno di 500 px) il pannello coprirebbe la striscia dei comandi del volo (0.27.1).
+const roomy = () => view.clientWidth >= 700 && window.innerHeight >= 500;
 function panels(cls, on) { document.body.classList.toggle(cls, on); state.panels[cls] = on; savePrefs(); resize(); schedule('profile'); }
 const openRight = () => { if (document.body.classList.contains('right-closed')) panels('right-closed', false); };
 $('closeLeft').addEventListener('click', () => panels('left-closed', true));
@@ -3480,13 +3485,17 @@ if (SUPPORT_OK || SPONSOR_OK) {
   $('supportSponsor').href = SPONSORS_URL; $('supportSponsor').hidden = !SPONSOR_OK;
   if (!SPONSOR_OK) $('supportPaypal').classList.add('primary');
   $('supportHow').textContent = `${SPONSOR_OK ? 'Puoi donare con GitHub Sponsors (una volta sola o ogni mese)' + (SUPPORT_OK ? ' oppure con PayPal' : '') : 'Puoi donare con PayPal'}: si apre il sito ufficiale nel browser, AerIA non vede né conserva i tuoi dati di pagamento. Anche una stella al progetto su GitHub aiuta a farlo conoscere.`;
-  $('supportTop').hidden = false;
+  $('supportTop').hidden = false; $('supportSet').hidden = false;
 }
+// sul telefono il cuore sta nelle Impostazioni (0.27.1); alla chiusura il fuoco torna al tasto che ha aperto la finestra
+let supportFrom = null;
 function supportDlg(open) {
   $('supportDlg').hidden = !open;
-  if (open) $('supportDlg').querySelector('.xbtn').focus(); else $('supportTop').focus();
+  if (open) { supportFrom = document.activeElement; $('supportDlg').querySelector('.xbtn').focus(); }
+  else if (supportFrom?.offsetParent) supportFrom.focus();
 }
 $('supportTop').addEventListener('click', () => supportDlg(true));
+$('supportSet').addEventListener('click', () => supportDlg(true));
 // ---------------------------------------------------------------- bollettino NOTAM (notam.js, 0.25.0)
 // Il pilota apre il PIB di ENAV Self Briefing (PDF o testo), da file o condividendolo da un'altra app. Il testo si
 // conserva nel dispositivo fino a quando non lo si toglie; vale per il giorno in cui è stato caricato.
@@ -3683,7 +3692,7 @@ function closeTop() {
   else if (document.body.classList.contains('settings-open')) document.body.classList.remove('settings-open');
   else if (state.showChecks) toggleChecks();
   else if (Number.isInteger(state.selWp) || Number.isInteger(state.selAlt)) selectRouteItem(null, null);
-  else if (view.clientWidth < 700 && !document.body.classList.contains('right-closed')) panels('right-closed', true);
+  else if (!roomy() && !document.body.classList.contains('right-closed')) panels('right-closed', true);
   else return false;
   return true;
 }
@@ -4186,7 +4195,22 @@ function visibleInsets() {
   const [a, b] = $('insetProbe').children;
   return { l: a.offsetWidth, r: b.offsetWidth, b: a.offsetHeight };
 }
+// Comandi della carta (0.27.1): in colonna se ci stanno nell'altezza libera della carta, altrimenti su due colonne
+// (telefono in verticale) o in una riga (telefono in orizzontale). Prima uscivano sotto il profilo o la striscia del volo.
+// fringuello79 di Avezzano
+function fitMapCtl() {
+  const c = document.querySelector('.mapctl'), main = c?.parentElement;
+  if (!c || !main) return;
+  c.classList.remove('c2', 'c1'); document.body.classList.remove('ctl-row', 'ctl-c2');
+  if (!c.offsetHeight) return;
+  const free = main.clientHeight - c.offsetTop - visibleInsets().b - 8;
+  if (c.offsetHeight <= free) return;
+  c.classList.add('c2'); document.body.classList.add('ctl-c2');
+  if (c.offsetHeight <= free) return;
+  c.classList.replace('c2', 'c1'); document.body.classList.replace('ctl-c2', 'ctl-row');
+}
 function resize() {
+  fitMapCtl();
   const w = view.clientWidth, h = view.clientHeight;
   if (!w || !h) return;
   renderer.setSize(w, h, false);
@@ -4200,7 +4224,7 @@ function resize() {
 }
 new ResizeObserver(() => { resize(); schedule('profile'); }).observe(view);
 // altezza della barra strumenti (una riga sul tablet, due sul telefono): semaforo e avviso grande vanno sotto (0.24.0)
-new ResizeObserver(() => document.querySelector('.main').style.setProperty('--insth', `${$('instruments').offsetHeight || 56}px`)).observe($('instruments'));
+new ResizeObserver(() => { document.querySelector('.main').style.setProperty('--insth', `${$('instruments').offsetHeight || 56}px`); fitMapCtl(); }).observe($('instruments'));
 new ResizeObserver(() => schedule('profile')).observe($('profileWrap'));
 let lastFocusCheck = 0;
 const stats = { frames: 0, k: TABELLA_K.length };
@@ -5024,6 +5048,8 @@ window.__airplanning = {
   // maschera dei centri abitati di prova (dati INVENTATI nei test), o null per toglierla
   async setCentri(json) { state.centri = json ? await decodeCentri(json) : null; refresh(); return !!state.centri; },
   congestedReqAt,
+  // finestra «Nuova versione» con dati di prova (verifica dell'adattamento ai telefoni)
+  showUpdate,
   lodAt(lon, lat) { const m = LOD.shown.find(m => { const b = m.userData.tile.b; return lon >= b.lonMin && lon < b.lonMax && lat >= b.latMin && lat < b.latMax; }); return m ? m.userData.tile.level : null; },
   groupCounts: () => Object.fromEntries(Object.entries(groups).map(([k, g]) => { let n = 0, sp = 0; g.traverseVisible(o => { if (o.isMesh || o.isLine || o.isPoints) n++; if (o.isSprite) sp++; }); return [k, { draw: n, sprites: sp }]; })),
   // quota (ft) della superficie di spazio aereo più alta disegnata sopra un punto, e del terreno lì
@@ -5097,7 +5123,7 @@ window.__airplanning = {
   },
   sampleRadar: (lo, la) => [sampleRadar(state.radar.sri, lo, la), state.radar.cappi && sampleRadar(state.radar.cappi, lo, la)],
   setForecast(fx) { setForecastData(fromCompact(fx)); state.fcTi = 0; buildForecast(); refresh(); },
-  setWeather(json, now) { state.wxErr = ''; state.wx = { stations: parseMetarsFor(json.metar, now), sigmets: [], fetched: Date.now() }; buildWeather(); refresh(); },
+  setWeather(json, now) { state.wxErr = ''; state.wx = { stations: parseMetarsFor(json.metar, now), sigmets: [], fetched: now ?? Date.now() }; buildWeather(); refresh(); },
   tick(n = 1) { for (let i = 0; i < n; i++) flyTick(); },
   // posizione «come dal GPS» per le prove (fasi del volo, diario, emergenza): t in ms
   fix({ lon, lat, altFt, gsKt, trk, t }) { const f = state.fly; Object.assign(f, { active: true, source: 'prova', pos: { lon, lat }, altFt, gsKt, trk, fixT: t, fixWall: Date.now(), altLabel: 'Quota di prova' }); if (!f.dog) startWatchdog(); flyTick(); },
@@ -5212,8 +5238,9 @@ function renderOffline() {
     <p>Serve la rete: METAR e TAF (${c ? `ultima copia salvata ${esc(agoText(c.at))}, usata senza rete con l’età ricalcolata` : 'nessuna copia salvata'}), radar, previsioni del vento, collegamenti ai siti ufficiali, aggiornamenti.</p>`;
 }
 
-{ const narrow = window.innerWidth <= 900, pp = prefs.panels || {};
-  for (const c of ['left-closed', 'right-closed', 'prof-closed']) { const on = narrow && c !== 'prof-closed' ? true : !!pp[c]; document.body.classList.toggle(c, on); state.panels[c] = on; }
+// telefono: pannelli chiusi; telefono in orizzontale (schermo basso): anche il profilo, si riapre col suo tasto (0.27.1)
+{ const narrow = window.innerWidth <= 900, short = window.innerHeight < 500, pp = prefs.panels || {};
+  for (const c of ['left-closed', 'right-closed', 'prof-closed']) { const on = (c === 'prof-closed' ? short : narrow) || !!pp[c]; document.body.classList.toggle(c, on); state.panels[c] = on; }
   $('profToggle').textContent = state.panels['prof-closed'] ? 'Profilo ▴' : 'Profilo ▾'; }
 setMode(prefs.mode === 'expert' ? 'expert' : 'beginner');
 setTheme(['night', 'cockpit'].includes(prefs.theme) ? prefs.theme : 'day');

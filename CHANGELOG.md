@@ -8,7 +8,38 @@ Ogni versione indica il commit da cui è stata creata. Il repository pubblico `f
 0.20.0 (8/11/2026) da un solo commit: le versioni precedenti restano descritte qui, senza commit né pagina di rilascio. Il workflow «App Android» crea in automatico l'etichetta
 (tag) `vX.Y.Z` su quel commit e, per la versione più recente, la pagina di rilascio su GitHub con l'APK.
 
-## [0.27.0] - 2026-12-15
+## [0.27.1] - 2026-12-17
+
+Adattamento ai telefoni Android, segnalato da Ale: ingranaggio delle Impostazioni troppo sullo spigolo e finestra degli
+aggiornamenti più alta dello schermo, con «Scarica e installa» sotto i tasti di Android. Verifica con il nuovo
+`tools/shot_telefono.py`: 6 misure di telefono (340×600, 360×640, 360×780, 412×860, 780×360, 860×412) × 18 stati
+(viste, finestre, menu, liste), controllando comandi fuori schermo, coperti, attaccati agli spigoli e pagine più larghe.
+Prima: 223 comandi irraggiungibili e 292 coperti; ora nessuno. Prove: 270 test (2 nuovi), tutte le prove in Chrome
+delle versioni precedenti.
+
+- **Barre di sistema.** La pagina chiedeva di estendersi sotto barra di stato, fotocamera e barra dei tasti
+  (`viewport-fit=cover`) senza poi tenerne conto: con le WebView recenti la barra in alto e i pulsanti in fondo
+  finivano sotto. Ora Capacitor lascia la pagina nell'area libera; le due fasce hanno il colore della barra dell'app
+  con icone chiare.
+- **Finestra «Nuova versione».** Non è più alta dello schermo: le note scorrono, i pulsanti restano sempre in vista
+  in fondo e «Scarica e installa» occupa tutta la larghezza. Le note mostrano il titolo di ogni novità (prima frasi
+  tagliate a metà parola).
+- **Barra in alto.** Sotto i 480 px il cuore «Sostieni AerIA» passa nelle Impostazioni (accanto a «Chiudi»); sotto i
+  370 px l'icona dell'app lascia posto alle viste. L'ingranaggio resta ad almeno 14 px dal bordo anche a 340 px; prima
+  a 360 px usciva dallo schermo.
+- **Comandi della carta.** Se in colonna non ci stanno nell'altezza libera vanno su due colonne (telefono in verticale)
+  o in una riga in basso a destra (in orizzontale): prima Nord e «Segui l'aereo» finivano sotto la striscia del volo,
+  Annulla e Rilievo sotto lo schermo. Legenda e semaforo si spostano di conseguenza; la legenda non copre più il
+  tasto «Rotta».
+- **Telefono in orizzontale.** Profilo più basso (116 px) e chiuso all'avvio, strumenti e striscia del volo più
+  compatti, suggerimento nascosto; il pannello degli avvisi non si apre più da solo (copriva Voce e Altro); il menu
+  «Altro» non esce più sopra lo schermo; le liste di controllo scorrono fino a «Ricomincia la pagina».
+- **Profilo chiuso.** La fascia passa da 30 a 40 px: il tasto «Profilo» (34 px) prima usciva sotto lo schermo.
+- **Minimi personali e TAF salvato.** Il giorno del TAF («070500Z») si legge rispetto a quando il bollettino è stato
+  scaricato, non ad «adesso»: una copia di qualche settimana prima non slitta più al mese dopo (trovato dalla prova
+  `shot_novita.py`, che falliva già sulla 0.27.0).
+
+## [0.27.0] - 2026-12-15 · commit 4c4a110edaf77aa1d92412f807d9360e5c826c31
 
 Valutazione complessiva dell'app chiesta da Ale (rapporto nel progetto) e miglioramenti approvati: dati che non si
 bloccano (M1), centri abitati (M2), banco di prova degli avvisi (M3), seconda barriera, risparmio in volo e comandi più

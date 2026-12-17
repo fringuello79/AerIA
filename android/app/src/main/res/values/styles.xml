@@ -13,6 +13,9 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
+        <!-- 0.27.1: la pagina sta tra barra di stato e barra dei tasti (riempimento nativo di Capacitor); le due fasce
+             prendono il colore della barra dell'app, con icone chiare (SystemBars «DARK» in capacitor.config.json) -->
+        <item name="android:windowBackground">@color/ic_launcher_background</item>
     </style>
 
 

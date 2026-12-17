@@ -53,11 +53,20 @@ export function pickUpdate(releases, current) {
   return best;
 }
 
-// Note brevi per la finestra: le prime righe dell'elenco delle novità, senza la parte tecnica
+// Note brevi per la finestra: le prime righe dell'elenco delle novità, senza la parte tecnica. Di ogni riga resta il
+// titolo (fino al primo «. » o «: » seguito da altro testo, se arriva entro 80 caratteri), altrimenti al più 100 caratteri tagliati a fine
+// parola con «…»: sul telefono la finestra resta corta e non mostra frasi interrotte a metà parola (0.27.1)
+export function noteTitle(n, cap = 100) {
+  const m = /^(.{3,80}?)[.:]\s+\S/.exec(n);
+  if (m) return m[1].trim();
+  if (n.length <= cap) return n;
+  const cut = n.slice(0, cap), sp = cut.lastIndexOf(' ');
+  return `${(sp > cap / 2 ? cut.slice(0, sp) : cut).replace(/[\s,;:(«-]+$/, '')}…`;
+}
 export function notesOf(body, max = 6) {
   const lines = String(body || '').split(/\r?\n/).map(l => l.trim())
     .filter(l => /^[-*•]\s+/.test(l) && !/sha-?256/i.test(l))
-    .map(l => l.replace(/^[-*•]\s+/, '').replace(/\*\*/g, ''));
+    .map(l => noteTitle(l.replace(/^[-*•]\s+/, '').replace(/\*\*/g, '')));
   return lines.slice(0, max);
 }
 

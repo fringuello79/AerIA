@@ -140,7 +140,8 @@ export function stationFor(p, stations, maxKm = 25) {
 
 // Avvisi: confronto per partenza (METAR adesso e TAF all'ora di decollo) e arrivo (TAF all'ora di arrivo;
 // METAR se l'arrivo è entro un'ora). rwys(p) restituisce le testate pista del campo vicino al punto, se note.
-export function minimaWarnings({ route, stations = [], minima, depMs, arrMs, now = Date.now(), rwys = () => [] }) {
+// tafRef: quando il bollettino è stato scaricato; il giorno del TAF («070500Z») si legge rispetto a quello (0.27.1)
+export function minimaWarnings({ route, stations = [], minima, depMs, arrMs, now = Date.now(), tafRef = now, rwys = () => [] }) {
   const W = [];
   if (!minima || route.length < 2 || !stations.length) return W;
   const ends = [{ role: 'partenza', p: route[0], t: depMs }, { role: 'arrivo', p: route.at(-1), t: arrMs }];
@@ -153,7 +154,7 @@ export function minimaWarnings({ route, stations = [], minima, depMs, arrMs, now
       const vis = Number.isFinite(s.visSm) ? (s.visSm >= 6 ? 10000 : Math.round(s.visSm * KM_PER_SM * 1000)) : NaN;
       crit.push(...checkCond({ ceilFt: s.ceilFt, visM: vis, wdir: Number.isFinite(Number(s.wdir)) ? Number(s.wdir) : null, wspd: Number(s.wspd), wgst: Number.isFinite(Number(s.wgst)) ? Number(s.wgst) : null }, minima, r, 'METAR'));
     }
-    const taf = parseTaf(s.rawTaf, now), at = taf && Number.isFinite(t) ? tafAt(taf, t) : null;
+    const taf = parseTaf(s.rawTaf, tafRef), at = taf && Number.isFinite(t) ? tafAt(taf, t) : null;
     const hh = Number.isFinite(t) ? new Date(t).toISOString().slice(11, 16) : '';
     if (at) {
       for (const c of at.prevailing) crit.push(...checkCond(c, minima, r, `TAF alle ${hh} UTC`));

@@ -80,3 +80,15 @@ test('minimi: casi limite (VRB con raffiche, VV///, 1 1/2SM, M1/4SM, TAF che non
   assert.ok(W2.some(w => w.lvl === 'warn' && /non verificabili in arrivo/.test(w.title) && /il TAF non copre le 13:00 UTC/.test(w.text)), JSON.stringify(W2));
   assert.equal(runwayDeg('9'), 90); assert.equal(runwayDeg('090'), null);
 });
+
+test('minimi: il giorno del TAF si legge rispetto a quando è stato scaricato (0.27.1)', () => {
+  const route = [{ lon: 13.55778, lat: 42.05167 }, { lon: 12.70, lat: 42.93 }];
+  const st = { id: 'LIAF', name: 'LIAF', lon: 12.71, lat: 42.93, ageMin: 999, visSm: 6, ceilFt: Infinity, wdir: 240, wspd: 8, wgst: null, rawTaf: RAW.replace('LIRP', 'LIAF') };
+  const mins = { ...MINIMA_DEFAULT, xwindKt: 12 };
+  const later = Date.UTC(2026, 11, 1, 9);   // 24 giorni dopo: «07» letto rispetto ad adesso sarebbe il 7 dicembre
+  const args = { route, stations: [st], minima: mins, depMs: at(12), arrMs: at(13), now: later };
+  const conTaf = minimaWarnings({ ...args, tafRef: NOW }).filter(w => /arrivo/.test(w.title) && w.lvl === 'crit');
+  assert.match(conTaf[0]?.text || '', /raffiche 30 kt/);
+  // senza riferimento il bollettino slitta al mese dopo e alle 13 del 7 novembre non vale: nessun avviso dal TAF
+  assert.equal(minimaWarnings(args).filter(w => /arrivo/.test(w.title) && w.lvl === 'crit').length, 0);
+});
