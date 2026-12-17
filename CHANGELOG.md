@@ -8,7 +8,18 @@ Ogni versione indica il commit da cui è stata creata. Il repository pubblico `f
 0.20.0 (8/11/2026) da un solo commit: le versioni precedenti restano descritte qui, senza commit né pagina di rilascio. Il workflow «App Android» crea in automatico l'etichetta
 (tag) `vX.Y.Z` su quel commit e, per la versione più recente, la pagina di rilascio su GitHub con l'APK.
 
-## [0.27.1] - 2026-12-17
+## [0.27.2] - 2026-12-17
+
+Solo dati aeronautici: export openAIP del 17/12/2026, confrontato con l'AIP e accettato da Ale
+(workflow «Accetta i dati aeronautici»). Il programma è quello della 0.27.1.
+
+- Spazi aerei: prima 692, dopo 702: 10 nuovi, 0 tolti, 4 modificati.
+- Campi: prima 276, dopo 277 · 1 nuovi, 0 tolti, 9 modificati
+- Radioassistenze: prima 53, dopo 53 · 0 nuovi, 0 tolti, 0 modificati
+- Punti di riporto: prima 209, dopo 209 · 0 nuovi, 0 tolti, 0 modificati
+- Ostacoli: prima 3885, dopo 3885 · 0 nuovi, 0 tolti, 0 modificati
+
+## [0.27.1] - 2026-12-17 · commit b5df2e025ac51045e637e3826e8195b4e56dca29
 
 Adattamento ai telefoni Android, segnalato da Ale: ingranaggio delle Impostazioni troppo sullo spigolo e finestra degli
 aggiornamenti più alta dello schermo, con «Scarica e installa» sotto i tasti di Android. Verifica con il nuovo
