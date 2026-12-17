@@ -30,6 +30,11 @@ Dati che non diventano mai meno prudenti da soli, prova del GPS del tablet e col
 - **Fine volo.** Fermando il GPS dopo almeno 3 minuti, se ci sono state interruzioni un messaggio le riassume con la
   causa probabile e rimanda alla Prova del GPS, senza dover aprire la Diagnosi.
 - **Semaforo in volo** più opaco: le scritte della carta sotto non disturbano più la lettura.
+- **Contrasto misurato** in tutte le viste e nei tre temi (rapporto WCAG fra testo e fondo): di notte e in cabina
+  contatori degli avvisi, avviso grande, numero dell'ultimo punto e tasto «3D» acceso erano tra 1,9:1 e 3,2:1 perché il
+  rosso chiaro del testo faceva anche da fondo. Nuovi colori di fondo per testo bianco (`--crit-fill`, `--route-fill`,
+  6,6–7,1:1); tasto «Profilo» con il testo principale (era 3,3:1). Ora nessun testo sotto la soglia nei temi Notte e
+  Cabina.
 - **Controllo dell'impaginazione** esteso ai tablet (800×1280, 1280×800) e al volo con gli avvisi aperti.
 
 ## [0.27.2] - 2026-12-17 · commit 77483c9f0e7ec410cf85d84dc583febee959a697
