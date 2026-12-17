@@ -46,69 +46,21 @@ jobs:
             python3 -c "import json,sys; d=json.load(open('data/it_$f.geojson')); n=len(d['features']); print('it_$f', n); sys.exit(0 if n > 0 else 1)"
           done
 
-      - name: Rigenera il pacchetto e confronta
+      - name: Analisi del calo degli ostacoli (solo lettura, nessun ramo né segnalazione)
         run: |
+          python3 - <<'PY'
+          import json, collections
+          d = json.load(open('data/it_obs.geojson'))
+          f = d['features']
+          print('ostacoli Italia:', len(f))
+          print('chiavi:', collections.Counter(k for x in f for k in x['properties']).most_common(30))
+          print('tipi:', collections.Counter(str(x['properties'].get('type')) for x in f).most_common(20))
+          hv = lambda p: (p.get('height') or {}).get('value') if isinstance(p.get('height'), dict) else p.get('height')
+          print('con altezza:', sum(1 for x in f if hv(x['properties'])))
+          print('esempi:', [x['properties'] for x in f[:3]])
+          for x in f[:3]: print(json.dumps(x)[:600])
+          PY
           cp -r web-prototype/data/centro /tmp/vecchio
           OPENAIP_DATE=$(date -u +%Y-%m-%d) python3 tools/make_centro.py
-          python3 tools/confronta_dati.py /tmp/vecchio web-prototype/data/centro --esito /tmp/esito --esito-json /tmp/per.json > /tmp/primo.md
-          # categorie con un calo anomalo: restano quelle di prima, le altre si propongono
-          TIENI=$(python3 -c "import json; print(','.join(k for k, v in json.load(open('/tmp/per.json')).items() if v == 'anomalo'))")
-          echo "$TIENI" > /tmp/tieni
-          if [ -n "$TIENI" ]; then
-            python3 tools/accetta_dati.py /tmp/vecchio web-prototype/data/centro --tieni "$TIENI"
-            python3 tools/confronta_dati.py /tmp/vecchio web-prototype/data/centro --esito /tmp/esito > /tmp/differenze.md
-            # in testa la parte «Scartati» del primo confronto, poi le differenze proposte davvero
-            sed -n '/^## ⛔/,/^## Spazi aerei/p' /tmp/primo.md | sed '$d' > /tmp/scartati.md
-          else
-            cp /tmp/primo.md /tmp/differenze.md; : > /tmp/scartati.md
-          fi
-          {
-            echo "# Dati openAIP del $(date -u +%Y-%m-%d)"
-            echo
-            cat /tmp/scartati.md /tmp/differenze.md
-            echo
-            echo "**Per accettare**, dopo aver spuntato le caselle: Actions → «Accetta i dati aeronautici» → Run workflow, con la"
-            echo "data $(date -u +%Y-%m-%d). Esce una versione di soli dati e i tablet la ricevono con l'aggiornamento automatico."
-          } > /tmp/rapporto.md
-          cat /tmp/rapporto.md >> "$GITHUB_STEP_SUMMARY"
-          echo "esito: $(cat /tmp/esito)"
-
-      - name: Prove automatiche
-        run: npm test
-
-      - name: Ramo «dati-openaip» e richiesta di modifica
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          # Calo anomalo in una categoria: quella categoria è già tornata com'era (passo precedente) e una sola
-          # segnalazione lo ricorda finché il calo dura; le altre categorie si propongono comunque (0.27.0)
-          if [ -s /tmp/tieni ]; then
-            echo "::warning::Calo anomalo nei dati openAIP ($(cat /tmp/tieni)): tenuti quelli di prima"
-            NUM=$(gh issue list --state open --search "SCARTATI calo anomalo in:title" --json number -q '.[0].number' || true)
-            if [ -n "$NUM" ]; then gh issue comment "$NUM" --body-file /tmp/scartati.md
-            else gh issue create --title "Dati openAIP: SCARTATI, calo anomalo ($(cat /tmp/tieni))" --body-file /tmp/scartati.md; fi
-          fi
-          if [ "$(cat /tmp/esito)" != "cambiati" ]; then echo "Nessuna differenza da proporre."; exit 0; fi
-          git config user.name "AerIA VFR CI"
-          git config user.email "actions@users.noreply.github.com"
-          git checkout -b dati-openaip
-          git add web-prototype/data/centro/airspaces.json web-prototype/data/centro/features.json web-prototype/data/centro/pack.json
-          # il rapporto va nel messaggio del commit: «Accetta i dati aeronautici» ne ricava la voce del registro
-          git commit -q -F - <<MSG
-          Dati openAIP del $(date -u +%Y-%m-%d) (da confrontare con l'AIP prima di accettare)
-
-          $(cat /tmp/rapporto.md)
-          MSG
-          git push -q -f origin dati-openaip
-          TITLE="Dati openAIP del $(date -u +%Y-%m-%d): da verificare"
-          NUM=$(gh pr list --head dati-openaip --state open --json number -q '.[0].number')
-          if [ -n "$NUM" ]; then
-            gh pr edit "$NUM" --title "$TITLE" --body-file /tmp/rapporto.md
-          elif ! gh pr create --base main --head dati-openaip --title "$TITLE" --body-file /tmp/rapporto.md; then
-            echo "Richiesta di modifica non consentita al workflow: apro una segnalazione con lo stesso elenco."
-            # le proposte precedenti non accettate sono superate da questa: si chiudono, così ne resta una sola
-            for OLD in $(gh issue list --state open --search "da verificare in:title" --json number -q '.[].number'); do
-              gh issue close "$OLD" --comment "Superata dalla proposta del $(date -u +%Y-%m-%d), che contiene anche queste modifiche." || true
-            done
-            gh issue create --title "$TITLE" --body-file /tmp/rapporto.md
-          fi
+          python3 tools/confronta_dati.py /tmp/vecchio web-prototype/data/centro > /tmp/primo.md || true
+          sed -n '1,60p' /tmp/primo.md
