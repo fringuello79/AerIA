@@ -7,6 +7,9 @@
 # Dalla 0.27.0 il giudizio è per categoria: una categoria con un calo anomalo (export troncato) resta quella di prima
 # (tools/accetta_dati.py) e le altre si propongono lo stesso. Prima un export troncato degli ostacoli bloccava anche
 # spazi aerei e campi (dal 13/11 al 10/12/2026 nessun dato accettato).
+# Dalla 0.27.3 nessuna zona diventa più piccola o sparisce da sola (tools/accetta_dati.py --non-restringere): il
+# 6/12/2026 la fonte aveva ristretto nove zone vietate, tre sotto il cerchio di 0,5 NM dell'AIP. Il calo anomalo
+# riporta anche di che cosa è fatto (tipi e altezze degli ostacoli tolti).
 # Gira ogni venerdì (il ciclo AIRAC inizia di giovedì) e a richiesta.
 name: Dati aeronautici
 
@@ -50,6 +53,8 @@ jobs:
         run: |
           cp -r web-prototype/data/centro /tmp/vecchio
           OPENAIP_DATE=$(date -u +%Y-%m-%d) python3 tools/make_centro.py
+          # mai più piccole senza l'AIP (0.27.3): zone tolte o ristrette dalla fonte restano come prima, in elenco
+          python3 tools/accetta_dati.py /tmp/vecchio web-prototype/data/centro --non-restringere --rapporto /tmp/tenute.md
           python3 tools/confronta_dati.py /tmp/vecchio web-prototype/data/centro --esito /tmp/esito --esito-json /tmp/per.json > /tmp/primo.md
           # categorie con un calo anomalo: restano quelle di prima, le altre si propongono
           TIENI=$(python3 -c "import json; print(','.join(k for k, v in json.load(open('/tmp/per.json')).items() if v == 'anomalo'))")
@@ -65,7 +70,7 @@ jobs:
           {
             echo "# Dati openAIP del $(date -u +%Y-%m-%d)"
             echo
-            cat /tmp/scartati.md /tmp/differenze.md
+            cat /tmp/scartati.md /tmp/tenute.md /tmp/differenze.md
             echo
             echo "**Per accettare**, dopo aver spuntato le caselle: Actions → «Accetta i dati aeronautici» → Run workflow, con la"
             echo "data $(date -u +%Y-%m-%d). Esce una versione di soli dati e i tablet la ricevono con l'aggiornamento automatico."

@@ -48,6 +48,11 @@ public class PosizionePlugin extends Plugin {
     private boolean attivo = false;
     private int visti = 0, usati = 0, forti = 0, effemeridi = 0;
     private float cn0max = 0f;
+    // 0.27.3: media del segnale dei 4 satelliti più forti usati nella posizione (misura usata per confrontare i
+    // ricevitori) e numero di sistemi satellitari usati (GPS, Galileo, GLONASS, BeiDou…)
+    private float cn0top4 = 0f;
+    private int sistemi = 0;
+    private float inviatoTop4 = 0f;
     private long ultimoGpsMs = 0, ultimoReteMs = 0, avvioMs = 0, primoFixMs = 0;
     private int fixGps = 0, fixRete = 0;
     private String errore = "";
@@ -95,15 +100,23 @@ public class PosizionePlugin extends Plugin {
                     // forza del segnale (C/N0): sotto 25 dB-Hz un satellite di solito non basta per la posizione
                     // (al chiuso i segnali arrivano tutti deboli); effemeridi = dati dell'orbita già scaricati
                     int n = s.getSatelliteCount(), u = 0, f = 0, e = 0; float m = 0f;
+                    float[] usd = new float[n]; java.util.HashSet<Integer> sis = new java.util.HashSet<>();
                     for (int i = 0; i < n; i++) {
-                        if (s.usedInFix(i)) u++;
-                        float c = s.getCn0DbHz(i); if (c >= 25f) f++; if (c > m) m = c;
+                        float c = s.getCn0DbHz(i);
+                        if (s.usedInFix(i)) { usd[u++] = c; sis.add(s.getConstellationType(i)); }
+                        if (c >= 25f) f++; if (c > m) m = c;
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && s.hasEphemerisData(i)) e++;   // da Android 8
                     }
+                    java.util.Arrays.sort(usd, 0, u);
+                    float t4 = 0f; int k4 = Math.min(4, u);
+                    for (int i = 0; i < k4; i++) t4 += usd[u - 1 - i];
+                    cn0top4 = k4 > 0 ? t4 / k4 : 0f; sistemi = sis.size();
                     if (ultimoGpsMs > 0 && SystemClock.elapsedRealtime() - ultimoGpsMs > PAUSA_MS && u < usatiMin) usatiMin = u;
-                    if (n != visti || u != usati || f != forti || e != effemeridi || Math.abs(m - cn0max) >= 1f) {
+                    if (n != visti || u != usati || f != forti || e != effemeridi || Math.abs(m - cn0max) >= 1f || Math.abs(cn0top4 - inviatoTop4) >= 1f) {
+                        inviatoTop4 = cn0top4;
                         visti = n; usati = u; forti = f; effemeridi = e; cn0max = m;
                         JSObject o = new JSObject(); o.put("visti", visti); o.put("usati", usati); o.put("forti", forti); o.put("effemeridi", effemeridi); o.put("cn0max", Math.round(cn0max));
+                        o.put("cn0top4", Math.round(cn0top4 * 10) / 10.0); o.put("sistemi", sistemi);
                         notifyListeners("satelliti", o);
                     }
                 }
@@ -128,6 +141,8 @@ public class PosizionePlugin extends Plugin {
         o.put("forti", forti);
         o.put("effemeridi", effemeridi);
         o.put("cn0max", Math.round(cn0max));
+        o.put("cn0top4", Math.round(cn0top4 * 10) / 10.0);
+        o.put("sistemi", sistemi);
         o.put("fixGps", fixGps);
         o.put("fixRete", fixRete);
         long ora = SystemClock.elapsedRealtime();
@@ -271,7 +286,7 @@ public class PosizionePlugin extends Plugin {
     private void parti(PluginCall call) {
         ferma();
         errore = "";
-        visti = 0; usati = 0; forti = 0; effemeridi = 0; cn0max = 0f; fixGps = 0; fixRete = 0; ultimoGpsMs = 0; ultimoReteMs = 0; primoFixMs = 0;
+        visti = 0; usati = 0; forti = 0; effemeridi = 0; cn0max = 0f; cn0top4 = 0f; sistemi = 0; inviatoTop4 = 0f; fixGps = 0; fixRete = 0; ultimoGpsMs = 0; ultimoReteMs = 0; primoFixMs = 0;
         bInizio = 0; bN = 0; nInterruzioni = 0; interruzioneMaxS = 0; usatiMin = 99; termicoMax = -1; secondoPianoMs = 0;
         while (interruzioni.length() > 0) interruzioni.remove(0);
         avvioMs = SystemClock.elapsedRealtime();

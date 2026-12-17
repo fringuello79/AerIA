@@ -24,7 +24,7 @@ HERE = Path(__file__).parent
 FOTO = "--foto" in sys.argv
 PHONES = [  # misure CSS dei telefoni più diffusi (area libera, senza barre di sistema)
     ("minimo 340×600", 340, 600), ("piccolo 360×640", 360, 640), ("medio 360×780", 360, 780), ("grande 412×860", 412, 860),
-    ("orizzontale 780×360", 780, 360), ("orizzontale 860×412", 860, 412),
+    ("orizzontale 780×360", 780, 360), ("orizzontale 860×412", 860, 412), ("tablet verticale 800×1280", 800, 1280), ("tablet orizzontale 1280×800", 1280, 800),
 ]
 NOTES = json.loads((Path("/tmp/notes027.json")).read_text()) if Path("/tmp/notes027.json").exists() else [
     "Novità di prova INVENTATA con un testo abbastanza lungo da andare a capo più volte su un telefono stretto"] * 6
@@ -32,15 +32,16 @@ NOTES = json.loads((Path("/tmp/notes027.json")).read_text()) if Path("/tmp/notes
 MEASURE = r"""
 (scope) => {
   const W = innerWidth, H = innerHeight, out = { irr: [], cov: [], corner: [], small: [], hscroll: document.documentElement.scrollWidth > W + 1 };
-  const root = scope ? document.querySelector(scope) : document.body;
-  if (!root) return out;
+  // ambito: uno o più contenitori (selettore con virgole), per esempio il pannello aperto e la striscia del volo
+  const roots = scope ? [...document.querySelectorAll(scope)] : [document.body];
+  if (!roots.length) return out;
   const vis = e => { const s = getComputedStyle(e); if (s.visibility === 'hidden' || s.display === 'none' || +s.opacity === 0) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
   const shown = e => { for (let x = e; x && x !== document.documentElement; x = x.parentElement) { const s = getComputedStyle(x); if (s.display === 'none' || s.visibility === 'hidden') return false; if (x.hidden) return false; } return true; };
   // un contenitore che scorre e che sta tutto dentro lo schermo può portare in vista il comando (anche attraverso un
   // contenitore interno che scorre a sua volta)
   const scroller = e => { for (let x = e.parentElement; x && x !== document.body; x = x.parentElement) { const s = getComputedStyle(x); if (/(auto|scroll)/.test(s.overflowY + s.overflowX) && (x.scrollHeight > x.clientHeight + 1 || x.scrollWidth > x.clientWidth + 1)) { const r = x.getBoundingClientRect(); if (r.top >= -1 && r.bottom <= H + 1 && r.left >= -1 && r.right <= W + 1) return x; } } return null; };
   const label = e => (e.id ? '#' + e.id + ' ' : '') + ((e.getAttribute('aria-label') || e.textContent || e.value || e.title || e.tagName) + '').trim().replace(/\s+/g, ' ').slice(0, 30);
-  const els = [...root.querySelectorAll('button, a[href], input:not([type=hidden]), select, textarea, summary, [role=button], [role=tab]')].filter(e => shown(e) && vis(e) && !e.closest('[aria-hidden="true"]') && !(e.closest('details:not([open])') && e.tagName !== 'SUMMARY'));
+  const els = [...roots.flatMap(root => [...root.querySelectorAll('button, a[href], input:not([type=hidden]), select, textarea, summary, [role=button], [role=tab]')])].filter(e => shown(e) && vis(e) && !e.closest('[aria-hidden="true"]') && !(e.closest('details:not([open])') && e.tagName !== 'SUMMARY'));
   for (const e of els) {
     const r = e.getBoundingClientRect();
     if (e.type === 'range' || e.type === 'checkbox' || e.type === 'radio') { /* misurati dal contenitore */ } else if (Math.min(r.width, r.height) < 24) out.small.push(`${label(e)} ${Math.round(r.width)}×${Math.round(r.height)}`);
@@ -99,6 +100,7 @@ def states():
         ("Consigliere di quota", "#advisor", f"{route} document.querySelector('#advBtn')?.click()"),
         ("Volo", None, fly),
         ("Volo, stato (semaforo)", "#integD", f"{fly} document.querySelector('#integ').click()"),
+        ("Volo, avvisi aperti", ".panel.right, .flybar", f"{fly} document.querySelector('#bubble')?.click() || document.body.classList.remove('right-closed')"),
         ("Volo, menu Altro", "#flyMore", f"{fly} document.querySelector('#moreBtn').click()"),
         ("Volo, Liste", "#checks", f"{fly} document.querySelector('#moreBtn').click(); document.querySelector('#checkBtn').click()"),
         ("Volo, Tempi", None, f"{fly} document.querySelector('#moreBtn').click(); document.querySelector('#timerBtn').click()"),
@@ -115,6 +117,8 @@ async def main():
             ctx, pg, errs = await boot(b, w, h)
             print(f"\n=== {name}")
             for st, scope, js in states():
+                if '--solo' in sys.argv and st != sys.argv[sys.argv.index('--solo') + 1]:
+                    continue
                 await pg.goto(URL)
                 await pg.wait_for_function(f"{A} && {A}.state.airspaces.length>10", timeout=120000); await pg.wait_for_timeout(600)
                 try:
@@ -136,4 +140,5 @@ async def main():
     print(f"\nTotale: {tot['irr']} irraggiungibili, {tot['cov']} coperti, {tot['corner']} negli angoli, {tot['hscroll']} pagine più larghe, {tot['small']} bersagli piccoli")
     sys.exit(1 if tot["irr"] or tot["cov"] or tot["corner"] or tot["hscroll"] else 0)
 
-asyncio.run(main())
+if __name__ == "__main__":
+    asyncio.run(main())

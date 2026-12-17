@@ -66,9 +66,9 @@ export const CAUSE_TEXT = {
 };
 export const CAUSE_ADVICE = {
   'secondo-piano': 'Con il servizio «GPS attivo» (notifica) non dovrebbe più succedere: se la notifica manca, consenti le notifiche ad AerIA.',
-  segnale: 'Il tablet deve vedere il cielo: vicino al parabrezza o alla capottina, non sotto il cruscotto né sulle gambe coperto dal corpo.',
+  segnale: 'Il tablet deve vedere il cielo: vicino al parabrezza o alla capottina, non sotto il cruscotto né sulle gambe coperto dal corpo. La «Prova del GPS» (Impostazioni → Diagnosi) dice se è la posizione o il tablet.',
   calore: 'Il tablet si è scaldato: al sole del parabrezza il ricevitore e il programma rallentano. Riparalo dal sole diretto.',
-  sconosciuta: 'Il ricevitore aveva satelliti ma non ha dato la posizione: se si ripete spesso, va provato un GPS esterno via Bluetooth.',
+  sconosciuta: 'Il ricevitore aveva satelliti ma non ha dato la posizione: se si ripete spesso, fai la «Prova del GPS» (Impostazioni → Diagnosi) all’aperto; se è scarsa anche lì, serve un GPS esterno via Bluetooth.',
 };
 
 // Riassunto per la diagnosi e per il pilota. st: stato del modulo nativo (nInterruzioni, interruzioneMaxS, interruzioni).

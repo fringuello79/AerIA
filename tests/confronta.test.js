@@ -70,3 +70,43 @@ test('scheda di revisione: una casella per modifica e la sezione dell\'AIP per g
   assert.match(r.out, /- \[ \] PROVA 30 \(R, classe -, 0 ft GND – 1000 ft GND\) — AIP ENR 5\.1/);
   assert.match(r.out, /- \[ \] nuovo: CAMPO 20/);
 });
+
+// Zone mai più piccole senza l'AIP (0.27.3). Dati INVENTATI: un quadrato di 0,1° e varianti.
+test('mai più piccole: confine ristretto, tetto più basso e zona tolta restano come prima; gli allargamenti passano', { skip: !PY }, () => {
+  const sq = (x0, y0, d) => ({ type: 'Polygon', coordinates: [[[x0, y0], [x0 + d, y0], [x0 + d, y0 + d], [x0, y0 + d], [x0, y0]]] });
+  const z = (id, g, up = 1500, upD = 0, lo = 0, loD = 0) => ({ type: 'Feature', geometry: g, properties: { _id: id, name: `ZONA ${id}`, type: 3,
+    lowerLimit: { value: lo, unit: 1, referenceDatum: loD }, upperLimit: { value: up, unit: 1, referenceDatum: upD } } });
+  const vecchio = [z('ristretta', sq(13, 42, 0.1)), z('allargata', sq(13.2, 42, 0.1)), z('tetto', sq(13.4, 42, 0.1)), z('tolta', sq(13.6, 42, 0.1)),
+    z('riferimento', sq(13.8, 42, 0.1), 500, 1), z('uguale', sq(14, 42, 0.1))];
+  const nuovo = [z('ristretta', sq(13.02, 42.02, 0.06)), z('allargata', sq(13.19, 41.99, 0.12)), z('tetto', sq(13.4, 42, 0.1), 1000), z('riferimento', sq(13.8, 42, 0.1), 500, 0),
+    z('uguale', sq(14, 42, 0.1)), z('nuova', sq(14.2, 42, 0.1))];
+  const d = mkdtempSync(join(tmpdir(), 'aeria-nr-')), o = join(d, 'v'), n = join(d, 'n');
+  for (const [dir, f] of [[o, vecchio], [n, nuovo]]) {
+    mkdirSync(dir); writeFileSync(join(dir, 'airspaces.json'), JSON.stringify({ type: 'FeatureCollection', features: f }));
+    writeFileSync(join(dir, 'pack.json'), JSON.stringify({ airspaces: { count: f.length } }));
+  }
+  const r = spawnSync('python3', ['tools/accetta_dati.py', o, n, '--non-restringere', '--rapporto', join(d, 't.md')], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const out = Object.fromEntries(JSON.parse(readFileSync(join(n, 'airspaces.json'), 'utf8')).features.map(f => [f.properties._id, f]));
+  const md = readFileSync(join(d, 't.md'), 'utf8');
+  assert.deepEqual(out.ristretta.geometry, vecchio[0].geometry);           // confine ristretto: quello di prima
+  assert.deepEqual(out.allargata.geometry, nuovo[1].geometry);             // allargata: la nuova
+  assert.equal(out.tetto.properties.upperLimit.value, 1500);               // tetto più basso: quello di prima
+  assert.ok(out.tolta);                                                    // tolta dalla fonte: resta
+  assert.equal(out.riferimento.properties.upperLimit.referenceDatum, 0);   // 500 ft MSL → 500 ft GND: più alta, passa
+  assert.ok(out.nuova);
+  assert.equal(JSON.parse(readFileSync(join(n, 'pack.json'), 'utf8')).airspaces.count, 7);
+  assert.match(md, /ZONA ristretta: confine più piccolo/);
+  assert.match(md, /ZONA tetto: tetto più basso/);
+  assert.match(md, /ZONA tolta: tolta dalla fonte/);
+  assert.ok(!/allargata|riferimento|uguale|nuova/.test(md));
+});
+
+test('calo anomalo: la scheda dice di che cosa è fatto (tipi e altezze degli ostacoli tolti)', { skip: !PY }, () => {
+  const f = n => ({ ...feats(0), obstacles: Array.from({ length: n }, (_, i) => ({ lon: 13 + i / 1000, lat: 42, elevM: 100, heightM: i % 2 ? 0 : 120, kind: i % 3 ? 'pala eolica' : 'torre o antenna', name: '' })) });
+  const r = run(f(100), { ...f(100), obstacles: f(100).obstacles.slice(0, 30) });
+  assert.equal(r.esito, 'anomalo');
+  assert.match(r.out, /### Composizione del calo \(ostacoli\)/);
+  assert.match(r.out, /tolti 70: \d+ pala eolica, \d+ torre o antenna/);
+  assert.match(r.out, /tolti alti almeno 60 m/);
+});

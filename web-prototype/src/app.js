@@ -37,6 +37,7 @@ import { analyzeFlight } from './debrief.js';
 import { airspacesAround, isNear, emphasisIds, exitTimeS, terrainAlertConfig, filterTerrainEvents, call500Step, safeHereFt, safeRouteFt, aglShown, nearSpeech, SAFE_RADIUS_KM, flightDate, voiceStep } from './alerts.js';
 import { descentGuide, descentCues } from './descent.js';
 import { gpsDiagnosis } from './gpsdiag.js';
+import { gpsTestVerdict, gpsTestCompare, PROVA_S } from './gpsprova.js';
 import { parseChecklists, checklistText, isEmergency, allLists, isCheckable } from './checklist.js';
 import { UPDATE_CHANNELS, pickUpdate, shouldCheck, compareVersions } from './update.js';
 import { ACM_CHECKLISTS } from './checklists-acm.js';
@@ -2218,7 +2219,15 @@ const nativePos = () => (globalThis.Capacitor?.isNativePlatform?.() && globalThi
 function stopFly() {
   const f = state.fly;
   if (f.watch !== null) navigator.geolocation?.clearWatch(f.watch);
-  if (f.native) { const n = f.native; f.native = null; nativePos()?.ferma().catch(() => {}); for (const h of n.handles) Promise.resolve(h).then(x => x?.remove?.()).catch(() => {}); }
+  if (f.native) {
+    const n = f.native, np = nativePos(), lungo = Date.now() - (f.watchAt || Date.now()) > 180000; f.native = null;
+    // a fine volo (oltre 3 minuti di GPS) le interruzioni si dicono subito, senza aprire la Diagnosi (0.27.3)
+    (lungo ? np?.stato() : Promise.resolve(null)).then(st => {
+      const g = gapSummary(st);
+      if (g?.n) toast(`GPS di questo volo: ${g.text} ${g.advice || ''}${/Prova del GPS/.test(g.advice || '') ? '' : ' Per capire se è il tablet: Impostazioni → Diagnosi → Prova del GPS.'}`, 15000);
+    }).catch(() => {}).finally(() => { if (!state.fly.native) np?.ferma().catch(() => {}); });   // non fermare un GPS appena riavviato
+    for (const h of n.handles) Promise.resolve(h).then(x => x?.remove?.()).catch(() => {});
+  }
   clearInterval(f.timer);
   Object.assign(f, { active: false, source: null, watch: null, timer: null, sim: null, camGoal: null, follow: true });
   $('recenterBtn')?.setAttribute('aria-pressed', 'true');
@@ -3356,7 +3365,9 @@ function setView(v) {
 // centro resta nel mezzo dello spazio libero (spostamento della proiezione, come nei navigatori professionali).
 // Schermo con spazio per il pannello degli avvisi accanto alla carta: largo e non basso. Sul telefono in orizzontale
 // (alto meno di 500 px) il pannello coprirebbe la striscia dei comandi del volo (0.27.1).
-const roomy = () => view.clientWidth >= 700 && window.innerHeight >= 500;
+// Dalla 0.27.3 anche largo più di 900 px: sotto, il pannello si apre sopra la carta e copriva la striscia del volo
+// (tablet in verticale, collaudo del 17/12/2026).
+const roomy = () => view.clientWidth >= 700 && window.innerWidth > 900 && window.innerHeight >= 500;
 function panels(cls, on) { document.body.classList.toggle(cls, on); state.panels[cls] = on; savePrefs(); resize(); schedule('profile'); }
 const openRight = () => { if (document.body.classList.contains('right-closed')) panels('right-closed', false); };
 $('closeLeft').addEventListener('click', () => panels('left-closed', true));
@@ -4753,8 +4764,69 @@ async function diagReport() {
     `Tempo con l'app in secondo piano: ${st && Number.isFinite(st.secondoPianoS) ? `${Math.round(st.secondoPianoS)} s` : '—'} · posizioni recuperate nella traccia: ${f.recovered || 0} · calore del tablet: ${st && st.termicoMax >= 0 ? ['normale', 'leggero', 'moderato', 'forte', 'critico', 'emergenza', 'spegnimento'][st.termicoMax] || st.termicoMax : '—'}`,
     `Consegna delle posizioni al programma: ${msStats(perf.fixDelay)}`,
     `Errori del programma: ${perf.errs.join(' | ') || 'nessuno'}`,
+    ...['aperto', 'aereo'].map(k => { const v = lsJSON(LS_GPSTEST, {})[k]; return v ? `Prova del GPS ${k === 'aereo' ? 'nell’aereo' : 'all’aperto'} (${new Date(v.quando).toLocaleString('it-IT')}): ${v.titolo}. ${v.righe.join(' ')}` : ''; }).filter(Boolean),
   ].join('\n');
 }
+// ---------------------------------------------------------------- prova del GPS (0.27.3)
+// Tre minuti, una misura al secondo; giudizio a regole in gpsprova.js. Usa il GPS del volo se è già acceso,
+// altrimenti ne avvia uno suo e lo spegne alla fine. Le ultime prove (all'aperto e nell'aereo) restano salvate per il
+// confronto. Codice di fringuello79 di Avezzano.
+const LS_GPSTEST = 'airplanning.provagps';
+const gt = { run: null };
+function gpsTestShow() {
+  const saved = lsJSON(LS_GPSTEST, {}), box = $('gpsTestOut');
+  const one = (k, v) => v ? `<div class="gtres ${v.lvl}"><b>${esc(v.titolo)}</b> <small>${esc(new Date(v.quando).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }))}</small>
+    <ul>${v.righe.map(r => `<li>${esc(r)}</li>`).join('')}</ul><p>${esc(v.consiglio)}</p></div>` : '';
+  const cmp = gpsTestCompare(saved.aperto, saved.aereo);
+  box.innerHTML = one('aperto', saved.aperto) + one('aereo', saved.aereo) + (cmp ? `<p class="gtcmp">${esc(cmp)}</p>` : '');
+}
+function gpsTestStop(finish) {
+  const r = gt.run; if (!r) return;
+  gt.run = null; clearInterval(r.timer);
+  if (r.watch != null) navigator.geolocation?.clearWatch(r.watch);
+  if (r.own) { nativePos()?.ferma().catch(() => {}); for (const h of r.handles) Promise.resolve(h).then(x => x?.remove?.()).catch(() => {}); }
+  for (const b of ['gpsTestOpen', 'gpsTestPlane']) $(b).hidden = false;
+  $('gpsTestStop').hidden = true; $('gpsTestLive').hidden = true;
+  if (!finish) return;
+  const v = gpsTestVerdict(r.samples, { gpsPresente: r.gpsPresente, luogo: r.luogo });
+  if (v.lvl !== 'incompleta') { const saved = lsJSON(LS_GPSTEST, {}); saved[r.luogo] = { ...v, quando: Date.now() }; try { localStorage.setItem(LS_GPSTEST, JSON.stringify(saved)); } catch { /* memoria piena */ } }
+  gpsTestShow();
+  if (v.lvl === 'incompleta') $('gpsTestOut').insertAdjacentHTML('afterbegin', `<div class="gtres incompleta"><b>${esc(v.titolo)}</b><p>${esc(v.righe[0])} ${esc(v.consiglio)}</p></div>`);
+}
+function gpsTestStart(luogo) {
+  if (gt.run) return;
+  const f = state.fly, np = nativePos(), shared = f.active && f.source !== 'sim';
+  const r = gt.run = { luogo, samples: [], t0: Date.now(), fixAt: 0, prec: NaN, sat: {}, gpsPresente: undefined, handles: [], own: false, watch: null };
+  if (shared) { r.gpsPresente = f.native?.st?.gpsPresente; }
+  else if (np) {
+    r.own = true;
+    r.handles.push(np.addListener('fix', o => { if (gt.run !== r || o.fonte !== 'gps') return; r.fixAt = Date.now(); r.prec = o.prec ?? NaN; Object.assign(r.sat, { usati: o.usati, visti: o.visti }); }));
+    r.handles.push(np.addListener('satelliti', o => { if (gt.run === r) Object.assign(r.sat, o); }));
+    np.avvia().then(st => { if (gt.run === r) { r.gpsPresente = st?.gpsPresente; Object.assign(r.sat, st || {}); } })
+      .catch(() => { if (gt.run === r) { $('gpsTestNow').textContent = 'Il GPS non è partito: controlla il permesso della posizione.'; gpsTestStop(false); } });
+  } else if ('geolocation' in navigator) {
+    r.watch = navigator.geolocation.watchPosition(p => { if (gt.run === r) { r.fixAt = Date.now(); r.prec = p.coords.accuracy; } }, () => {}, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+  } else { toast('Qui la posizione non è disponibile.'); gt.run = null; return; }
+  for (const b of ['gpsTestOpen', 'gpsTestPlane']) $(b).hidden = true;
+  $('gpsTestStop').hidden = false; $('gpsTestLive').hidden = false; $('gpsTestBar').style.width = '0';
+  r.timer = setInterval(() => {
+    const now = Date.now(), t = Math.round((now - r.t0) / 1000);
+    let age, prec, s;
+    if (shared) { age = state.fly.fonte === 'rete' ? Infinity : fixAgeS(); prec = state.fly.gpsAcc; s = state.fly.native?.st || {}; }
+    else { age = r.fixAt ? (now - r.fixAt) / 1000 : Infinity; prec = r.prec; s = r.sat; }
+    const cn0 = Number.isFinite(s.cn0top4) && s.cn0top4 > 0 ? s.cn0top4 : (Number.isFinite(s.cn0max) && s.cn0max > 0 ? s.cn0max : NaN);
+    r.samples.push({ t, fixAgeS: age, prec, usati: s.usati, visti: s.visti, cn0, sistemi: s.sistemi });
+    $('gpsTestBar').style.width = `${Math.min(100, t / PROVA_S * 100)}%`;
+    $('gpsTestNow').textContent = `${luogo === 'aereo' ? 'Nell’aereo' : 'All’aperto'} · ${t} s di ${PROVA_S} · `
+      + (age <= 1.5 ? `posizione ok, ${Number.isFinite(prec) ? Math.round(prec) + ' m' : 'precisione —'}` : 'in attesa della posizione')
+      + (Number.isFinite(s.usati) ? ` · satelliti ${s.usati}/${s.visti}` : '') + (Number.isFinite(cn0) ? ` · segnale ${Math.round(cn0)} dB-Hz` : '');
+    if (t >= PROVA_S) gpsTestStop(true);
+  }, 1000);
+}
+$('gpsTestOpen').addEventListener('click', () => gpsTestStart('aperto'));
+$('gpsTestPlane').addEventListener('click', () => gpsTestStart('aereo'));
+$('gpsTestStop').addEventListener('click', () => gpsTestStop(true));
+gpsTestShow();
 $('diagBtn').addEventListener('click', async () => {
   const out = $('diagOut'); out.style.display = 'block'; out.value = 'Preparazione…';
   try { out.value = await diagReport(); } catch (e) { out.value = `Rapporto non riuscito: ${e.message}`; }

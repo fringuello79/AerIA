@@ -8,10 +8,36 @@ Ogni versione indica il commit da cui è stata creata. Il repository pubblico `f
 0.20.0 (8/11/2026) da un solo commit: le versioni precedenti restano descritte qui, senza commit né pagina di rilascio. Il workflow «App Android» crea in automatico l'etichetta
 (tag) `vX.Y.Z` su quel commit e, per la versione più recente, la pagina di rilascio su GitHub con l'APK.
 
-## [0.27.2] - 2026-12-17
+## [0.27.3] - 2026-12-18
 
-Solo dati aeronautici: export openAIP del 17/12/2026, confrontato con l'AIP e accettato da Ale
-(workflow «Accetta i dati aeronautici»). Il programma è quello della 0.27.1.
+Dati che non diventano mai meno prudenti da soli, prova del GPS del tablet e collaudo su tablet. Richiesta di Ale del
+17/12: «Procedi con gli aggiornamenti subito! Sul tablet GPS pessimo, non so se dipenda dal tablet».
+
+- **Zone mai più piccole senza l'AIP.** Il workflow «Dati aeronautici» lascia come prima ogni zona che la fonte toglie
+  o restringe (confine più piccolo, tetto più basso, base più alta) e la elenca nella scheda da verificare
+  (`tools/accetta_dati.py --non-restringere`). Caso vero del 6/12: openAIP aveva ristretto nove zone vietate; tre
+  (LI-P28 Fermo, LI-P15 Ravenna, LI-P216 San Severo) erano diventate quadrilateri più piccoli del cerchio di 0,5 NM
+  dell'AIP. Le zone nuove o allargate passano come prima.
+- **Calo anomalo spiegato.** La scheda dice di che cosa è fatto il calo (tipi, altezze, i tolti più alti). Ostacoli
+  dell'11 e del 17/12: tolti 3085 su 3885 di ogni tipo, anche il ripetitore di Borgo Tossignano (269 m) e pale eoliche
+  di 180 m: un taglio della fonte, non un aggiornamento. Restano quelli del 6/11.
+- **Prova del GPS (Impostazioni → Diagnosi).** Tre minuti all'aperto e tre nell'aereo: giudizio buono, sufficiente o
+  scarso con regole verificate (`gpsprova.js`, 7 test) e risposta alla domanda «è il tablet o la posizione?». Il modulo
+  nativo misura ora anche la forza media dei 4 satelliti più forti e quanti sistemi satellitari usa.
+- **Tablet in verticale.** Il pannello degli avvisi non si apre più da solo sopra la carta (copriva Campi, Voce e
+  Altro); aperto a mano, in volo si ferma sopra la striscia dei comandi. Strumenti 4 per riga fino a 900 px: le
+  etichette non sono più troncate («Velocità al s…»); in orizzontale con il pannello aperto vanno su due righe.
+- **Fine volo.** Fermando il GPS dopo almeno 3 minuti, se ci sono state interruzioni un messaggio le riassume con la
+  causa probabile e rimanda alla Prova del GPS, senza dover aprire la Diagnosi.
+- **Semaforo in volo** più opaco: le scritte della carta sotto non disturbano più la lettura.
+- **Controllo dell'impaginazione** esteso ai tablet (800×1280, 1280×800) e al volo con gli avvisi aperti.
+
+## [0.27.2] - 2026-12-17 · commit 77483c9f0e7ec410cf85d84dc583febee959a697
+
+Solo dati aeronautici: export openAIP del 17/12/2026, accettato dal consulente su richiesta di Ale («Procedi con gli
+aggiornamenti subito»), con le nove zone ristrette dalla fonte tenute come prima e gli ostacoli del 6/11. L'AIP
+completo non era consultabile da qui: le zone vietate di Fermo sono state confrontate con un estratto dell'AIP ENR 5.1
+(cerchio di 0,5 NM), le altre modifiche restano da controllare come da scheda. Il programma è quello della 0.27.1.
 
 - Spazi aerei: prima 692, dopo 702: 10 nuovi, 0 tolti, 4 modificati.
 - Campi: prima 276, dopo 277 · 1 nuovi, 0 tolti, 9 modificati

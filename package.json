@@ -1,6 +1,6 @@
 {
   "name": "aeria-vfr",
-  "version": "0.27.2",
+  "version": "0.27.3",
   "private": true,
   "description": "Navigatore VFR per VDS, VDS avanzato e PPL",
   "type": "module",

@@ -446,6 +446,13 @@ body.theme-night .checks .c-g { border-left-color: #7fe07a; } body.theme-night .
 .barbtn.listbtn { width: auto; padding: 0 12px; gap: 6px; display: inline-flex; align-items: center; font-weight: 600; } .barbtn.listbtn.on { outline: 2px solid var(--accent); }
 /* «Sostieni AerIA»: cuore nella barra e finestra del sostegno volontario */
 .barbtn.heartbtn { width: auto; min-width: 58px; padding: 3px 8px 2px; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.gpstest [hidden] { display: none !important; }
+.gpstest { border: 1px solid var(--line); border-radius: var(--r); padding: 10px; margin-bottom: 10px; display: flex; flex-direction: column; gap: 6px; }
+.gtlive { display: flex; flex-direction: column; gap: 4px; font-variant-numeric: tabular-nums; }
+.gtbar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; } .gtbar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .9s linear; }
+.gtres { border-left: 4px solid var(--line); padding: 6px 10px; border-radius: 6px; background: color-mix(in srgb, var(--panel) 92%, var(--ink)); }
+.gtres.buono { border-left-color: var(--ok, #2e9b57); } .gtres.sufficiente { border-left-color: var(--warn, #d69a00); } .gtres.scarso, .gtres.incompleta { border-left-color: var(--crit, #d33); }
+.gtres ul { margin: 4px 0; padding-left: 1.1em; } .gtres p { margin: 4px 0 0; } .gtcmp { font-weight: 600; }
 .heartset { margin-right: 6px; } .heartset .ic { color: #ff6b81; fill: rgba(255, 107, 129, .22); }   /* sul telefono il cuore sta qui, accanto a «Chiudi» */
 @media (min-width: 481px) { .heartset { display: none !important; } }
 .barbtn.heartbtn .ic { width: 19px; height: 19px; color: #ff6b81; fill: rgba(255, 107, 129, .22); }
@@ -537,11 +544,14 @@ body.settings-open .sheet { display: flex; }
 
 /* ---------------------------------------------------------------- volo */
 .instruments { left: var(--vl); right: var(--vr); top: 0; display: none; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 1px; background: var(--bar-line); container-type: inline-size; }
-@media (max-width: 760px) { .instruments { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+/* tablet in verticale e telefoni: 4 strumenti per riga, così le etichette si leggono intere (0.27.3) */
+@media (max-width: 900px) { .instruments { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .instruments div { background: var(--bar); color: var(--bar-ink); padding: 4px 10px; min-height: 56px; }
 .instruments small { display: block; color: var(--bar-muted); font-size: 10.5px; font-weight: 600; letter-spacing: .05em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .instruments strong { display: block; font: 700 clamp(15px, 2.15cqi, 30px)/1.1 var(--font); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-@media (max-width: 760px) { .instruments strong { font-size: clamp(15px, 4.3cqi, 30px); } }
+@media (max-width: 900px) { .instruments strong { font-size: clamp(15px, 4.3cqi, 30px); } }
+/* striscia stretta (tablet in orizzontale con il pannello aperto): etichette su due righe invece che troncate */
+@container (max-width: 1000px) { .instruments small { white-space: normal; letter-spacing: .02em; line-height: 1.15; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; } .instruments div, .instruments button { padding: 4px 8px; } }
 .instruments .crit strong { color: #ff7d8e; }
 /* comandi del volo: una sola riga in una striscia sotto la carta (sopra il profilo), non sopra la carta */
 .flybar { left: var(--vl); right: var(--vr); bottom: var(--pb); height: var(--fbh); display: none; gap: 6px; flex-wrap: nowrap; align-items: center;
@@ -599,7 +609,7 @@ body.view-fly .instruments { display: grid; }
 body.view-fly .flybar { display: flex; }
 /* semaforo di integrità: posizione, quota, dati, tablet (verde, giallo, rosso); tocco = dettaglio */
 .integ { all: unset; box-sizing: border-box; position: absolute; z-index: 8; left: calc(var(--vl) + 8px); top: 66px; display: none; gap: 10px; align-items: center;
-  padding: 6px 12px; min-height: 36px; border-radius: 18px; background: rgba(12, 18, 24, .78); color: #e8eef3; font: 600 13px/1.1 var(--font); cursor: pointer; }
+  padding: 6px 12px; min-height: 36px; border-radius: 18px; background: rgba(12, 18, 24, .9); color: #e8eef3; font: 600 13px/1.1 var(--font); cursor: pointer; }
 body.view-fly .integ { display: flex; top: calc(var(--insth, 56px) + 10px); }
 body.view-fly .alertbig { top: calc(var(--insth, 56px) + 56px); }
 .integ i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; background: #2fbf71; }
@@ -658,6 +668,8 @@ body.view-radio #openLeft, body.view-navlog #openLeft { display: none; }   /* co
 @media (max-width: 900px) {
   :root { --lw: min(340px, 100vw); --rw: min(360px, 100vw); }
   .main { --vl: 0px !important; --vr: 0px !important; }
+  /* in volo il pannello degli avvisi si ferma sopra la striscia dei comandi: Emergenza, GPS, Campi, Voce restano raggiungibili */
+  body.view-fly .panel.right { bottom: calc(var(--pb) + var(--fbh)); }
   .views button { padding: 0 9px; }
   .strip .c.opt { display: none; }
 }
@@ -976,6 +988,13 @@ input[type="checkbox"], #wpList input[type="checkbox"], #wpList .meta label.air 
       <details class="dsec" id="diagSec">
         <summary><svg class="ic"><use href="#i-chev"/></svg>Diagnosi (GPS e fluidità)</summary>
         <div class="dbody">
+          <div class="gpstest" id="gpsTest">
+            <b>Prova del GPS (3 minuti)</b>
+            <p class="note">Risponde alla domanda «è colpa del tablet?». Falla due volte, fermo e con l’app davanti: <b>all’aperto</b> con il cielo libero (misura il tablet) e <b>nell’aereo</b> al posto di volo (misura la posizione).</p>
+            <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn" id="gpsTestOpen">Prova all’aperto</button><button type="button" class="btn" id="gpsTestPlane">Prova nell’aereo</button><button type="button" class="btn" id="gpsTestStop" hidden>Ferma la prova</button></div>
+            <div class="gtlive" id="gpsTestLive" aria-live="polite" hidden><div class="gtbar"><i id="gpsTestBar"></i></div><span id="gpsTestNow"></span></div>
+            <div id="gpsTestOut"></div>
+          </div>
           <p class="note">Se il GPS non trova la posizione o il programma è lento: usa l’app qualche minuto (anche con «Avvia GPS» all’aperto), poi prepara il rapporto e mandalo a chi ti aiuta. Contiene solo dati tecnici del tablet e del programma, nessuna posizione.</p>
           <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn" id="diagBtn">Prepara il rapporto</button><button type="button" class="btn" id="diagCopy" disabled>Copia</button></div>
           <textarea id="diagOut" class="fld" rows="12" readonly style="width:100%;margin-top:8px;font:12px/1.35 ui-monospace,monospace;display:none"></textarea>

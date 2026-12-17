@@ -20,6 +20,7 @@ Firma: fringuello79 di Avezzano.
 """
 import hashlib
 import json
+from collections import Counter
 import sys
 from pathlib import Path
 
@@ -100,6 +101,33 @@ def anomalous(before, after, removed):
     return before > 0 and removed >= DROP_MIN and (before - after) / before > DROP_SHARE
 
 
+def _kinds(items):
+    c = Counter(x.get("kind") or "?" for x in items)
+    return ", ".join(f"{n} {k}" for k, n in c.most_common())
+
+
+def composition(k, removed, kept):
+    """Di che cosa è fatto un calo anomalo (0.27.2): serve a capire se è un export troncato (tolti a caso, di ogni tipo)
+    o una scelta della fonte (tolta una famiglia intera, per esempio le pale eoliche senza altezza importate in blocco)."""
+    if not removed:
+        return []
+    out = [f"### Composizione del calo ({NAMES.get(k, k)})", ""]
+    if k == "obstacles":
+        h = lambda x: x.get("heightM") or 0
+        out += [f"- tolti {len(removed)}: {_kinds(removed)}",
+                f"- tolti senza altezza: {sum(1 for x in removed if not h(x))}; con altezza: {sum(1 for x in removed if h(x))}"
+                + (f" (la più alta {max(h(x) for x in removed)} m)" if any(h(x) for x in removed) else ""),
+                f"- rimasti {len(kept)}: {_kinds(kept)}",
+                f"- rimasti senza altezza: {sum(1 for x in kept if not h(x))}; con altezza: {sum(1 for x in kept if h(x))}"]
+        tall = sorted((x for x in removed if h(x) >= 60), key=h, reverse=True)[:15]
+        if tall:
+            out += ["- tolti alti almeno 60 m (da controllare uno per uno):"]
+            out += [f"  - {x.get('kind')} {x.get('name') or ''} {h(x)} m, {x['lat']:.4f} N {x['lon']:.4f} E".replace("  ", " ") for x in tall]
+    else:
+        out += [f"- tolti {len(removed)}, tra cui: " + ", ".join(sorted(str(x.get('name') or x.get('ident') or '?') for x in removed)[:20])]
+    return out + [""]
+
+
 def airspaces(path):
     out = {}
     for f in json.loads((path / "airspaces.json").read_text())["features"]:
@@ -143,6 +171,7 @@ def main():
     fa, fb = json.loads((old / "features.json").read_text()), json.loads((new / "features.json").read_text())
     lines += ["## Campi, ostacoli, punti di riporto, radioassistenze", ""]
     feat_changed = set()
+    removed_items, kept_items = {}, {}
     key = {"airports": lambda a: a.get("id") or a.get("icao") or a.get("name"),
            "navaids": lambda n: f"{n.get('ident')} {n.get('type')}",
            "reportingPoints": lambda r: f"{r.get('airport')} {r.get('name')}",
@@ -155,6 +184,8 @@ def main():
         if add or rem or mod:
             feat_changed.add(k)
         counts[k] = (len(da), len(db), len(rem))
+        removed_items[k] = [da[x] for x in rem]
+        kept_items[k] = [db[x] for x in db.keys() & da.keys()]
         lines.append(f"- **{k}**: prima {len(da)}, dopo {len(db)} · {len(add)} nuovi, {len(rem)} tolti, {len(mod)} modificati")
         if k != "obstacles":
             name = (lambda x: f"{x.get('icao') or ''} {x.get('name')}".strip()) if k == "airports" else (lambda x: f"{x.get('ident') or x.get('name')}")
@@ -173,6 +204,8 @@ def main():
                  "aggiornamento vero. Questi dati **non vanno uniti**: toglierebbero avvisi che oggi ci sono. Il workflow tiene",
                  "quelli di prima per queste categorie e propone solo le altre (0.27.0). Se il calo resta per settimane, va",
                  "capito alla fonte (openAIP).", ""]
+        for k, _, _ in bad:
+            head += composition(k, removed_items.get(k, []), kept_items.get(k, []))
         lines = head + lines
     print("\n".join(lines))
     per = {"airspaces": "cambiati" if (added or removed or changed) else "uguali"}

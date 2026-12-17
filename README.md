@@ -14,7 +14,7 @@ piano di volo, assistente che controlla di continuo il volo pianificato e quello
 
 ## Stato
 
-Versione attuale: **0.27.2** (prototipo). Registro delle versioni: [CHANGELOG.md](CHANGELOG.md); come si rilascia: [docs/rilasci.md](docs/rilasci.md).
+Versione attuale: **0.27.3** (prototipo). Registro delle versioni: [CHANGELOG.md](CHANGELOG.md); come si rilascia: [docs/rilasci.md](docs/rilasci.md).
 
 | Parte | Stato |
 | --- | --- |
