@@ -616,6 +616,14 @@ body.view-fly .flybar { display: flex; }
 .integ { all: unset; box-sizing: border-box; position: absolute; z-index: 8; left: calc(var(--vl) + 8px); top: 66px; display: none; gap: 10px; align-items: center;
   padding: 6px 12px; min-height: 36px; border-radius: 18px; background: rgba(12, 18, 24, .9); color: #e8eef3; font: 600 13px/1.1 var(--font); cursor: pointer; }
 body.view-fly .integ { display: flex; top: calc(var(--insth, 56px) + 10px); }
+/* margine verticale (0.28.0): sotto il semaforo, sopra la striscia del volo */
+/* un canvas non si allunga con top e bottom: l'altezza va scritta (e non vale la regola 100 % × 100 % della carta) */
+#view .vtape { height: calc(100% - var(--insth, 56px) - var(--integh, 36px) - 18px - var(--vb) - 8px); touch-action: manipulation; }
+#view .vtape { left: calc(var(--vl) + 8px); top: calc(var(--insth, 56px) + var(--integh, 36px) + 18px); bottom: calc(var(--vb) + 8px); width: 66px; z-index: 7; cursor: pointer; border-radius: 10px; }
+.vtape[hidden] { display: none; }
+body:not(.view-fly) .vtape { display: none; }
+@media (max-width: 480px) { #view .vtape { width: 56px; } }
+@media (max-height: 520px) { #view .vtape { display: none; } }   /* telefono in orizzontale: non c'è altezza per leggerla */
 body.view-fly .alertbig { top: calc(var(--insth, 56px) + 56px); }
 .integ i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; background: #2fbf71; }
 .integ i.l-warn { background: #f5b301; } .integ i.l-crit { background: #ff4d5e; box-shadow: 0 0 0 3px rgba(255, 77, 94, .35); } .integ i.l-off { background: #8796a3; }
@@ -772,6 +780,7 @@ input[type="checkbox"], #wpList input[type="checkbox"], #wpList .meta label.air 
       <div class="overlay alertbig" id="alertbig" role="alert"></div>
       <div class="overlay toast" id="toast" role="status" aria-live="polite"></div>
       <button type="button" class="overlay integ" id="integ" aria-label="Stato di posizione, quota, dati e tablet"></button>
+      <canvas class="overlay vtape" id="vtape" role="img" tabindex="0" hidden></canvas>
       <div class="overlay instmenu" id="instMenu" role="menu" aria-label="Scegli il dato della casella"></div>
       <div class="integd" id="integD" role="dialog" aria-label="Dettaglio dello stato"></div>
       <div class="overlay whats" id="whats" role="dialog" aria-label="Colonna d'aria"></div>
@@ -972,6 +981,7 @@ input[type="checkbox"], #wpList input[type="checkbox"], #wpList .meta label.air 
           <label class="f chk">«Cinquecento» a voce sul campo d’arrivo <input type="checkbox" id="al500"></label>
           <label class="f chk">Spazi aerei vicini a voce (entro 2 NM) <input type="checkbox" id="alNear"></label>
           <label class="f chk">Inizio discesa a voce <input type="checkbox" id="alTod"></label>
+          <label class="f chk">Margine verticale (striscia a sinistra della carta in volo) <input type="checkbox" id="alTape"></label>
           <p class="note">Servono la voce accesa (tasto «Voce» in volo). La discesa porta alla quota di circuito sopra il campo d’arrivo con il rateo di discesa del profilo dell’aereo.</p>
         </div>
       </details>

@@ -27,7 +27,7 @@ import { initNavlog, renderNavlog, computePlan } from './navlogui.js';
 import { PLANNING_DEFAULTS, STOP_MIN, runwayWind, crosswindChecks, tasFromIas, windTriangle, computeNavlog, decl as declOf, decimalYear, KMH_PER_KT } from './navlog.js';
 import { fetchRadar, parseRadarTiff, sampleRadar, radarWarnings, rainColor, dbzColor } from './radar.js';
 import { freshnessWarnings, staleAirspaceInfo, airacCycle, pibWarning } from './freshness.js';
-import { featureWarnings, fieldAt, aerodromeKind, obstacleTopFt, unknownHeightM, VDS_AIRPORT_KM, aliasesFor, fieldDoubtWarnings } from './features.js';
+import { featureWarnings, fieldAt, aerodromeKind, obstacleTopFt, unknownHeightM, OBST_RADIUS_M, VDS_AIRPORT_KM, aliasesFor, fieldDoubtWarnings } from './features.js';
 import { sunTimes, localHM, daylightChecks, romeToUtcMs } from './sun.js';
 import { glideReachM, arrivalHeightFt } from './glide.js';
 import { newPhase, phaseStep, fmtDur, fmtDurIt, fmtEte, fmtMS, reminderState, fuelEstimate, fuelWarnings, verticalSpeedFpm, logEntry, pointReminderStep } from './flight.js';
@@ -38,6 +38,7 @@ import { airspacesAround, isNear, emphasisIds, exitTimeS, terrainAlertConfig, fi
 import { descentGuide, descentCues } from './descent.js';
 import { gpsDiagnosis } from './gpsdiag.js';
 import { gpsTestVerdict, gpsTestCompare, PROVA_S } from './gpsprova.js';
+import { verticalPicture, marginTexts } from './margine.js';
 import { parseChecklists, checklistText, isEmergency, allLists, isCheckable } from './checklist.js';
 import { UPDATE_CHANNELS, pickUpdate, shouldCheck, compareVersions } from './update.js';
 import { ACM_CHECKLISTS } from './checklists-acm.js';
@@ -1878,6 +1879,56 @@ function instValues(c) {
     none: ['', ''],
   };
 }
+// ---------------------------------------------------------------- margine verticale (0.28.0, margine.js)
+// Striscia a sinistra della carta: terreno o ostacolo sotto, limite VDS o base dello spazio sopra, l'aereo in mezzo.
+// Un tocco apre la colonna d'aria del punto. Codice di fringuello79 di Avezzano.
+function drawTape(p) {
+  const cv = $('vtape');
+  if (!cv) return;
+  const on = !!p && state.view === 'fly';
+  cv.hidden = !on;
+  if (!on) return;
+  const dpr = Math.min(2, window.devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight;
+  if (!W || !H) return;
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const { lo, hi } = p.scale, T = 34, B = 34, Y = ft => T + (H - T - B) * (1 - (ft - lo) / (hi - lo)), x0 = 6, x1 = W - 6;
+  const col = { crit: css('--crit'), warn: css('--warn'), ok: css('--ok') };
+  // fondo e tacche ogni 500 ft (1000 se la finestra è ampia)
+  g.fillStyle = 'rgba(12,18,24,.82)'; g.beginPath(); g.roundRect(0, 0, W, H, 10); g.fill();
+  g.font = `600 10px ${FONT}`; g.textAlign = 'right'; g.textBaseline = 'middle';
+  const step = hi - lo > 4000 ? 1000 : 500;
+  for (let ft = Math.ceil(lo / step) * step; ft <= hi; ft += step) {
+    const y = Y(ft); if (y < T - 2 || y > H - B + 2) continue;
+    g.strokeStyle = 'rgba(255,255,255,.14)'; g.beginPath(); g.moveTo(x0, y + .5); g.lineTo(x1, y + .5); g.stroke();
+    g.fillStyle = 'rgba(232,238,243,.55)'; g.fillText(fmtFt(ft), x1, y - 6);
+  }
+  // zone sulla verticale: fasce colorate
+  for (const s of (state.fly.vSpaces || []).filter(z => z.need !== 'nessuno')) {
+    const ya = Y(Math.min(s.hi, hi)), yb = Y(Math.max(s.lo, lo)); if (yb <= T || ya >= H - B) continue;
+    const c = CAT_COLOR[s.cat] || '#888'; g.fillStyle = c + '55'; g.fillRect(x0, Math.max(T, ya), x1 - x0, Math.min(H - B, yb) - Math.max(T, ya));
+    g.fillStyle = c; g.fillRect(x0, Math.max(T, ya), 4, Math.min(H - B, yb) - Math.max(T, ya));
+  }
+  // pavimento: terreno (marrone) o ostacolo, fino in fondo
+  const yf = Math.min(H - B, Y(p.below.ft));
+  g.fillStyle = p.below.what === 'ostacolo' ? 'rgba(214,154,0,.75)' : 'rgba(150,110,60,.85)'; if (!p.below.space) g.fillRect(x0, yf, x1 - x0, H - B - yf);
+  // limite VDS: linea arancio tratteggiata
+  if (p.above && !p.above.space) { const y = Y(p.above.ft); if (y > T && y < H - B) { g.strokeStyle = '#f0a020'; g.setLineDash([5, 3]); g.lineWidth = 2; g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke(); g.setLineDash([]); g.lineWidth = 1; } }
+  // aereo: triangolo e quota
+  const ya = Y(p.altFt), c = col[p.lvl] || col.ok;
+  g.fillStyle = c; g.beginPath(); g.moveTo(x0, ya - 7); g.lineTo(x0 + 11, ya); g.lineTo(x0, ya + 7); g.closePath(); g.fill();
+  g.strokeStyle = c; g.lineWidth = 2; g.beginPath(); g.moveTo(x0 + 11, ya); g.lineTo(x1, ya); g.stroke(); g.lineWidth = 1;
+  // in alto e in basso i margini, con il colore del livello
+  const t = marginTexts(p), num = x => (x == null ? '—' : `${x < 0 ? '−' : ''}${fmtFt(Math.abs(Math.round(x / 10) * 10))}`);
+  const box = (y, label, value, lv) => { g.fillStyle = lv; g.textAlign = 'center'; g.font = `700 13px ${FONT}`; g.fillText(value, W / 2, y); g.font = `600 9.5px ${FONT}`; g.fillStyle = 'rgba(232,238,243,.8)'; g.fillText(label, W / 2, y + (y < H / 2 ? 13 : -13)); };
+  const aLv = !p.above ? col.ok : p.above.clear < 0 ? col.crit : p.above.clear < 200 ? col.warn : '#e8eef3';
+  const bLv = p.lvl === 'crit' && !(p.above && p.above.clear < 0) ? col.crit : p.lvl === 'warn' && !(p.above && p.above.clear < 200) ? col.warn : '#e8eef3';
+  const corto = x => (x.length > 9 ? `${x.slice(0, 8)}…` : x);
+  box(12, `▲ ${!p.above ? 'libero' : p.above.space ? corto(p.above.what) : 'limite VDS'}`, p.above ? `${num(p.above.clear)} ft` : '—', aLv);
+  box(H - 12, `▼ ${p.below.space ? corto(p.below.what) : p.below.what}`, `${num(p.below.clear)} ft`, bLv);
+  cv.setAttribute('aria-label', `Margine verticale: ${t.below}; ${t.above}. Tocca per la colonna d'aria.`);
+  cv.title = `${t.below} · ${t.above}`;
+}
 function renderInstruments(c) {
   const v = instValues(c);
   $('instruments').innerHTML = (state.inst || instDefault()).map((k, i) => { const [l, val, cls] = v[k] || ['', '']; return `<button type="button" class="${cls || ''}${k === 'none' ? ' empty' : ''}" data-slot="${i}" title="${esc(l)}${val ? `: ${esc(val)}` : ''} · tocca per scegliere il dato"><small>${esc(l)}</small><strong>${esc(val)}</strong></button>`; }).join('');
@@ -1978,6 +2029,8 @@ function flyTickBody() {
   f.wind = ctx.wind;
   if (!f.slowAt || Date.now() - f.slowAt > 3000) { f.slowAt = Date.now(); slowFlightData(); }
   renderInstruments(ctx);
+  f.vpic = state.alertSet.vtape !== false ? verticalPicture({ altFt: f.altFt, terrFt: terr, obstFt: f.vObstFt, vdsLimFt: vdsLim, spaces: f.vSpaces || [], marginFt: tcfg.warnAglFt, airborne }) : null;
+  drawTape(f.vpic);
   checkReminder(now);
   checkPointReminders(now, airborne);
   updateTraffic();
@@ -2105,6 +2158,16 @@ function slowFlightData() {
     const t = obstacleTopFt(o); if (t > ob) ob = t;
   }
   const tm = terrain.maxWithinFt(f.pos.lon, f.pos.lat, SAFE_RADIUS_KM);
+  // margine verticale (0.28.0): ostacolo più alto entro 600 m e spazi sulla verticale del punto, ogni 3 secondi
+  let o6 = NaN;
+  for (const o of state.feats?.obstacles || []) {
+    if (Math.abs(o.lat - f.pos.lat) > 0.008 || Math.abs(o.lon - f.pos.lon) > 0.011 || distM(o, f.pos) > OBST_RADIUS_M) continue;
+    const t = obstacleTopFt(o); if (!(t <= o6)) o6 = t;
+  }
+  f.vObstFt = o6;
+  const tHere = terrain.elevFt(f.pos.lon, f.pos.lat), pil = ui.pilot.value;
+  f.vSpaces = airspacesAt(f.pos.lon, f.pos.lat, Number.isFinite(tHere) ? tHere : 0, checkAirspaces(), qnh())
+    .map(x => ({ id: x.a.id, name: x.a.name, cat: category(x.a), need: f.acked?.has(x.a.id) ? 'nessuno' : entryRule(x.a, pil).need, lo: x.lo, hi: x.hi }));
   f.safeHere = Number.isFinite(tm) && !terrain.demo ? safeHereFt(tm, ob) : NaN;
   f.exits = new Map((f.inside || []).map(a => [a.id, exitTimeS({ pos: f.pos, trackDeg: f.trk, gsKt: f.gsKt, altFt: f.altFt, a, terrain, qnh: qnh() })]));
 }
@@ -4236,6 +4299,13 @@ function resize() {
 new ResizeObserver(() => { resize(); schedule('profile'); }).observe(view);
 // altezza della barra strumenti (una riga sul tablet, due sul telefono): semaforo e avviso grande vanno sotto (0.24.0)
 new ResizeObserver(() => { document.querySelector('.main').style.setProperty('--insth', `${$('instruments').offsetHeight || 56}px`); fitMapCtl(); }).observe($('instruments'));
+// altezza del semaforo in volo (una o due righe): la striscia del margine verticale parte sotto (0.28.0)
+new ResizeObserver(() => document.querySelector('.main').style.setProperty('--integh', `${$('integ').offsetHeight || 36}px`)).observe($('integ'));
+$('vtape').addEventListener('click', () => {
+  const p = state.fly.vpic; if (!p) return;
+  const t = marginTexts(p), dentro = p.inside.map(s => s.name).join(', ');
+  toast(`${t.below[0].toUpperCase()}${t.below.slice(1)}; ${t.above}.${dentro ? ` Sei dentro: ${dentro}.` : ''}`, 7000);
+});
 new ResizeObserver(() => schedule('profile')).observe($('profileWrap'));
 let lastFocusCheck = 0;
 const stats = { frames: 0, k: TABELLA_K.length };
@@ -4731,7 +4801,7 @@ $('trafficAlert').addEventListener('click', e => {
   bind('alMargin', 'margin', el => (el.value === 'auto' ? 'auto' : Number(el.value)), sel);
   bind('alAhead', 'aheadS', el => Number(el.value), (el, v) => { el.value = String(v); if (!el.value) el.value = '120'; });
   bind('alSens', 'sens', el => el.value, sel);
-  for (const [id, k] of [['al500', 'call500'], ['alNear', 'near'], ['alTod', 'tod']]) bind(id, k, el => el.checked, (el, v) => { el.checked = v !== false; });
+  for (const [id, k] of [['al500', 'call500'], ['alNear', 'near'], ['alTod', 'tod'], ['alTape', 'vtape']]) bind(id, k, el => el.checked, (el, v) => { el.checked = v !== false; });
 }
 // Rapporto di diagnosi (Impostazioni → Diagnosi): dati tecnici per capire, sul tablet vero, perché il GPS non trova
 // la posizione o il programma va a scatti. Nessuna posizione nel testo. Codice di fringuello79 di Avezzano.
