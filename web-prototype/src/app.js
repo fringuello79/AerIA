@@ -39,6 +39,7 @@ import { descentGuide, descentCues } from './descent.js';
 import { gpsDiagnosis } from './gpsdiag.js';
 import { gpsTestVerdict, gpsTestCompare, PROVA_S } from './gpsprova.js';
 import { verticalPicture, marginTexts } from './margine.js';
+import { logStep, appendLog, trackGaps, nearestIdx, playStep } from './diario.js';
 import { parseChecklists, checklistText, isEmergency, allLists, isCheckable } from './checklist.js';
 import { UPDATE_CHANNELS, pickUpdate, shouldCheck, compareVersions } from './update.js';
 import { ACM_CHECKLISTS } from './checklists-acm.js';
@@ -114,6 +115,14 @@ state.airCeil = prefs.airCeil || 'auto';   // scia dell'aereo (accesa salvo scel
 state.minima = { on: true, ...MINIMA_DEFAULT, ...(prefs.minima || {}) };
 // traffico FLARM / ADS-B: fascia di quota mostrata (± ft), allarme sospeso fino a, traffico ricevuto
 state.trafficBand = Number.isFinite(prefs.trafficBand) ? prefs.trafficBand : 2000;
+// diario del volo (0.28.0, diario.js): avvisi mostrati e posizione persa/ritrovata, per il ripasso del volo
+const LS_EVENTI = 'airplanning.eventi';
+state.flightLog = lsJSON(LS_EVENTI, []);
+function logFlight(voci) {
+  if (!voci.length) return;
+  state.flightLog = appendLog(state.flightLog, voci);
+  try { localStorage.setItem(LS_EVENTI, JSON.stringify(state.flightLog)); } catch { /* memoria piena: il diario resta in memoria */ }
+}
 // avvisi in volo scelti dal pilota (dalla 0.23.0, alerts.js): margine e anticipo degli avvisi di terreno, solo i gravi,
 // «cinquecento» sul campo d'arrivo, spazi aerei vicini a voce, inizio discesa a voce
 state.alertSet = { margin: 'auto', aheadS: 120, sens: 'tutti', call500: true, near: true, tod: true, ...(isObj(prefs.alertSet) ? prefs.alertSet : {}) };
@@ -2053,6 +2062,9 @@ function flyTickBody() {
     const quiet = e => f.bigAck?.key === alertKey(e) && performance.now() < f.bigAck.until;
     if (state.voice) for (const e of voiceStep(f.voiceMem || (f.voiceMem = new Map()), f.events, now, quiet)) say(eventSpeech(e), e.lvl);
   }
+  // diario: ogni avviso quando compare (anche a voce spenta), con il testo che si legge o si sente
+  logFlight(logStep(f.logMem || (f.logMem = new Map()), [...f.events.filter(e => !e.acked).map(e => ({ key: alertKey(e), lvl: e.lvl, kind: e.kind, text: eventSpeech(e) })),
+    ...f.extra.map(w => ({ key: `x-${w.title}`, lvl: w.lvl, kind: 'piano', text: w.title }))], now));
   // spazi vicini: una volta per spazio e per volo, a voce bassa (senza toni)
   if (state.voice && state.alertSet.near) for (const x of f.near) { const k = `near-${x.a.id}`; if (!f.spoken.has(k)) { f.spoken.set(k, 0); say(nearSpeech(x), 'info'); } }
   for (const w of f.extra) if (!f.spoken.has(w.title)) { f.spoken.set(w.title, 0); say(w.title, w.lvl); }
@@ -2298,7 +2310,7 @@ function stopFly() {
   clearInterval(f.dog); f.dog = null; f.lost = false; f.acked = new Set(); f.gpsErr = 0; f.extFallback = false; f.watchCb = null;
   f.around = []; f.near = []; f.emph = new Set(); f.dg = null; f.arr = null; f.c5 = undefined; f.bigAck = null; f.lostAckUntil = 0; f.exits = new Map(); f.safeHere = NaN; f.slowAt = 0; groups.around?.clear();
   if (f.fallbackWatch != null) { navigator.geolocation?.clearWatch(f.fallbackWatch); f.fallbackWatch = null; }
-  $('instruments').classList.remove('stale'); renderIntegrity(); $('alertbig').style.display = 'none';
+  $('instruments').classList.remove('stale'); $('vtape').classList.remove('stale'); renderIntegrity(); $('alertbig').style.display = 'none';
   setHazard(state.terrPlan, cruise()); setHazardAhead(null); f.gcal = null; syncNotams();
   $('gpsLbl').textContent = 'Avvia GPS'; $('simLbl').textContent = 'Simula';
   $('gpsBtn').classList.add('primary'); $('simBtn').classList.remove('on');
@@ -2411,12 +2423,14 @@ function watchdogTick() {
   if (lost !== !!f.lost) {
     f.lost = lost;
     // la voce dice «persa» solo se una posizione c'era (prima della prima posizione è attesa, non perdita)
+    if (f.nFix) logFlight([{ t: Date.now(), kind: 'gps', lvl: lost ? 'crit' : 'info', text: lost ? 'Posizione GPS persa' : 'Posizione GPS di nuovo disponibile' }]);
     if (lost) { f.events = []; f.inside = []; f.near = []; f.around = []; f.emph = new Set(); setHazard(false); if (f.nFix || f.source !== 'gps') say('Attenzione. Posizione GPS persa.', 'crit'); }
     else { say(f.nFix > 1 ? 'Posizione GPS di nuovo disponibile.' : 'Posizione GPS disponibile.', 'info'); if (!$('alertbig').dataset.key) $('alertbig').style.display = 'none'; }
     buildPlane(); buildAround(); updateHighlight();
     if (state.view === 'fly') renderFlyWarnings();
   }
   $('instruments').classList.toggle('stale', age > FIX_OLD_S);
+  $('vtape').classList.toggle('stale', age > FIX_OLD_S);   // posizione vecchia: la striscia si sbiadisce come le caselle
   if (lost && state.view === 'fly' && Math.round(age) % 5 === 0) renderFlyWarnings();
   if (lost) {
     const big = $('alertbig');
@@ -5081,7 +5095,9 @@ function startReview() {
     planAltFt: pr && R.length > 1 ? x => pr.altAt(x) : null,
     from: lf?.from ?? -Infinity, to: lf?.to ?? Infinity });
   if (res.samples.length < 2) { showFlyMsg('La traccia dell’ultimo volo è troppo corta per la revisione.'); return; }
-  state.review = { ...res, idx: 0 };
+  // ripasso (0.28.0): diario del volo nella finestra della traccia e buchi del GPS (diario.js)
+  const t0 = res.samples[0].t, t1 = res.samples.at(-1).t;
+  state.review = { ...res, idx: 0, log: state.flightLog.filter(v => v.t >= t0 - 1000 && v.t <= t1 + 1000), gaps: trackGaps(res.samples), play: null, volte: 30 };
   state.showTimers = false; state.showChecks = false; $('timerBtn').classList.remove('on'); $('checkBtn').classList.remove('on'); renderTimers(); renderChecks();
   state.fly.camGoal = null;
   buildReview(); renderReview(); fitRoute(res.samples);
@@ -5102,10 +5118,22 @@ function buildReview() {
     bad = b; seg.push(v);
   });
   flush();
+  // buchi del GPS: tratto grigio tratteggiato fra il punto prima e quello dopo (0.28.0)
+  for (const g of r.gaps) {
+    const a = r.samples[g.i0], b = r.samples[g.i1], la = P.toLocal(a.lon, a.lat), lb = P.toLocal(b.lon, b.lat);
+    groups.review.add(fatLine([new THREE.Vector3(la.x, yOf(a.altFt), la.z), new THREE.Vector3(lb.x, yOf(b.altFt), lb.z)], fatMat({ color: g.kind === 'buco' ? '#64748b' : '#0ea5e9', linewidth: 7, depthTest: false, transparent: true, opacity: 0.85 })));
+  }
   groups.review.children.forEach(o => { o.renderOrder = 18; });
+  r.marker = null; placeReviewPlane();
+}
+// solo l'aereo del ripasso: si sposta a ogni passo senza ridisegnare la traccia
+function placeReviewPlane() {
+  const r = state.review, P = state.proj;
+  if (!r || !P) return;
+  if (r.marker) groups.review.remove(r.marker);
   const p = r.samples[r.idx], l = P.toLocal(p.lon, p.lat), m = symbol('plane', 36), q = r.samples[Math.min(r.idx + 1, r.samples.length - 1)], qq = P.toLocal(q.lon, q.lat);
   m.userData.anchor = new THREE.Vector3(l.x, yOf(p.altFt), l.z); m.userData.dir = [m.userData.anchor, new THREE.Vector3(qq.x, yOf(q.altFt), qq.z)];
-  m.userData.noBig = true; m.renderOrder = 22; groups.review.add(m);
+  m.userData.noBig = true; m.renderOrder = 22; groups.review.add(m); r.marker = m;
   dirty = true;
 }
 function renderReview() {
@@ -5121,10 +5149,16 @@ function renderReview() {
       <div class="trow"><span>Durata ${fmtDurIt(r.durMin)} · ${r.distNm.toFixed(1).replace('.', ',')} NM · quota max ${Math.round(r.maxAltFt / 10) * 10} ft</span></div>
       <div class="trow"><span>Margine minimo dal terreno lontano dai campi: <b>${Number.isFinite(r.minAglFt) ? Math.round(r.minAglFt) + ' ft' : '—'}</b>${state.route.length > 1 ? ` · scostamento max dalla rotta <b>${r.maxXtNm.toFixed(1).replace('.', ',')} NM</b>` : ''}</span></div>
       <canvas data-r="chart" style="width:100%;height:120px;display:block;margin:6px 0;touch-action:none"></canvas>
-      <input type="range" data-r="pos" min="0" max="${r.samples.length - 1}" value="${r.idx}" style="width:100%">
+      <div class="rvplay"><button type="button" class="btn" data-r="play" aria-pressed="false">▶ Riproduci</button>
+        <label>Velocità <select data-r="volte"><option value="10">× 10</option><option value="30" selected>× 30</option><option value="60">× 60</option><option value="120">× 120</option></select></label>
+        <label class="chk"><input type="checkbox" data-r="segui" checked> Segui l’aereo</label></div>
+      <input type="range" data-r="pos" min="0" max="${r.samples.length - 1}" value="${r.idx}" style="width:100%" aria-label="Momento del volo">
       <div class="trow" data-r="now"></div>
       <div class="sh">${nCrit || nWarn ? `${nCrit ? `${nCrit} da rivedere` : ''}${nCrit && nWarn ? ', ' : ''}${nWarn ? `${nWarn} da controllare` : ''}` : 'Nessun superamento dei limiti'}</div>
       ${r.episodes.map((e, i) => `<div class="warn ${RANK[e.lvl]}" data-r="ep" data-i="${i}" style="cursor:pointer"><b>${esc(e.title)}</b><span class="wt">${esc(e.text)}</span></div>`).join('')}
+      <div class="sh">In volo il programma ha detto (ore UTC)${r.log.length ? '' : ': niente (nessun avviso)'}</div>
+      ${r.log.map((v, i) => `<div class="rvlog ${v.lvl}" data-r="log" data-i="${i}"><time>${new Date(v.t).toISOString().slice(11, 19)}</time><span>${esc(v.text)}</span></div>`).join('')}
+      ${r.gaps.length ? `<div class="sh">Buchi della posizione: ${r.gaps.length}</div>${r.gaps.map((g, i) => `<div class="rvlog gap" data-r="gap" data-i="${i}"><time>${new Date(g.t0).toISOString().slice(11, 19)}</time><span>${g.kind === 'buco' ? `nessuna posizione per ${g.durS} s` : `${g.durS} s recuperati dalla memoria del GPS (app in secondo piano)`}</span></div>`).join('')}` : ''}
       <p class="note">Confronto della traccia registrata con il terreno, ${ui.pilot.value === 'basico' ? 'il limite VDS, ' : ''}gli spazi aerei e la rotta pianificata attuale. Le quote sono quelle registrate (GPS o barometrica dello strumento).</p>`;
   }
   box.querySelector('[data-r="pos"]').value = String(r.idx);
@@ -5145,22 +5179,52 @@ function drawReviewChart(cv) {
   const line = (key, col, dash) => { c.beginPath(); let on = false; S.forEach(x => { if (!Number.isFinite(x[key])) { on = false; return; } on ? c.lineTo(X(x.t), Y(x[key])) : c.moveTo(X(x.t), Y(x[key])); on = true; }); c.setLineDash(dash || []); c.strokeStyle = col; c.lineWidth = 1.6; c.stroke(); c.setLineDash([]); };
   line('limFt', '#dc2626', [4, 3]); line('planFt', '#c026d3', [6, 4]); line('altFt', '#15803d');
   for (const e of r.episodes) if (e.lvl !== 'info') { c.fillStyle = e.lvl === 'crit' ? 'rgba(220,38,38,0.25)' : 'rgba(217,119,6,0.22)'; c.fillRect(X(S[e.i0].t), 0, Math.max(2, X(S[e.i1].t) - X(S[e.i0].t)), H - 14); }
-  const x = X(S[r.idx].t); c.strokeStyle = '#111827'; c.lineWidth = 1; c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H - 14); c.stroke();
+  for (const g of r.gaps) { c.fillStyle = g.kind === 'buco' ? 'rgba(100,116,139,0.35)' : 'rgba(14,165,233,0.25)'; c.fillRect(X(g.t0), 0, Math.max(2, X(g.t1) - X(g.t0)), H - 14); }
+  for (const v of r.log) { c.fillStyle = v.lvl === 'crit' ? '#dc2626' : v.lvl === 'warn' ? '#d97706' : '#64748b'; const xv = X(v.t); c.beginPath(); c.moveTo(xv - 4, 0); c.lineTo(xv + 4, 0); c.lineTo(xv, 7); c.closePath(); c.fill(); }
+  const x = X(S[r.idx].t); c.strokeStyle = css('--ink') || '#111827'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H - 14); c.stroke();
 }
-function reviewGo(i) {
+function reviewGo(i, follow = false) {
   const r = state.review; if (!r) return;
-  r.idx = Math.max(0, Math.min(r.samples.length - 1, i)); buildReview(); renderReview();
+  r.idx = Math.max(0, Math.min(r.samples.length - 1, i)); placeReviewPlane(); renderReview();
+  if (follow && r.segui !== false) { const p = r.samples[r.idx]; lookAt(p.lon, p.lat); }
 }
-$('review').addEventListener('input', e => { if (e.target.dataset.r === 'pos') reviewGo(Number(e.target.value)); });
+// riproduzione: il tempo del volo scorre «volte» più veloce del vero; la carta segue l'aereo ogni mezzo secondo
+function reviewPlay(on) {
+  const r = state.review; if (!r) return;
+  if (r.play) { cancelAnimationFrame(r.play.raf); r.play = null; }
+  const b = $('review').querySelector('[data-r="play"]');
+  if (b) { b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.textContent = on ? '❚❚ Pausa' : '▶ Riproduci'; }
+  if (!on) return;
+  if (r.idx >= r.samples.length - 1) r.idx = 0;
+  const play = r.play = { t: r.samples[r.idx].t, last: performance.now(), cam: 0, raf: 0 };
+  const step = now => {
+    if (r.play !== play || state.review !== r) return;
+    const st = playStep(play.t, now - play.last, r.volte, r.samples.at(-1).t); play.t = st.t; play.last = now;
+    const i = nearestIdx(r.samples, play.t), cam = now - play.cam > 500;
+    if (i !== r.idx) { if (cam) play.cam = now; reviewGo(i, cam); }
+    if (st.fine) { reviewPlay(false); return; }
+    play.raf = requestAnimationFrame(step);
+  };
+  play.raf = requestAnimationFrame(step);
+}
+$('review').addEventListener('change', e => {
+  const r = state.review; if (!r) return;
+  if (e.target.dataset.r === 'volte') r.volte = Number(e.target.value) || 30;
+  if (e.target.dataset.r === 'segui') r.segui = e.target.checked;
+});
+$('review').addEventListener('input', e => { if (e.target.dataset.r === 'pos') { reviewPlay(false); reviewGo(Number(e.target.value)); } });
 $('review').addEventListener('click', e => {
   const t = e.target.closest('[data-r]'); if (!t) return;
   const k = t.dataset.r, r = state.review;
-  if (k === 'close') { state.review = null; groups.review.clear(); dirty = true; delete $('review').dataset.n; renderReview(); }
+  if (k === 'play') reviewPlay(!r.play);
+  else if (k === 'log') { reviewPlay(false); reviewGo(nearestIdx(r.samples, r.log[Number(t.dataset.i)].t), true); }
+  else if (k === 'gap') { reviewPlay(false); reviewGo(r.gaps[Number(t.dataset.i)].i0, true); }
+  else if (k === 'close') { reviewPlay(false); state.review = null; groups.review.clear(); dirty = true; delete $('review').dataset.n; renderReview(); }
   else if (k === 'ep') { const ep = r.episodes[Number(t.dataset.i)]; reviewGo(ep.worstI); const p = r.samples[ep.worstI]; lookAt(p.lon, p.lat); }
   else if (k === 'chart') { const b = t.getBoundingClientRect(), S = r.series, tt = S[0].t + (S.at(-1).t - S[0].t) * Math.max(0, Math.min(1, (e.clientX - b.left - 30) / (b.width - 34)));
     let bi = 0; S.forEach((x, i) => { if (Math.abs(x.t - tt) < Math.abs(S[bi].t - tt)) bi = i; }); reviewGo(bi); }
 });
-$('reviewBtn').addEventListener('click', () => { if (state.review) { state.review = null; groups.review.clear(); dirty = true; delete $('review').dataset.n; renderReview(); } else startReview(); });
+$('reviewBtn').addEventListener('click', () => { if (state.review) { reviewPlay(false); state.review = null; groups.review.clear(); dirty = true; delete $('review').dataset.n; renderReview(); } else startReview(); });
 
 // ---------------------------------------------------------------- minimi personali (pannello «Pilota e aereo»)
 const MIN_FIELDS = { minCeil: 'ceilFt', minVis: 'visKm', minWind: 'windKt', minGust: 'gustKt', minXwind: 'xwindKt' };

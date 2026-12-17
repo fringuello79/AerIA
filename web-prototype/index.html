@@ -452,6 +452,13 @@ body.theme-night .checks .c-g { border-left-color: #7fe07a; } body.theme-night .
 /* «Sostieni AerIA»: cuore nella barra e finestra del sostegno volontario */
 .barbtn.heartbtn { width: auto; min-width: 58px; padding: 3px 8px 2px; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
 .gpstest [hidden] { display: none !important; }
+/* ripasso del volo (0.28.0): comandi di riproduzione e diario */
+.rvplay { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 4px 0 6px; }
+.rvplay select { height: 36px; } .rvplay .chk { display: inline-flex; align-items: center; gap: 6px; }
+.rvlog { display: grid; grid-template-columns: auto 1fr; gap: 8px; padding: 6px 8px; border-left: 3px solid var(--line); cursor: pointer; font-size: .92em; }
+.rvlog time { font-variant-numeric: tabular-nums; color: var(--muted); }
+.rvlog.crit { border-left-color: var(--crit); } .rvlog.warn { border-left-color: var(--warn); } .rvlog.gap { border-left-color: #64748b; }
+.rvlog:hover, .rvlog:focus-visible { background: color-mix(in srgb, var(--panel) 88%, var(--ink)); }
 .gpstest { border: 1px solid var(--line); border-radius: var(--r); padding: 10px; margin-bottom: 10px; display: flex; flex-direction: column; gap: 6px; }
 .gtlive { display: flex; flex-direction: column; gap: 4px; font-variant-numeric: tabular-nums; }
 .gtbar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; } .gtbar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .9s linear; }
@@ -620,7 +627,7 @@ body.view-fly .integ { display: flex; top: calc(var(--insth, 56px) + 10px); }
 /* un canvas non si allunga con top e bottom: l'altezza va scritta (e non vale la regola 100 % × 100 % della carta) */
 #view .vtape { height: calc(100% - var(--insth, 56px) - var(--integh, 36px) - 18px - var(--vb) - 8px); touch-action: manipulation; }
 #view .vtape { left: calc(var(--vl) + 8px); top: calc(var(--insth, 56px) + var(--integh, 36px) + 18px); bottom: calc(var(--vb) + 8px); width: 66px; z-index: 7; cursor: pointer; border-radius: 10px; }
-.vtape[hidden] { display: none; }
+.vtape[hidden] { display: none; } .vtape.stale { opacity: .4; }
 body:not(.view-fly) .vtape { display: none; }
 @media (max-width: 480px) { #view .vtape { width: 56px; } }
 @media (max-height: 520px) { #view .vtape { display: none; } }   /* telefono in orizzontale: non c'è altezza per leggerla */
