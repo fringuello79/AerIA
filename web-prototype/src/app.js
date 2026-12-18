@@ -1890,7 +1890,7 @@ function instValues(c) {
 }
 // ---------------------------------------------------------------- margine verticale (0.28.0, margine.js)
 // Striscia a sinistra della carta: terreno o ostacolo sotto, limite VDS o base dello spazio sopra, l'aereo in mezzo.
-// Un tocco apre la colonna d'aria del punto. Codice di fringuello79 di Avezzano.
+// Un tocco la legge per esteso. Codice di fringuello79 di Avezzano.
 function drawTape(p) {
   const cv = $('vtape');
   if (!cv) return;
@@ -1935,7 +1935,7 @@ function drawTape(p) {
   const corto = x => (x.length > 9 ? `${x.slice(0, 8)}…` : x);
   box(12, `▲ ${!p.above ? 'libero' : p.above.space ? corto(p.above.what) : 'limite VDS'}`, p.above ? `${num(p.above.clear)} ft` : '—', aLv);
   box(H - 12, `▼ ${p.below.space ? corto(p.below.what) : p.below.what}`, `${num(p.below.clear)} ft`, bLv);
-  cv.setAttribute('aria-label', `Margine verticale: ${t.below}; ${t.above}. Tocca per la colonna d'aria.`);
+  cv.setAttribute('aria-label', `Margine verticale: ${t.below}; ${t.above}. Tocca per leggerlo per esteso.`);
   cv.title = `${t.below} · ${t.above}`;
 }
 function renderInstruments(c) {
@@ -2010,7 +2010,7 @@ function flyTickBody() {
   // in zona del campo la quota prevista non scende sotto quella del campo. Margine e anticipo degli avvisi di terreno:
   // scelti dal pilota (alerts.js; predefiniti 300 ft, 150 ft per il VDS non avanzato, e 120 s)
   const tcfg = terrainAlertConfig(state.alertSet, pilot);
-  const la = lookahead({ pos: f.pos, trackDeg: f.trk, gsKt: f.gsKt, altFt: f.altFt, minutes: 5, stepSec: 10, pilot, qnh: qnh(), airspaces: checkAirspaces(), terrain, day: d, uncFt: unc, obstacles: state.feats?.obstacles || [], obstacleTopFt, vsFpm: airborne ? vsNow : 0,
+  const la = lookahead({ pos: f.pos, trackDeg: f.trk, gsKt: f.gsKt, altFt: f.altFt, minutes: 5, stepSec: 10, pilot, qnh: qnh(), airspaces: checkAirspaces(), terrain, day: d, uncFt: unc, obstacles: f.obstNear || state.feats?.obstacles || [], obstacleTopFt, vsFpm: airborne ? vsNow : 0,
     floorFt: nearField && nf ? nf.a.elevM * FT : -Infinity, warnAglFt: tcfg.warnAglFt, turnRateDps: airborne ? turnRate : 0, terrainWarnS: tcfg.warnS, terrainCritS: tcfg.critS, congestedReqFt: state.centri ? congestedReqAt : null });
   // A terra nessun avviso di terreno o ostacolo; vicino a un campo e sotto 1000 ft sul campo restano solo quelli gravi
   // (si è dentro il terreno o l'ostacolo), così decollo e atterraggio non suonano di continuo.
@@ -2177,6 +2177,9 @@ function slowFlightData() {
     const t = obstacleTopFt(o); if (!(t <= o6)) o6 = t;
   }
   f.vObstFt = o6;
+  // ostacoli entro 16 km (oltre 120 s di volo a 200 kt più 600 m): la previsione degli avvisi guarda solo questi.
+  // Con gli ostacoli da OpenStreetMap (0.28.0) sono 6000 nel pacchetto: prima li scorreva tutti a ogni posizione.
+  f.obstNear = (state.feats?.obstacles || []).filter(o => Math.abs(o.lat - f.pos.lat) < 0.15 && Math.abs(o.lon - f.pos.lon) < 0.2);
   const tHere = terrain.elevFt(f.pos.lon, f.pos.lat), pil = ui.pilot.value;
   f.vSpaces = airspacesAt(f.pos.lon, f.pos.lat, Number.isFinite(tHere) ? tHere : 0, checkAirspaces(), qnh())
     .map(x => ({ id: x.a.id, name: x.a.name, cat: category(x.a), need: f.acked?.has(x.a.id) ? 'nessuno' : entryRule(x.a, pil).need, lo: x.lo, hi: x.hi }));
@@ -2308,7 +2311,7 @@ function stopFly() {
   $('recenterBtn')?.setAttribute('aria-pressed', 'true');
   f.ph = newPhase(); f.alts = []; f.trks = []; f.extra = []; f.remindMsg = null; f.fixT = 0; f.seq = newNavSeq(); f.last = null;
   clearInterval(f.dog); f.dog = null; f.lost = false; f.acked = new Set(); f.gpsErr = 0; f.extFallback = false; f.watchCb = null;
-  f.around = []; f.near = []; f.emph = new Set(); f.dg = null; f.arr = null; f.c5 = undefined; f.bigAck = null; f.lostAckUntil = 0; f.exits = new Map(); f.safeHere = NaN; f.slowAt = 0; groups.around?.clear();
+  f.around = []; f.near = []; f.obstNear = null; f.emph = new Set(); f.dg = null; f.arr = null; f.c5 = undefined; f.bigAck = null; f.lostAckUntil = 0; f.exits = new Map(); f.safeHere = NaN; f.slowAt = 0; groups.around?.clear();
   if (f.fallbackWatch != null) { navigator.geolocation?.clearWatch(f.fallbackWatch); f.fallbackWatch = null; }
   $('instruments').classList.remove('stale'); $('vtape').classList.remove('stale'); renderIntegrity(); $('alertbig').style.display = 'none';
   setHazard(state.terrPlan, cruise()); setHazardAhead(null); f.gcal = null; syncNotams();
@@ -3031,7 +3034,7 @@ function buildWeather() {
 function renderWeather() {
   const box = $('wx');
   if (!box) return;
-  const w = state.wx, now = Date.now();
+  const w = state.wx;
   const head = `<div class="row"><button class="btn" type="button" id="wxBtn" ${state.wxBusy ? 'disabled' : ''}>${state.wxBusy ? 'Scarico…' : w ? 'Aggiorna' : 'Scarica METAR e TAF'}</button>
     <label class="btn" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="wxShowTmp" ${state.wxShow ? 'checked' : ''}> sulla carta</label></div>`;
   if (!w) { box.innerHTML = head + radarPanel() + forecastPanel() + (state.wxErr ? `<div class="warn warn"><b>METAR non disponibili</b>${esc(state.wxErr)}</div>` : '<p class="note">Serve la connessione. Osservazioni: Aviation Weather Center (NOAA), che ridistribuisce i bollettini ufficiali.</p>'); bindWx(); return; }
@@ -4315,6 +4318,7 @@ new ResizeObserver(() => { resize(); schedule('profile'); }).observe(view);
 new ResizeObserver(() => { document.querySelector('.main').style.setProperty('--insth', `${$('instruments').offsetHeight || 56}px`); fitMapCtl(); }).observe($('instruments'));
 // altezza del semaforo in volo (una o due righe): la striscia del margine verticale parte sotto (0.28.0)
 new ResizeObserver(() => document.querySelector('.main').style.setProperty('--integh', `${$('integ').offsetHeight || 36}px`)).observe($('integ'));
+$('vtape').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('vtape').click(); } });
 $('vtape').addEventListener('click', () => {
   const p = state.fly.vpic; if (!p) return;
   const t = marginTexts(p), dentro = p.inside.map(s => s.name).join(', ');

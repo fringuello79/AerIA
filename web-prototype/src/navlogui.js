@@ -2,7 +2,7 @@
 // Vista «Piano di volo»: modulo compilabile sul modello dell'Aeroclub dei Marsi, stampa, salvataggio, GPX.
 // Riceve dall'app solo funzioni e dati (ctx): nessun calcolo di sicurezza qui, solo presentazione.
 import { computeNavlog, alternateLeg, fuelPlan, weightBalance, planChecks, planToJson, planFromJson, routeToGpx, routeFromGpx, routeName,
-  msaForLeg, decl, decimalYear, fmtHM, clock, FORM_ACM, REFERENCE_AIRCRAFT, KMH_PER_KT } from './navlog.js';
+  msaForLeg, decl, decimalYear, fmtHM, clock, REFERENCE_AIRCRAFT, KMH_PER_KT } from './navlog.js';
 import { VERSION } from './version.js';
 import { profileTimes, eventMin } from './vprofile.js';
 
@@ -91,10 +91,9 @@ function climbTable(ctx, nav, st, esc) {
 
 export function renderNavlog(root, ctx) {
   const { nl, esc } = ctx, st = nl.st;
-  const { ac, route, year, fields, alt, unit, plan, env, nav, altLeg, altManual, reserveL, fuel, fuelOnBoard, wb, checks, dep, dest } = computePlan(ctx);
+  const { ac, route, fields, unit, plan, nav, altLeg, fuel, fuelOnBoard, wb, checks, dep, dest } = computePlan(ctx);
   const wxDep = route.length ? ctx.wxNear(route[0]) : null, wxDest = route.length > 1 ? ctx.wxNear(route.at(-1)) : null;
   const sp = kt => (unit === 'kmh' ? n0(kt * KMH_PER_KT) : n0(kt)), spU = unit === 'kmh' ? 'km/h' : 'kt';
-  const v = (o, k, d) => esc(o[k] ?? d ?? '');
   const inp = (path, val, attrs = '') => `<input data-p="${path}" value="${esc(val ?? '')}" ${attrs}>`;
   const result = { nav, fuel, wb, checks, altLeg, ac, dep, dest, fuelOnBoard };
 

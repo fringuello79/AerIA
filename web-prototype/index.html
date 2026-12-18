@@ -628,11 +628,14 @@ body.view-fly .flybar { display: flex; }
   padding: 6px 12px; min-height: 36px; border-radius: 18px; background: rgba(12, 18, 24, .9); color: #e8eef3; font: 600 var(--fs-m)/1.1 var(--font); cursor: pointer; }
 body.view-fly .integ { display: flex; top: calc(var(--insth, 56px) + 10px); }
 /* margine verticale (0.28.0): sotto il semaforo, sopra la striscia del volo */
-/* un canvas non si allunga con top e bottom: l'altezza va scritta (e non vale la regola 100 % × 100 % della carta) */
-#view .vtape { height: calc(100% - var(--insth, 56px) - var(--integh, 36px) - 18px - var(--vb) - 8px); touch-action: manipulation; }
-#view .vtape { left: calc(var(--vl) + 8px); top: calc(var(--insth, 56px) + var(--integh, 36px) + 18px); bottom: calc(var(--vb) + 8px); width: 66px; z-index: 7; cursor: pointer; border-radius: 10px; }
-.vtape[hidden] { display: none; } .vtape.stale { opacity: .4; }
-body:not(.view-fly) .vtape { display: none; }
+#view .vtape { --vtt: calc(var(--insth, 56px) + var(--integh, 36px) + 18px); --vtb: calc(var(--vb) + 8px);
+  left: calc(var(--vl) + 8px); top: var(--vtt); width: 66px; height: calc(100% - var(--vtt) - var(--vtb)); z-index: 7; cursor: pointer; border-radius: 10px; touch-action: manipulation; }
+/* comandi della carta in riga in basso (fitMapCtl): la striscia si ferma sopra la riga */
+body.ctl-row #view .vtape { --vtb: calc(var(--vb) + 60px); }
+/* un canvas non si allunga con top e bottom: l'altezza è scritta; e la regola «#view canvas» (display: block) va battuta
+   con la stessa forza, sia per [hidden] sia fuori dalla vista Volo */
+#view .vtape[hidden], body:not(.view-fly) #view .vtape { display: none; }
+#view .vtape.stale { opacity: .4; }
 @media (max-width: 480px) { #view .vtape { width: 56px; } }
 @media (max-height: 520px) { #view .vtape { display: none; } }   /* telefono in orizzontale: non c'è altezza per leggerla */
 body.view-fly .alertbig { top: calc(var(--insth, 56px) + 56px); }

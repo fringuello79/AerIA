@@ -11,7 +11,7 @@ Aggiornato all'8 novembre 2026.
 | NOTAM e PIB (Italia) | ENAV Self Briefing | Email a selfbriefing@enav.it da inviare |
 | NOTAM ed EAD (Europa) | EUROCONTROL EAD Pro (con contratto) | Da valutare; EAD Basic non è per uso operativo |
 | Attivazione aree (AUP/UUP) | EUROCONTROL NM B2B | Accesso soggetto ad accordo |
-| Ostacoli | AIP ENR 5.4 (solo ostacoli ≥ 100 m) | Serve fonte per ostacoli bassi (cavi, tralicci) |
+| Ostacoli | AIP ENR 5.4 (solo ostacoli ≥ 100 m) | Per ora OpenStreetMap (0.28.0); serve fonte per ostacoli bassi (cavi, tralicci) |
 | Meteo METAR/TAF | aviationweather.gov Data API | Gratuita, max 100 richieste/min |
 
 ## Fonti usate ora nel prototipo
@@ -124,6 +124,29 @@ contratti e con dato ufficiale; la lettura automatica da un servizio resta in at
   `main`, pubblica una versione di soli dati (0.27.0 → 0.27.1, `tools/versione_dati.mjs`) e i tablet la ricevono con
   l'aggiornamento automatico. Prima i dati nuovi non arrivavano ai tablet senza una versione nuova dell'app, e dal
   13/11 al 10/12/2026 nessun aggiornamento è stato accettato (gli ostacoli troncati bloccavano tutto).
+- Dalla 0.27.3 nessuna zona diventa più piccola o sparisce da sola: confine ristretto (oltre l'1 % della superficie),
+  tetto più basso, base più alta o zona tolta restano come prima e finiscono nella scheda da verificare con l'AIP
+  (`tools/accetta_dati.py --non-restringere`). Caso del 6/12/2026: LI-P28 Fermo, LI-P15 Ravenna e LI-P216 San Severo
+  passati da un cerchio di 0,5 NM (AIP ENR 5.1) a quadrilateri inscritti da 0,41 NM.
+
+## Ostacoli da OpenStreetMap (0.28.0)
+
+Gli ostacoli di openAIP sono importati da OpenStreetMap; dall'11/12/2026 l'export openAIP Italia ne ha persi il 79 %
+di ogni tipo, anche alti (ripetitore Rai Way di Borgo Tossignano 269 m). Dalla 0.28.0 il workflow «Dati aeronautici»
+li prende direttamente da OpenStreetMap con Overpass (`tools/make_ostacoli.py`, licenza **ODbL 1.0**, «© OpenStreetMap
+contributors»; il pacchetto degli ostacoli è un database derivato e resta sotto ODbL).
+
+- Entrano sempre le pale eoliche (`power=generator` + `generator:source=wind`); tralicci, torri, antenne e ciminiere
+  solo con l'altezza scritta e di almeno 30 m, gli edifici di almeno 60 m. Senza altezza un'antenna diventerebbe di
+  300 m (ipotesi prudente del programma, `features.js`): migliaia di avvisi falsi per antenne di pochi metri.
+- Altezza: `height`; per le pale senza `height`, altezza del mozzo più metà del diametro del rotore. Piede: terreno del
+  pacchetto (Copernicus GLO-30, massimo del blocco di 3", un po' alto, quindi prudente).
+- Unione prudente con gli ostacoli di prima: entro 40 m sono lo stesso ostacolo (resta il dato di prima, l'altezza da
+  OpenStreetMap solo se mancava o era più bassa); quelli non più in OpenStreetMap restano e si contano nella scheda.
+- Se Overpass risponde con meno di 1500 pale eoliche (risposta troncata) gli ostacoli non si aggiornano.
+- Prova del 18/12/2026 (workflow a secco): 5846 ostacoli nel riquadro (5417 pale eoliche, 296 torri o antenne,
+  105 edifici, 28 ciminiere); pacchetto da 3885 a 5974 ostacoli, 2089 nuovi, 59 con l'altezza presa da OpenStreetMap,
+  171 di prima non più in OpenStreetMap (tenuti).
 
 ## Centri abitati (0.27.0)
 

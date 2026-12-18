@@ -174,6 +174,8 @@ def main():
     fm.setdefault("downloadedBy", {})["obstacles"] = oggi
     fm["obstaclesSource"] = {"source": "OpenStreetMap (Overpass API)", "downloaded": oggi, "license": "ODbL 1.0",
                              "attribution": "Ostacoli: © OpenStreetMap contributors (ODbL)", "tool": "tools/make_ostacoli.py"}
+    if fm.get("attribution"):
+        fm["attribution"] = fm["attribution"].replace("Ostacoli: openAIP, dati © OpenStreetMap contributors (ODbL)", "Ostacoli: © OpenStreetMap contributors (ODbL)")
     (cart / "pack.json").write_text(json.dumps(pack, ensure_ascii=False, indent=2))
     tipi = {}
     for o in nuovi:

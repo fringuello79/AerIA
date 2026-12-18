@@ -3,7 +3,7 @@
 // L'altimetro assume l'atmosfera standard ISA. Con aria più fredda della standard la quota vera è più bassa
 // di quella indicata (il caso pericoloso in montagna), con aria più calda è più alta.
 // Qui la quota vera si ricava dalle quote geopotenziali dei livelli di pressione del modello ICON-2I.
-import { FT, distM } from './geo.js';
+import { FT } from './geo.js';
 import { LEVELS, nearestPoint } from './forecast.js';
 
 const T0 = 288.15, LAPSE = 0.0065, EXP = 5.25588; // ISA: g·M/(R·L)
