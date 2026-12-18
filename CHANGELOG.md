@@ -8,10 +8,36 @@ Ogni versione indica il commit da cui è stata creata. Il repository pubblico `f
 0.20.0 (8/11/2026) da un solo commit: le versioni precedenti restano descritte qui, senza commit né pagina di rilascio. Il workflow «App Android» crea in automatico l'etichetta
 (tag) `vX.Y.Z` su quel commit e, per la versione più recente, la pagina di rilascio su GitHub con l'APK.
 
-## [0.27.3] - 2026-12-18
+## [0.28.0] - 2026-12-18
 
-Dati che non diventano mai meno prudenti da soli, prova del GPS del tablet e collaudo su tablet. Richiesta di Ale del
-17/12: «Procedi con gli aggiornamenti subito! Sul tablet GPS pessimo, non so se dipenda dal tablet».
+Tre idee scelte da Ale il 18/12 (ostacoli da OpenStreetMap, margine verticale, ripasso del volo), la consulenza
+multidisciplinare che ne è seguita e il lavoro preparato come 0.27.3 e mai pubblicato (dati che non diventano meno
+prudenti da soli, prova del GPS, tablet in verticale, contrasto). Prove: 290 test (20 nuovi), controllo
+dell'impaginazione su 8 misure (telefoni e tablet) × 19 stati senza difetti, tutte le prove in Chrome, banco degli
+avvisi 8/8, controllo di accessibilità, lint senza avvisi.
+
+- **Ostacoli direttamente da OpenStreetMap** (`tools/make_ostacoli.py`, nel workflow «Dati aeronautici»). openAIP li
+  importa da lì e dall'11/12 ne perdeva il 79 %. Entrano le pale eoliche e torri, antenne, ciminiere (almeno 30 m) ed
+  edifici (almeno 60 m) con l'altezza scritta; piede dal terreno del pacchetto; unione prudente (nessun ostacolo di
+  prima sparisce). Prova a secco del 18/12: 5846 nel riquadro, pacchetto da 3885 a 5974. Licenza ODbL dichiarata.
+  Nuova opzione «Solo prova» del workflow: scarica e confronta senza aprire ramo né segnalazione.
+- **Margine verticale in volo** (`margine.js`): striscia a sinistra della carta con lo spazio libero sotto (terreno,
+  ostacolo più alto entro 600 m, tetto di un'area protetta) e sopra (limite VDS, base dello spazio da non toccare), le
+  fasce degli spazi sulla verticale e l'aereo verde, giallo o rosso. Un tocco la legge per esteso; si spegne in
+  Impostazioni → Avvisi in volo.
+- **Ripasso del volo** (`diario.js`): «Riproduci» fa ripercorrere il volo in 3D da 10 a 120 volte più veloce, con la
+  carta che segue l'aereo; il diario elenca con l'ora UTC ogni avviso mostrato o detto in volo e la posizione persa e
+  ritrovata; i buchi della posizione sono tratti grigi (azzurri se recuperati) su traccia e grafico. Un tocco su una
+  voce porta l'aereo a quel momento.
+- **Scala tipografica**: sei corpi in px e sette rapporti in em al posto di 45 valori sparsi; corpi diversi per vista da
+  14–18 a 10–13, nessun testo sotto gli 11 px. Sommari alti almeno 32 px (prima «Dati dell'aereo» era di 20 px).
+- **Prestazioni**: la previsione degli avvisi guarda solo gli ostacoli entro 16 km (oltre 120 s a 200 kt), non tutti
+  i 6000 del pacchetto a ogni posizione.
+- **Nota dei rilasci di soli dati** onesta: dice con quale workflow sono stati accettati, non che sono stati
+  confrontati con l'AIP (la 0.27.2 lo diceva senza che fosse vero per tutte le voci).
+
+### Dalla 0.27.3 (non pubblicata), richiesta di Ale del 17/12: «Procedi con gli aggiornamenti subito! Sul tablet GPS pessimo, non so se dipenda dal tablet»
+
 
 - **Zone mai più piccole senza l'AIP.** Il workflow «Dati aeronautici» lascia come prima ogni zona che la fonte toglie
   o restringe (confine più piccolo, tetto più basso, base più alta) e la elenca nella scheda da verificare
