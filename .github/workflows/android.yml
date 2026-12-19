@@ -5,6 +5,10 @@ name: App Android
 on:
   push:
     branches: [main]
+    # una modifica della sola pagina di presentazione non ricompila l'APK
+    paths-ignore:
+      - sito/**
+      - .github/workflows/sito.yml
   workflow_dispatch:
   workflow_run:
     # dopo un nuovo pacchetto di terreno e dopo una versione di soli dati (0.27.0): i push del workflow con il token
