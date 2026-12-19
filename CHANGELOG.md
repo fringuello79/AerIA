@@ -8,7 +8,7 @@ Ogni versione indica il commit da cui è stata creata. Il repository pubblico `f
 0.20.0 (8/11/2026) da un solo commit: le versioni precedenti restano descritte qui, senza commit né pagina di rilascio. Il workflow «App Android» crea in automatico l'etichetta
 (tag) `vX.Y.Z` su quel commit e, per la versione più recente, la pagina di rilascio su GitHub con l'APK.
 
-## [0.28.0] - 2026-12-18
+## [0.28.0] - 2026-12-19
 
 Tre idee scelte da Ale il 18/12 (ostacoli da OpenStreetMap, margine verticale, ripasso del volo), la consulenza
 multidisciplinare che ne è seguita e il lavoro preparato come 0.27.3 e mai pubblicato (dati che non diventano meno
@@ -35,6 +35,26 @@ avvisi 8/8, controllo di accessibilità, lint senza avvisi.
   i 6000 del pacchetto a ogni posizione.
 - **Nota dei rilasci di soli dati** onesta: dice con quale workflow sono stati accettati, non che sono stati
   confrontati con l'AIP (la 0.27.2 lo diceva senza che fosse vero per tutte le voci).
+
+### Controllo generale prima della pubblicazione (19/12)
+
+Revisione indipendente del codice nuovo, con prove a valori attesi; corretti tutti i rilievi:
+- **Prova del GPS**: se durante la prova si avviava il volo, alla fine la prova spegneva il GPS del volo. Ora il GPS
+  si spegne solo se il volo non lo usa. La prova «insieme al volo» vale solo col GPS del tablet (non con uno strumento
+  esterno) e si interrompe se il volo viene fermato, invece di contare come perfetti i secondi senza posizione. La
+  precisione non dichiarata non fa più «scarso»; posizione continua ma larga ha un consiglio suo.
+- **Margine verticale**: il tetto di una zona sotto l'aereo nascondeva il terreno o l'ostacolo vicini (verde invece di
+  rosso). Ora terreno, ostacolo e zone hanno ciascuno il suo livello e la striscia mostra il peggiore. Dall'ostacolo
+  l'attenzione scatta sotto 500 ft, come l'avviso in rotta; a pochi piedi sopra il tetto di una zona vietata è
+  attenzione, come sotto una base. Ogni numero ha il colore del suo lato; il terreno si disegna sempre; con la
+  posizione persa la striscia sparisce; testi a 11 px.
+- **Ostacoli da OpenStreetMap**: punta delle pale = il più alto fra `height` e mozzo + metà rotore; mozzo senza rotore o
+  meno di 30 m → altezza ignota (200 m prudenti). Gli ostacoli nuovi dell'export openAIP non si perdono più. Overpass:
+  risposte parziali (`remark`) scartate, tempi ridotti e passo limitato a 12 minuti, perché un Overpass lento non faccia
+  saltare l'aggiornamento della settimana.
+- **Ripasso**: con la simulazione accelerata non compaiono più buchi falsi; i tratti recuperati mostrano la durata vera.
+- **Spazi tenuti come prima**: la scheda dice anche quando la zona ristretta aveva i limiti verticali cambiati.
+- 7 test nuovi (297 in tutto).
 
 ### Dalla 0.27.3 (non pubblicata), richiesta di Ale del 17/12: «Procedi con gli aggiornamenti subito! Sul tablet GPS pessimo, non so se dipenda dal tablet»
 

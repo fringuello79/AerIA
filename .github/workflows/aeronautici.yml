@@ -35,7 +35,7 @@ concurrency:
 jobs:
   openaip:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -66,7 +66,8 @@ jobs:
           OPENAIP_DATE=$(date -u +%Y-%m-%d) python3 tools/make_centro.py
           # ostacoli dalla fonte, OpenStreetMap (0.28.0): unione prudente con quelli di prima; se Overpass non risponde
           # bene restano quelli dell'export openAIP e il controllo del calo anomalo decide come prima
-          if ! python3 tools/make_ostacoli.py web-prototype/data/centro --base /tmp/vecchio --rapporto /tmp/ostacoli.md; then
+          # al massimo 12 minuti, perché un Overpass lento non faccia scadere tutto il lavoro della settimana
+          if ! timeout 720 python3 tools/make_ostacoli.py web-prototype/data/centro --base /tmp/vecchio --rapporto /tmp/ostacoli.md; then
             echo "::warning::Ostacoli da OpenStreetMap non aggiornati"; echo "Ostacoli da OpenStreetMap: non aggiornati questa settimana." > /tmp/ostacoli.md
           fi
           # mai più piccole senza l'AIP (0.27.3): zone tolte o ristrette dalla fonte restano come prima, in elenco

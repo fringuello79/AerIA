@@ -23,8 +23,11 @@ test('buchi della traccia: salti di tempo e tratti recuperati', () => {
   const s = [0, 5, 10, 30, 35, 40, 45].map(x => ({ t: x * 1000 }));
   s[4].rec = true; s[5].rec = true;
   const g = trackGaps(s);
-  assert.deepEqual(g.map(x => [x.kind, x.durS]), [['buco', 20], ['recuperato', 5]]);
+  // recuperato: dall'ultimo punto ricevuto (30 s) all'ultimo recuperato (40 s)
+  assert.deepEqual(g.map(x => [x.kind, x.durS]), [['buco', 20], ['recuperato', 10]]);
   assert.equal(trackGaps([0, 5, 10].map(x => ({ t: x * 1000 }))).length, 0);
+  // simulazione accelerata: punti a 16 s simulati l'uno dall'altro, nessun buco (controllo generale 0.28.0)
+  assert.equal(trackGaps(Array.from({ length: 50 }, (_, i) => ({ t: i * 16000, src: 'sim' }))).length, 0);
 });
 
 test('punto più vicino nel tempo e riproduzione accelerata', () => {

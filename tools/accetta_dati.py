@@ -102,6 +102,9 @@ def non_restringere(old_fc, new_fc, soglia=0.01):
         lost = lost_fraction(o["geometry"], f["geometry"])
         if lost > soglia:
             why.insert(0, f"confine più piccolo (fuori {round(lost * 100)} % della zona di prima)")
+            # la nuova forse ha anche limiti più larghi: si tiene la vecchia per intero, e la scheda lo dice
+            if any(_ft(f["properties"].get(k)) != _ft(o["properties"].get(k)) for k in ("upperLimit", "lowerLimit")):
+                why.append("anche i limiti verticali sono cambiati: tenuti quelli di prima, da confrontare con l'AIP")
         if why:
             held.append((o["properties"].get("name"), "; ".join(why)))
             out.append(o)

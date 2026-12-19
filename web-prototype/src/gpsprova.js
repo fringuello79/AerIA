@@ -63,22 +63,27 @@ export function gpsTestVerdict(samples, info = {}) {
     precM: mediana(W.map(s => s.prec)), usati: mediana(W.map(s => s.usati)), visti: mediana(W.map(s => s.visti)),
     cn0: mediana(W.map(s => s.cn0)), sistemi: mediana(W.map(s => s.sistemi)),
   };
-  const B = SOGLIE.buono, U = SOGLIE.sufficiente, sat = Number.isFinite(n.usati);
-  const buono = n.continuita >= B.continuita && n.pause <= B.pause && n.precM <= B.precM && (!sat || n.usati >= B.usati);
-  const suff = n.continuita >= U.continuita && n.pausaMaxS <= U.pausaMaxS && n.precM <= U.precM && (!sat || n.usati >= U.usati);
+  const B = SOGLIE.buono, U = SOGLIE.sufficiente, sat = Number.isFinite(n.usati), pr = Number.isFinite(n.precM);
+  const buono = n.continuita >= B.continuita && n.pause <= B.pause && (!pr || n.precM <= B.precM) && (!sat || n.usati >= B.usati);
+  const suff = n.continuita >= U.continuita && n.pausaMaxS <= U.pausaMaxS && (!pr || n.precM <= U.precM) && (!sat || n.usati >= U.usati);
   const lvl = buono ? 'buono' : suff ? 'sufficiente' : 'scarso';
   const righe = [
     `Posizione continua per il ${fmt(n.continuita * 100)} % del tempo${n.pause ? `, ${n.pause} ${n.pause === 1 ? 'interruzione' : 'interruzioni'} (la più lunga ${fmt(n.pausaMaxS)} s)` : ', nessuna interruzione'}.`,
-    `Precisione dichiarata: ${fmt(n.precM)} m (mediana).`,
+    pr ? `Precisione dichiarata: ${fmt(n.precM)} m (mediana).` : 'Precisione: dato non disponibile.',
     sat ? `Satelliti usati: ${fmt(n.usati)} su ${fmt(n.visti)} visti${Number.isFinite(n.sistemi) && n.sistemi > 0 ? `, ${fmt(n.sistemi)} ${n.sistemi === 1 ? 'sistema' : 'sistemi'} (GPS, Galileo…)` : ''}.` : 'Satelliti: dato non disponibile (serve l’app Android).',
     Number.isFinite(n.cn0) ? `Forza del segnale: ${fmt(n.cn0)} dB-Hz (media dei 4 satelliti più forti).` : '',
     `Prima posizione dopo ${fmt(ttff)} s.`,
   ].filter(Boolean);
   const debole = Number.isFinite(n.cn0) && n.cn0 < SOGLIE.segnaleDebole;
+  // scarso solo per la precisione (posizione continua ma larga): il consiglio è diverso da quello delle interruzioni
+  const soloPrec = lvl === 'scarso' && n.continuita >= U.continuita && n.pausaMaxS <= U.pausaMaxS && pr && n.precM > U.precM;
   let consiglio;
   if (lvl === 'buono') consiglio = luogo === 'aperto'
     ? 'Il GPS del tablet funziona bene. Se in volo va e viene, il problema è la posizione nell’aereo: fai la prova anche nell’aereo, al posto di volo.'
     : 'Nell’aereo, in questa posizione, il GPS riceve bene.';
+  else if (soloPrec && !debole) consiglio = luogo === 'aperto'
+    ? 'La posizione è continua ma poco precisa: aspetta qualche minuto in più all’aperto e ripeti la prova. Se resta larga, il ricevitore del tablet è debole: meglio un GPS esterno Bluetooth.'
+    : 'La posizione è continua ma poco precisa in questo punto: spostalo vicino al parabrezza o alla capottina e confronta con la prova all’aperto.';
   else if (luogo === 'aperto') consiglio = debole
     ? 'Il segnale arriva debole anche all’aperto: è il ricevitore (o l’antenna) del tablet. Per volare tranquilli serve un GPS esterno Bluetooth (Impostazioni → Strumenti esterni).'
     : lvl === 'sufficiente'

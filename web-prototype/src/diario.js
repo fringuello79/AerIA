@@ -33,6 +33,8 @@ export function trackGaps(samples, minS = BUCO_S) {
   const out = [];
   for (let i = 1; i < samples.length; i++) {
     const dt = (samples[i].t - samples[i - 1].t) / 1000;
+    // simulazione: i punti sono a passo di tempo simulato (fino a 16× il reale), non sono buchi della posizione
+    if (samples[i].src === 'sim' || samples[i - 1].src === 'sim') continue;
     if (dt > minS + 0.5 && !(samples[i].rec && samples[i - 1].rec)) out.push({ i0: i - 1, i1: i, t0: samples[i - 1].t, t1: samples[i].t, durS: Math.round(dt), kind: 'buco' });
   }
   // tratti recuperati: contigui
@@ -40,7 +42,8 @@ export function trackGaps(samples, minS = BUCO_S) {
   for (let i = 0; i <= samples.length; i++) {
     const r = i < samples.length && samples[i].rec;
     if (r && a < 0) a = i;
-    if (!r && a >= 0) { out.push({ i0: a, i1: i - 1, t0: samples[a].t, t1: samples[i - 1].t, durS: Math.round((samples[i - 1].t - samples[a].t) / 1000), kind: 'recuperato' }); a = -1; }
+    // durata: dall'ultimo punto ricevuto prima del tratto all'ultimo recuperato (il tempo in cui l'app non riceveva)
+    if (!r && a >= 0) { const s0 = a > 0 ? a - 1 : a; out.push({ i0: s0, i1: i - 1, t0: samples[s0].t, t1: samples[i - 1].t, durS: Math.round((samples[i - 1].t - samples[s0].t) / 1000), kind: 'recuperato' }); a = -1; }
   }
   return out.sort((x, y) => x.t0 - y.t0);
 }

@@ -64,3 +64,35 @@ test('OpenStreetMap: risposta troncata (poche pale) → niente scritto, errore',
   assert.match(r.stderr, /risposta incompleta/);
   assert.equal(readFileSync(join(c, 'features.json'), 'utf8'), prima);
 });
+
+// Controllo generale 0.28.0 (19/12): punta delle pale prudente, ostacoli nuovi di openAIP non persi
+test('pale: punta = il più alto fra height e mozzo + rotore/2; mozzo senza rotore o meno di 30 m → ignota', { skip: !PY }, () => {
+  const { d, c } = pacchetto();
+  const w = (lon, extra) => el(lon, 42.7, { power: 'generator', 'generator:source': 'wind', ...extra });
+  writeFileSync(join(d, 'osm.json'), JSON.stringify({ elements: [
+    w(13.70, { height: '80', 'generator:hub_height': '80', 'rotor:diameter': '90' }),   // 80 + 45 = 125
+    w(13.71, { 'generator:hub_height': '100' }),                                          // senza rotore: ignota
+    w(13.72, { height: '0' }),                                                            // sbagliata: ignota
+    w(13.73, { height: '1.200' }),                                                        // 1,2 m: ignota
+  ] }));
+  const r = spawnSync('python3', ['tools/make_ostacoli.py', c, '--base', c, '--osm', join(d, 'osm.json'), '--min-pale', '2'], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const o = JSON.parse(readFileSync(join(c, 'features.json'), 'utf8')).obstacles, h = lon => o.find(x => x.lon === lon).heightM;
+  assert.equal(h(13.70), 125); assert.equal(h(13.71), null); assert.equal(h(13.72), null); assert.equal(h(13.73), null);
+});
+
+test('ostacoli appena rigenerati da openAIP: entrano insieme a quelli di prima e di OpenStreetMap', { skip: !PY }, () => {
+  const { d, c } = pacchetto();
+  const v = join(d, 'vecchio'); mkdirSync(v);
+  writeFileSync(join(v, 'features.json'), readFileSync(join(c, 'features.json')));     // il pacchetto di prima
+  const f = JSON.parse(readFileSync(join(c, 'features.json'), 'utf8'));
+  f.obstacles = [{ lon: 13.3, lat: 42.3, elevM: 650, heightM: 70, kind: 'torre o antenna', name: 'NUOVA OPENAIP PROVA' }];
+  writeFileSync(join(c, 'features.json'), JSON.stringify(f));                           // l'export openAIP di oggi
+  writeFileSync(join(d, 'osm.json'), JSON.stringify({ elements: [el(13.7, 42.7, { power: 'generator', 'generator:source': 'wind' })] }));
+  const r = spawnSync('python3', ['tools/make_ostacoli.py', c, '--base', v, '--osm', join(d, 'osm.json'), '--min-pale', '1', '--rapporto', join(d, 'r.md')], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const o = JSON.parse(readFileSync(join(c, 'features.json'), 'utf8')).obstacles;
+  assert.equal(o.length, 4);                                                            // 2 di prima + 1 openAIP + 1 OSM
+  assert.equal(o.find(x => x.name === 'NUOVA OPENAIP PROVA').elevM, 650);               // piede di openAIP tenuto
+  assert.match(readFileSync(join(d, 'r.md'), 'utf8'), /prima 2, dopo 4: 1 nuovi da openAIP, 1 nuovi da OpenStreetMap/);
+});

@@ -55,3 +55,32 @@ test('scala: l’aereo e il pavimento dentro, almeno 1500 ft, al massimo 8000', 
   assert.ok(t.hi - t.lo >= 1500 && t.lo <= 2600);
   assert.equal(verticalPicture({ altFt: NaN, terrFt: 100 }), null);
 });
+
+// Casi del controllo generale 0.28.0 (19/12): una zona sotto l'aereo non deve nascondere terreno o ostacolo vicini
+test('tetto di una zona sotto l’aereo: terreno e ostacolo contano lo stesso', () => {
+  // ostacolo a 1400 ft, tetto di una vietata a 1500, aereo a 1550, margine 300: 150 ft dall'ostacolo → grave
+  const o = verticalPicture({ altFt: 1550, terrFt: 900, obstFt: 1400, marginFt: 300,
+    spaces: [{ name: 'LI-P PROVA', cat: 'P', need: 'vietato', lo: 900, hi: 1500 }] });
+  assert.equal(o.lvl, 'crit'); assert.equal(o.below.what, 'ostacolo'); assert.equal(o.below.lvl, 'crit');
+  // parco con tetto a 100 ft dal suolo, aereo a 150 ft dal suolo → grave per il terreno
+  const t = verticalPicture({ altFt: 1150, terrFt: 1000, marginFt: 300,
+    spaces: [{ name: 'PARCO PROVA', cat: 'PARK', need: 'evitare', lo: 1000, hi: 1100 }] });
+  assert.equal(t.lvl, 'crit'); assert.equal(t.below.what, 'terreno');
+  // 10 ft sopra il tetto di una vietata, terreno lontano: attenzione, come 10 ft sotto una base
+  const v = verticalPicture({ altFt: 5010, terrFt: 1000, marginFt: 300,
+    spaces: [{ name: 'LI-P PROVA', cat: 'P', need: 'vietato', lo: 1000, hi: 5000 }] });
+  assert.equal(v.lvl, 'warn'); assert.equal(v.below.what, 'LI-P PROVA'); assert.equal(v.below.clear, 10);
+});
+
+test('ostacolo: attenzione sotto 500 ft come l’avviso in rotta, anche col margine basso del VDS basico', () => {
+  assert.equal(verticalPicture({ altFt: 2360, terrFt: 1000, obstFt: 2000, marginFt: 150 }).lvl, 'warn');  // 360 < 500
+  assert.equal(verticalPicture({ altFt: 2520, terrFt: 1000, obstFt: 2000, marginFt: 150 }).lvl, 'ok');    // 520
+  assert.equal(verticalPicture({ altFt: 2100, terrFt: 1000, obstFt: 2000, marginFt: 150 }).lvl, 'crit');  // 100 < 150
+});
+
+test('ogni lato ha il suo livello: limite VDS superato e terreno basso insieme', () => {
+  const p = verticalPicture({ altFt: 2200, terrFt: 2000, vdsLimFt: 2150, marginFt: 300 });
+  assert.equal(p.above.lvl, 'crit'); assert.equal(p.below.lvl, 'crit'); assert.equal(p.lvl, 'crit');
+  const q = verticalPicture({ altFt: 4000, terrFt: 1000, vdsLimFt: 3900, marginFt: 300 });
+  assert.equal(q.above.lvl, 'crit'); assert.equal(q.below.lvl, 'ok');
+});

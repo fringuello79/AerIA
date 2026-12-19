@@ -636,6 +636,7 @@ body.ctl-row #view .vtape { --vtb: calc(var(--vb) + 60px); }
    con la stessa forza, sia per [hidden] sia fuori dalla vista Volo */
 #view .vtape[hidden], body:not(.view-fly) #view .vtape { display: none; }
 #view .vtape.stale { opacity: .4; }
+#view .vtape.lost { display: none; }   /* posizione persa: niente numeri vecchi */
 @media (max-width: 480px) { #view .vtape { width: 56px; } }
 @media (max-height: 520px) { #view .vtape { display: none; } }   /* telefono in orizzontale: non c'è altezza per leggerla */
 body.view-fly .alertbig { top: calc(var(--insth, 56px) + 56px); }

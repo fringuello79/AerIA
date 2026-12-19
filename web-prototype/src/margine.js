@@ -7,6 +7,8 @@
 // Non sostituisce gli avvisi (rules.js), che guardano avanti lungo la rotta: qui c'è solo la verticale del punto.
 
 export const WARN_EXTRA_FT = 200;     // sotto il margine dal terreno + 200 ft: attenzione; sotto il margine: grave
+export const OBST_WARN_FT = 500;     // dall'ostacolo attenzione sotto 500 ft, come l'avviso di rules.js (lookahead)
+const RANK = { ok: 0, warn: 1, crit: 2 };
 
 // spaces: spazi che contengono la posizione in pianta, ciascuno { name, cat, need, lo, hi } con lo/hi in ft AMSL già
 // calcolati col terreno del punto (airspace.js limitFt). need come in entryRule: 'nessuno' non conta.
@@ -15,34 +17,33 @@ export const WARN_EXTRA_FT = 200;     // sotto il margine dal terreno + 200 ft: 
 export function verticalPicture({ altFt, terrFt, obstFt = NaN, vdsLimFt = NaN, spaces = [], marginFt = 300, airborne = true }) {
   if (!Number.isFinite(altFt) || !Number.isFinite(terrFt)) return null;
   const S = spaces.filter(s => s && s.need !== 'nessuno' && Number.isFinite(s.lo) && Number.isFinite(s.hi) && s.hi > s.lo);
-  // sotto: il più alto fra terreno, ostacolo e tetto delle zone da non toccare che stanno sotto l'aereo
-  let below = { ft: terrFt, what: 'terreno' };
-  if (Number.isFinite(obstFt) && obstFt > below.ft) below = { ft: obstFt, what: 'ostacolo' };
-  for (const s of S) {
-    if (s.hi <= altFt && ['P', 'R', 'PARK'].includes(s.cat) && s.hi > below.ft) below = { ft: s.hi, what: s.name, cat: s.cat, space: true };
-  }
-  below.clear = altFt - below.ft;
+  // sotto: terreno, ostacolo e tetto delle zone da non toccare che stanno sotto l'aereo, ciascuno con il suo livello.
+  // Si mostra quello col livello peggiore e, a pari livello, il più alto: così una zona sotto l'aereo non nasconde mai
+  // un ostacolo o un terreno troppo vicini (prima della correzione del controllo 0.28.0 accadeva).
+  const lvBelow = (clear, solid) => {
+    if (!solid) return clear < 0 ? 'crit' : clear < WARN_EXTRA_FT ? 'warn' : 'ok';
+    if (!airborne) return 'ok';
+    if (clear < marginFt) return 'crit';
+    return clear < (solid === 'ostacolo' ? Math.max(marginFt + WARN_EXTRA_FT, OBST_WARN_FT) : marginFt + WARN_EXTRA_FT) ? 'warn' : 'ok';
+  };
+  const cands = [{ ft: terrFt, what: 'terreno' }];
+  if (Number.isFinite(obstFt)) cands.push({ ft: obstFt, what: 'ostacolo' });
+  for (const s of S) if (s.hi <= altFt && ['P', 'R', 'PARK'].includes(s.cat)) cands.push({ ft: s.hi, what: s.name, cat: s.cat, space: true });
+  for (const c of cands) { c.clear = altFt - c.ft; c.lvl = lvBelow(c.clear, c.space ? null : c.what); }
+  const below = cands.reduce((a, c) => (RANK[c.lvl] > RANK[a.lvl] || (RANK[c.lvl] === RANK[a.lvl] && c.ft > a.ft) ? c : a));
   // sopra: il più basso fra limite VDS e base delle zone da non toccare sopra l'aereo
   let above = null;
   if (Number.isFinite(vdsLimFt)) above = { ft: vdsLimFt, what: 'limite VDS' };
   for (const s of S) {
     if (s.lo > altFt && (!above || s.lo < above.ft)) above = { ft: s.lo, what: s.name, cat: s.cat, space: true };
   }
-  if (above) above.clear = above.ft - altFt;
+  if (above) { above.clear = above.ft - altFt; above.lvl = above.clear < 0 ? 'crit' : above.clear < WARN_EXTRA_FT ? 'warn' : 'ok'; }
   const inside = S.filter(s => s.lo <= altFt && altFt <= s.hi);
-  // livello: dal terreno o dall'ostacolo conta il margine del pilota; dalle zone e dal limite VDS conta stare fuori
-  let lvl = 'ok';
-  const terrLike = !below.space;
-  if (airborne && terrLike && below.clear < marginFt) lvl = 'crit';
-  else if (airborne && terrLike && below.clear < marginFt + WARN_EXTRA_FT) lvl = 'warn';
-  if (below.space && below.clear < 0) lvl = 'crit';
-  if (above && above.clear < 0) lvl = 'crit';
-  else if (above && above.clear < WARN_EXTRA_FT && lvl === 'ok') lvl = 'warn';
   // dentro una zona: vietata, regolamentata o proibita per te → grave; le altre (area protetta, controllato con
   // autorizzazione, radio) → attenzione, come nella regola d'ingresso (airspace.js entryRule)
-  if (inside.some(s => ['P', 'R'].includes(s.cat) || s.need === 'vietato')) lvl = 'crit';
-  else if (inside.length && lvl === 'ok') lvl = 'warn';
-  return { altFt, below, above, inside, lvl, scale: tapeScale(altFt, below.ft, above?.ft) };
+  const insideLvl = inside.some(s => ['P', 'R'].includes(s.cat) || s.need === 'vietato') ? 'crit' : inside.length ? 'warn' : 'ok';
+  const lvl = [below.lvl, above?.lvl || 'ok', insideLvl].reduce((a, b) => (RANK[b] > RANK[a] ? b : a));
+  return { altFt, terrFt, obstFt, below, above, inside, lvl, scale: tapeScale(altFt, below.ft, above?.ft) };
 }
 
 // Finestra di quote da disegnare: l'aereo dentro, il pavimento e (se non lontanissimo) il soffitto visibili.

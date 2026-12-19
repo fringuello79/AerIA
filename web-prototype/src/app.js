@@ -1905,7 +1905,7 @@ function drawTape(p) {
   const col = { crit: css('--crit'), warn: css('--warn'), ok: css('--ok') };
   // fondo e tacche ogni 500 ft (1000 se la finestra è ampia)
   g.fillStyle = 'rgba(12,18,24,.82)'; g.beginPath(); g.roundRect(0, 0, W, H, 10); g.fill();
-  g.font = `600 10px ${FONT}`; g.textAlign = 'right'; g.textBaseline = 'middle';
+  g.font = `600 11px ${FONT}`; g.textAlign = 'right'; g.textBaseline = 'middle';
   const step = hi - lo > 4000 ? 1000 : 500;
   for (let ft = Math.ceil(lo / step) * step; ft <= hi; ft += step) {
     const y = Y(ft); if (y < T - 2 || y > H - B + 2) continue;
@@ -1918,9 +1918,10 @@ function drawTape(p) {
     const c = CAT_COLOR[s.cat] || '#888'; g.fillStyle = c + '55'; g.fillRect(x0, Math.max(T, ya), x1 - x0, Math.min(H - B, yb) - Math.max(T, ya));
     g.fillStyle = c; g.fillRect(x0, Math.max(T, ya), 4, Math.min(H - B, yb) - Math.max(T, ya));
   }
-  // pavimento: terreno (marrone) o ostacolo, fino in fondo
-  const yf = Math.min(H - B, Y(p.below.ft));
-  g.fillStyle = p.below.what === 'ostacolo' ? 'rgba(214,154,0,.75)' : 'rgba(150,110,60,.85)'; if (!p.below.space) g.fillRect(x0, yf, x1 - x0, H - B - yf);
+  // pavimento: terreno (marrone) e, se più alto, ostacolo (ocra), fino in fondo; sempre, anche sotto il tetto di una zona
+  const yt = Math.min(H - B, Y(p.terrFt));
+  g.fillStyle = 'rgba(150,110,60,.85)'; g.fillRect(x0, yt, x1 - x0, H - B - yt);
+  if (Number.isFinite(p.obstFt) && p.obstFt > p.terrFt) { const yo = Math.min(H - B, Y(p.obstFt)); g.fillStyle = 'rgba(214,154,0,.75)'; g.fillRect(x0 + (x1 - x0) / 3, yo, (x1 - x0) / 3, yt - yo); }
   // limite VDS: linea arancio tratteggiata
   if (p.above && !p.above.space) { const y = Y(p.above.ft); if (y > T && y < H - B) { g.strokeStyle = '#f0a020'; g.setLineDash([5, 3]); g.lineWidth = 2; g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke(); g.setLineDash([]); g.lineWidth = 1; } }
   // aereo: triangolo e quota
@@ -1929,10 +1930,11 @@ function drawTape(p) {
   g.strokeStyle = c; g.lineWidth = 2; g.beginPath(); g.moveTo(x0 + 11, ya); g.lineTo(x1, ya); g.stroke(); g.lineWidth = 1;
   // in alto e in basso i margini, con il colore del livello
   const t = marginTexts(p), num = x => (x == null ? '—' : `${x < 0 ? '−' : ''}${fmtFt(Math.abs(Math.round(x / 10) * 10))}`);
-  const box = (y, label, value, lv) => { g.fillStyle = lv; g.textAlign = 'center'; g.font = `700 13px ${FONT}`; g.fillText(value, W / 2, y); g.font = `600 9.5px ${FONT}`; g.fillStyle = 'rgba(232,238,243,.8)'; g.fillText(label, W / 2, y + (y < H / 2 ? 13 : -13)); };
-  const aLv = !p.above ? col.ok : p.above.clear < 0 ? col.crit : p.above.clear < 200 ? col.warn : '#e8eef3';
-  const bLv = p.lvl === 'crit' && !(p.above && p.above.clear < 0) ? col.crit : p.lvl === 'warn' && !(p.above && p.above.clear < 200) ? col.warn : '#e8eef3';
-  const corto = x => (x.length > 9 ? `${x.slice(0, 8)}…` : x);
+  const box = (y, label, value, lv) => { g.fillStyle = lv; g.textAlign = 'center'; g.font = `700 13px ${FONT}`; g.fillText(value, W / 2, y); g.font = `600 11px ${FONT}`; g.fillStyle = 'rgba(232,238,243,.8)'; g.fillText(label, W / 2, y + (y < H / 2 ? 13 : -13)); };
+  // ogni numero col livello del suo lato (margine.js): rosso o giallo solo se è quel lato a esserlo
+  const tint = lv => (lv === 'crit' ? col.crit : lv === 'warn' ? col.warn : '#e8eef3');
+  const aLv = !p.above ? col.ok : tint(p.above.lvl), bLv = tint(p.below.lvl);
+  const corto = x => (x.length > 8 ? `${x.slice(0, 7)}…` : x);
   box(12, `▲ ${!p.above ? 'libero' : p.above.space ? corto(p.above.what) : 'limite VDS'}`, p.above ? `${num(p.above.clear)} ft` : '—', aLv);
   box(H - 12, `▼ ${p.below.space ? corto(p.below.what) : p.below.what}`, `${num(p.below.clear)} ft`, bLv);
   cv.setAttribute('aria-label', `Margine verticale: ${t.below}; ${t.above}. Tocca per leggerlo per esteso.`);
@@ -2313,7 +2315,7 @@ function stopFly() {
   clearInterval(f.dog); f.dog = null; f.lost = false; f.acked = new Set(); f.gpsErr = 0; f.extFallback = false; f.watchCb = null;
   f.around = []; f.near = []; f.obstNear = null; f.emph = new Set(); f.dg = null; f.arr = null; f.c5 = undefined; f.bigAck = null; f.lostAckUntil = 0; f.exits = new Map(); f.safeHere = NaN; f.slowAt = 0; groups.around?.clear();
   if (f.fallbackWatch != null) { navigator.geolocation?.clearWatch(f.fallbackWatch); f.fallbackWatch = null; }
-  $('instruments').classList.remove('stale'); $('vtape').classList.remove('stale'); renderIntegrity(); $('alertbig').style.display = 'none';
+  $('instruments').classList.remove('stale'); $('vtape').classList.remove('stale', 'lost'); renderIntegrity(); $('alertbig').style.display = 'none';
   setHazard(state.terrPlan, cruise()); setHazardAhead(null); f.gcal = null; syncNotams();
   $('gpsLbl').textContent = 'Avvia GPS'; $('simLbl').textContent = 'Simula';
   $('gpsBtn').classList.add('primary'); $('simBtn').classList.remove('on');
@@ -2425,6 +2427,7 @@ function watchdogTick() {
   if (f.native && Date.now() - (f.native.stAt || 0) > 5000) { const n = f.native; n.stAt = Date.now(); nativePos()?.stato().then(st => { if (f.native === n) n.st = st; }).catch(() => {}); }
   if (lost !== !!f.lost) {
     f.lost = lost;
+    $('vtape').classList.toggle('lost', lost);   // posizione persa: numeri vecchi, meglio non mostrarli
     // la voce dice «persa» solo se una posizione c'era (prima della prima posizione è attesa, non perdita)
     if (f.nFix) logFlight([{ t: Date.now(), kind: 'gps', lvl: lost ? 'crit' : 'info', text: lost ? 'Posizione GPS persa' : 'Posizione GPS di nuovo disponibile' }]);
     if (lost) { f.events = []; f.inside = []; f.near = []; f.around = []; f.emph = new Set(); setHazard(false); if (f.nFix || f.source !== 'gps') say('Attenzione. Posizione GPS persa.', 'crit'); }
@@ -4872,7 +4875,8 @@ function gpsTestStop(finish) {
   const r = gt.run; if (!r) return;
   gt.run = null; clearInterval(r.timer);
   if (r.watch != null) navigator.geolocation?.clearWatch(r.watch);
-  if (r.own) { nativePos()?.ferma().catch(() => {}); for (const h of r.handles) Promise.resolve(h).then(x => x?.remove?.()).catch(() => {}); }
+  // se nel frattempo è partito il volo col GPS del tablet, il modulo nativo ora serve il volo: non va fermato
+  if (r.own) { if (!(state.fly.active && state.fly.native)) nativePos()?.ferma().catch(() => {}); for (const h of r.handles) Promise.resolve(h).then(x => x?.remove?.()).catch(() => {}); }
   for (const b of ['gpsTestOpen', 'gpsTestPlane']) $(b).hidden = false;
   $('gpsTestStop').hidden = true; $('gpsTestLive').hidden = true;
   if (!finish) return;
@@ -4883,7 +4887,7 @@ function gpsTestStop(finish) {
 }
 function gpsTestStart(luogo) {
   if (gt.run) return;
-  const f = state.fly, np = nativePos(), shared = f.active && f.source !== 'sim';
+  const f = state.fly, np = nativePos(), shared = f.active && f.source === 'gps'; // solo il GPS del tablet: un GPS esterno non dice nulla di questo
   const r = gt.run = { luogo, samples: [], t0: Date.now(), fixAt: 0, prec: NaN, sat: {}, gpsPresente: undefined, handles: [], own: false, watch: null };
   if (shared) { r.gpsPresente = f.native?.st?.gpsPresente; }
   else if (np) {
@@ -4898,6 +4902,7 @@ function gpsTestStart(luogo) {
   for (const b of ['gpsTestOpen', 'gpsTestPlane']) $(b).hidden = true;
   $('gpsTestStop').hidden = false; $('gpsTestLive').hidden = false; $('gpsTestBar').style.width = '0';
   r.timer = setInterval(() => {
+    if (shared && !(state.fly.active && state.fly.source === 'gps')) { $('gpsTestNow').textContent = 'Il GPS del volo è stato fermato: prova interrotta.'; gpsTestStop(false); return; }
     const now = Date.now(), t = Math.round((now - r.t0) / 1000);
     let age, prec, s;
     if (shared) { age = state.fly.fonte === 'rete' ? Infinity : fixAgeS(); prec = state.fly.gpsAcc; s = state.fly.native?.st || {}; }

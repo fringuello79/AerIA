@@ -10,7 +10,7 @@ Che cosa entra (scelta dichiarata, vedi docs/fonti-dati.md):
 - pale eoliche (power=generator + generator:source=wind) sempre: senza altezza il programma le considera di 200 m;
 - tralicci, torri, antenne, ciminiere ed edifici solo con l'altezza scritta in OpenStreetMap e di almeno 30 m (60 m per
   gli edifici): senza altezza diventerebbero di 300 m ciascuno, migliaia di avvisi falsi per antenne di pochi metri.
-Altezza: «height»; per le pale, se manca, altezza del mozzo + metà del diametro del rotore.
+Altezza: «height»; per le pale il più alto fra «height» e mozzo + metà del diametro del rotore (sotto 30 m: ignota).
 Quota del piede: dal terreno del pacchetto (Copernicus GLO-30, massimo del blocco di 3": un po' alta, quindi prudente).
 
 Regole prudenti: nessun ostacolo di prima sparisce (se OpenStreetMap non lo ha più, resta e si conta nel rapporto);
@@ -62,17 +62,22 @@ def ostacolo(el):
     if lon is None or not (LON0 <= lon < LON1 and LAT0 <= lat < LAT1):
         return None
     h = metri(t.get("height"))
-    if h is None and k == "pala eolica":
+    if k == "pala eolica":
+        # punta della pala: il più alto fra «height» e mozzo + metà rotore (c'è chi scrive in «height» la sola torre);
+        # mozzo senza rotore non dice la punta, e sotto 30 m il dato è sbagliato: in entrambi i casi altezza ignota,
+        # cioè i 200 m prudenti del programma (controllo generale 0.28.0)
         hub, rot = metri(t.get("generator:hub_height") or t.get("hub_height")), metri(t.get("rotor:diameter") or t.get("generator:rotor_diameter"))
-        if hub is not None:
-            h = round(hub + (rot or 0) / 2, 1)
+        tip = round(hub + rot / 2, 1) if hub is not None and rot is not None else None
+        h = max(x for x in (h, tip) if x is not None) if (h is not None or tip is not None) else None
+        if h is not None and h < MIN_ALTO_M:
+            h = None
     if k != "pala eolica" and (h is None or h < (MIN_EDIFICIO_M if k == "edificio" else MIN_ALTO_M)):
         return None
     return {"lon": round(lon, 6), "lat": round(lat, 6), "heightM": h, "kind": k, "name": (t.get("name") or "")[:60]}
 
 
 def overpass_all():
-    q = (f'[out:json][timeout:900];('
+    q = (f'[out:json][timeout:300];('
          f'node["power"="generator"]["generator:source"="wind"]({LAT0},{LON0},{LAT1},{LON1});'
          f'nwr["man_made"~"^(mast|tower|communications_tower|chimney)$"]["height"]({LAT0},{LON0},{LAT1},{LON1});'
          f'nwr["building"]["height"~"^([6-9][0-9]|[1-9][0-9][0-9])"]({LAT0},{LON0},{LAT1},{LON1});'
@@ -80,16 +85,20 @@ def overpass_all():
     import requests
     last = None
     for url in OVERPASS:
-        for k in range(3):
+        for k in range(2):
             try:
-                r = requests.post(url, data={"data": q}, headers=UA, timeout=1000)
+                r = requests.post(url, data={"data": q}, headers=UA, timeout=330)
                 if r.status_code == 200:
-                    return r.json()["elements"]
+                    j = r.json()
+                    # Overpass a tempo scaduto risponde 200 con «remark» e dati parziali: non vanno usati
+                    if j.get("remark"):
+                        raise requests.RequestException(f"risposta parziale: {j['remark'][:200]}")
+                    return j["elements"]
                 last = f"{url}: {r.status_code} {r.text[:200]}"
             except requests.RequestException as e:
                 last = f"{url}: {e}"
             print("  Overpass, nuovo tentativo:", last, flush=True)
-            time.sleep(30 * (k + 1))
+            time.sleep(20 * (k + 1))
     raise RuntimeError(last)
 
 
@@ -144,7 +153,7 @@ def unisci(prima, nuovi, quota):
             if not v.get("name") and o["name"]:
                 v["name"] = o["name"]
             continue
-        o = dict(o, elevM=quota(o["lon"], o["lat"]))
+        o = dict(o, elevM=o["elevM"] if o.get("elevM") is not None else quota(o["lon"], o["lat"]))
         griglia.setdefault(cella(o), []).append(len(out)); out.append(o); n["nuovi"] += 1
     n["visti"] = len(trovati)
     n["non_in_osm"] = len(prima) - len(trovati)
@@ -163,8 +172,14 @@ def main():
         sys.exit(f"OpenStreetMap: solo {pale} pale eoliche (attese almeno {minimo}): risposta incompleta, ostacoli non aggiornati")
     prima = json.loads((base / "features.json").read_text())["obstacles"]
     t = Terreno(cart)
-    ost, n = unisci(prima, nuovi, t.quota)
     feats = json.loads((cart / "features.json").read_text())
+    # prima si uniscono gli ostacoli appena rigenerati da openAIP (make_centro.py), così quelli nuovi di quella fonte
+    # non si perdono; poi quelli di OpenStreetMap. Il conteggio del rapporto resta riferito al pacchetto di prima.
+    if base.resolve() != cart.resolve():
+        prima, _ = unisci(prima, feats.get("obstacles") or [], t.quota)
+    n0 = len(json.loads((base / "features.json").read_text())["obstacles"])
+    ost, n = unisci(prima, nuovi, t.quota)
+    n["prima"], n["openaip_nuovi"] = n0, len(prima) - n0
     feats["obstacles"] = ost
     (cart / "features.json").write_text(json.dumps(feats, ensure_ascii=False, separators=(",", ":")))
     pack = json.loads((cart / "pack.json").read_text())
@@ -182,7 +197,7 @@ def main():
         tipi[o["kind"]] = tipi.get(o["kind"], 0) + 1
     righe = ["## Ostacoli da OpenStreetMap", "",
              f"- in OpenStreetMap nel riquadro: {len(nuovi)} ({', '.join(f'{v} {k}' for k, v in sorted(tipi.items(), key=lambda x: -x[1]))})",
-             f"- prima {n['prima']}, dopo {n['dopo']}: {n['nuovi']} nuovi, {n['altezza']} con l'altezza presa da OpenStreetMap",
+             f"- prima {n['prima']}, dopo {n['dopo']}: {n['openaip_nuovi']} nuovi da openAIP, {n['nuovi']} nuovi da OpenStreetMap, {n['altezza']} con l'altezza presa da OpenStreetMap",
              f"- di prima non più in OpenStreetMap: {n['non_in_osm']} (tenuti: un ostacolo non si toglie senza verifica)", ""]
     if "--rapporto" in sys.argv:
         Path(sys.argv[sys.argv.index("--rapporto") + 1]).write_text("\n".join(righe))

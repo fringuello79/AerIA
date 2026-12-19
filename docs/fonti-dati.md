@@ -1,7 +1,7 @@
 <!-- AerIA VFR · © 2026 fringuello79 (Avezzano). Tutti i diritti riservati. -->
 # Fonti dati
 
-Aggiornato all'8 novembre 2026.
+Aggiornato al 19 dicembre 2026.
 
 ## Fonti ufficiali (obiettivo)
 
@@ -139,11 +139,16 @@ contributors»; il pacchetto degli ostacoli è un database derivato e resta sott
 - Entrano sempre le pale eoliche (`power=generator` + `generator:source=wind`); tralicci, torri, antenne e ciminiere
   solo con l'altezza scritta e di almeno 30 m, gli edifici di almeno 60 m. Senza altezza un'antenna diventerebbe di
   300 m (ipotesi prudente del programma, `features.js`): migliaia di avvisi falsi per antenne di pochi metri.
-- Altezza: `height`; per le pale senza `height`, altezza del mozzo più metà del diametro del rotore. Piede: terreno del
-  pacchetto (Copernicus GLO-30, massimo del blocco di 3", un po' alto, quindi prudente).
+- Altezza: `height`; per le pale il più alto fra `height` e altezza del mozzo più metà del diametro del rotore (c'è chi
+  scrive in `height` la sola torre). Mozzo senza rotore, oppure meno di 30 m: altezza ignota, cioè i 200 m prudenti del
+  programma. Piede: terreno del pacchetto (Copernicus GLO-30, massimo del blocco di 3", un po' alto, quindi prudente).
+- Prima si uniscono gli ostacoli appena rigenerati dall'export openAIP, poi quelli di OpenStreetMap: i nuovi di
+  entrambe le fonti entrano.
 - Unione prudente con gli ostacoli di prima: entro 40 m sono lo stesso ostacolo (resta il dato di prima, l'altezza da
   OpenStreetMap solo se mancava o era più bassa); quelli non più in OpenStreetMap restano e si contano nella scheda.
-- Se Overpass risponde con meno di 1500 pale eoliche (risposta troncata) gli ostacoli non si aggiornano.
+- Se Overpass risponde con meno di 1500 pale eoliche, o segnala una risposta parziale (`remark`, tempo scaduto), gli
+  ostacoli non si aggiornano. Il passo ha al massimo 12 minuti: un Overpass lento non fa saltare il resto
+  dell'aggiornamento della settimana.
 - Prova del 18/12/2026 (workflow a secco): 5846 ostacoli nel riquadro (5417 pale eoliche, 296 torri o antenne,
   105 edifici, 28 ciminiere); pacchetto da 3885 a 5974 ostacoli, 2089 nuovi, 59 con l'altezza presa da OpenStreetMap,
   171 di prima non più in OpenStreetMap (tenuti).
