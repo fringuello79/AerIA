@@ -1,0 +1,33 @@
+# AerIA VFR · © 2026 fringuello79 (Avezzano). Tutti i diritti riservati.
+# Prove automatiche su ogni ramo e su ogni proposta di modifica, prima che arrivi su «main».
+# Su «main» le prove le fa già «App Android», insieme all'APK. Se una prova si rompe, la spunta diventa rossa.
+name: Prove
+
+on:
+  push:
+    branches-ignore: [main, apk, pacchetti, pacchetti-prova]
+    paths-ignore: ["docs/**", "**.md"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prove-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  prove:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Dipendenze
+        run: npm ci
+      - name: Prove automatiche
+        run: npm test
