@@ -94,7 +94,50 @@ function mostra(r) {
   }
 }
 
+/** Avanzamento di un tratto: 0 quando entra dal basso, 1 quando arriva a metà schermo. */
+export function avanzamento(top, altezzaSchermo) {
+  const t = (altezzaSchermo * 0.92 - top) / (altezzaSchermo * 0.5);
+  return Math.max(0, Math.min(1, t));
+}
+
+// tratti di rotta fra le sezioni: si disegnano scorrendo la pagina, con l'aereo in testa
+function rotte() {
+  const ridotto = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const tratti = [...document.querySelectorAll('[data-leg]')].map((el) => {
+    const p = el.querySelector('.r');
+    const L = p.getTotalLength();
+    p.style.strokeDasharray = `${L}`;
+    return { el, p, L, aereo: el.querySelector('.aereo') };
+  });
+  const barra = document.querySelector('.progress i');
+  let atteso = false;
+  const disegna = () => {
+    atteso = false;
+    const h = window.innerHeight;
+    for (const d of tratti) {
+      const t = ridotto ? 1 : avanzamento(d.el.getBoundingClientRect().top, h);
+      d.p.style.strokeDashoffset = `${d.L * (1 - t)}`;
+      const a = d.p.getPointAtLength(d.L * t);
+      const b = d.p.getPointAtLength(Math.min(d.L, d.L * t + 2));
+      const c = t >= 1 ? d.p.getPointAtLength(d.L - 2) : a;
+      const ang = Math.atan2(b.y - c.y, b.x - c.x) * 180 / Math.PI;
+      d.aereo.setAttribute('transform', `translate(${a.x.toFixed(1)} ${a.y.toFixed(1)}) rotate(${ang.toFixed(1)})`);
+      d.aereo.style.opacity = t > 0.01 ? 1 : 0;
+      d.el.classList.toggle('arrivato', t >= 0.99);
+    }
+    if (barra) {
+      const tot = document.documentElement.scrollHeight - h;
+      barra.style.transform = `scaleX(${tot > 0 ? Math.min(1, window.scrollY / tot) : 0})`;
+    }
+  };
+  const chiedi = () => { if (!atteso) { atteso = true; requestAnimationFrame(disegna); } };
+  addEventListener('scroll', chiedi, { passive: true });
+  addEventListener('resize', chiedi);
+  disegna();
+}
+
 async function avvia() {
+  rotte();
   // anteprima del prodotto: schede
   const schede = [...document.querySelectorAll('.tour-tab')];
   const scegli = (t) => {

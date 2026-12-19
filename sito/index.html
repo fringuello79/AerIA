@@ -5,8 +5,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AerIA VFR · Navigatore VFR per Android</title>
-<meta name="description" content="AerIA VFR: navigatore per VDS, VDS avanzato e PPL. Spazi aerei in 3D, regole VDS calcolate, pianificazione, piano di volo, meteo e NOTAM, anche senza rete. Download dell'APK per Android.">
+<title>AerIA VFR · Navigatore VFR per Android (in fase di studio)</title>
+<meta name="description" content="AerIA VFR: navigatore per VDS, VDS avanzato e PPL. Spazi aerei in 3D, regole VDS calcolate, pianificazione, piano di volo, meteo e NOTAM, anche senza rete. In fase di studio: non è uno strumento affidabile, fare sempre riferimento agli strumenti ufficiali di navigazione.">
 <meta name="theme-color" content="#070b14">
 <meta property="og:title" content="AerIA VFR">
 <meta property="og:description" content="Il volo VFR, visto in tre dimensioni. Navigatore per VDS, VDS avanzato e PPL per Android.">
@@ -36,6 +36,26 @@ h2{font-size:clamp(30px,4.2vw,46px);font-weight:700}
 section{padding:112px 0}
 .center{text-align:center}.center .lead{margin-left:auto;margin-right:auto}
 
+/* avviso fisso */
+.studio{background:linear-gradient(90deg,rgba(255,181,71,.16),rgba(255,181,71,.08));border-bottom:1px solid rgba(255,181,71,.28);color:#f6dfb5;font-size:13px;text-align:center;padding:7px 16px;line-height:1.4}
+.studio b{color:var(--warn);font-weight:650}
+.studio .corto{display:none}
+.progress{position:absolute;left:0;right:0;bottom:-1px;height:2px;overflow:hidden}
+.progress i{display:block;height:100%;transform-origin:0 50%;transform:scaleX(0);background:linear-gradient(90deg,rgba(226,35,142,.3),var(--route) 70%,#ff7cc3);box-shadow:0 0 10px rgba(226,35,142,.8)}
+
+/* punti di rotta nelle sezioni */
+.wpt{display:inline-flex;align-items:center;gap:10px}
+.wpt b{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;border:2px solid var(--route);color:#fff;font-size:11px;letter-spacing:0;box-shadow:0 0 0 4px rgba(226,35,142,.12),0 0 16px rgba(226,35,142,.45)}
+.center .wpt{justify-content:center}
+
+/* tratti di rotta fra le sezioni */
+.leg{display:block;width:100%;max-width:var(--max);height:auto;margin:0 auto;padding:0 24px;overflow:visible}
+.leg .ombra{fill:none;stroke:rgba(226,35,142,.32);stroke-width:2;stroke-dasharray:2 10;stroke-linecap:round}
+.leg .r{fill:none;stroke:var(--route);stroke-width:2.6;stroke-linecap:round;filter:drop-shadow(0 0 6px rgba(226,35,142,.6))}
+.leg .wp{fill:var(--ink);stroke:var(--route);stroke-width:2.5;transition:fill .4s ease}
+.leg.arrivato .wp.fine{fill:var(--route)}
+.leg .aereo{fill:#fff;filter:drop-shadow(0 0 5px rgba(226,35,142,.9))}
+
 /* barra */
 .top{position:sticky;top:0;z-index:20;background:rgba(7,11,20,.72);backdrop-filter:saturate(180%) blur(16px);-webkit-backdrop-filter:saturate(180%) blur(16px);border-bottom:1px solid rgba(255,255,255,.06)}
 .top .wrap{display:flex;align-items:center;gap:28px;height:60px}
@@ -48,7 +68,7 @@ section{padding:112px 0}
 .btn{display:inline-flex;align-items:center;gap:10px;border-radius:999px;font-weight:600;font-size:15px;padding:12px 22px;border:1px solid transparent;transition:transform .15s ease,background .2s ease,border-color .2s ease;cursor:pointer}
 .btn:hover{text-decoration:none;transform:translateY(-1px)}
 .btn-primary{background:#fff;color:#0a1020}
-.btn-primary:hover{background:#e9f2ff}
+.btn-primary:hover{background:#fff;box-shadow:0 0 0 4px rgba(226,35,142,.22),0 0 28px rgba(226,35,142,.45)}
 .btn-ghost{color:var(--text);border-color:var(--line-2)}
 .btn-ghost:hover{border-color:var(--sky)}
 .btn-sm{padding:8px 16px;font-size:14px}
@@ -59,15 +79,24 @@ section{padding:112px 0}
 .hero-bg{position:absolute;inset:0;z-index:-1;background:radial-gradient(1100px 600px at 70% -10%,rgba(77,163,255,.20),transparent 60%),radial-gradient(800px 500px at 10% 10%,rgba(226,35,142,.10),transparent 60%),var(--ink)}
 .hero-bg img,.hero-bg svg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;-webkit-mask-image:linear-gradient(to bottom,#000 30%,transparent 92%);mask-image:linear-gradient(to bottom,#000 30%,transparent 92%)}
 .hero .tag{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);border:1px solid var(--line-2);border-radius:999px;padding:6px 14px 6px 10px;background:rgba(15,24,40,.6)}
-.hero .tag i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 4px rgba(60,207,142,.15)}
+.hero .tag i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--warn);box-shadow:0 0 0 4px rgba(255,181,71,.18);animation:pulsa 2.4s ease-in-out infinite}
+@keyframes pulsa{50%{box-shadow:0 0 0 7px rgba(255,181,71,.05)}}
+.hero .tag b{color:var(--warn);font-weight:650}
 .hero h1{font-size:clamp(40px,7vw,82px);font-weight:800;margin:22px 0 20px;letter-spacing:-.035em}
 .hero h1 span{background:linear-gradient(92deg,#fff 10%,var(--sky-2) 55%,#ff7cc3 95%);-webkit-background-clip:text;background-clip:text;color:transparent}
 .hero .lead{margin:0 auto 34px}
 .cta{display:flex;gap:14px;justify-content:center;flex-wrap:wrap}
 .meta{margin-top:14px;font-size:13px;color:var(--dim);min-height:20px}
+.avviso{display:flex;gap:10px;align-items:flex-start;max-width:640px;margin:18px auto 0;padding:12px 16px;border-radius:12px;border:1px solid rgba(255,181,71,.3);background:rgba(255,181,71,.07);color:#f3dcb4;font-size:14px;text-align:left;line-height:1.5}
+.avviso svg{flex:none;width:18px;height:18px;margin-top:2px;stroke:var(--warn);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.avviso b{color:var(--warn)}
 .route{position:absolute;inset:0;pointer-events:none}
 .route path{fill:none;stroke:var(--route);stroke-width:2.2;stroke-linecap:round;stroke-dasharray:1400;stroke-dashoffset:1400;animation:traccia 3.2s .4s cubic-bezier(.6,.1,.2,1) forwards;filter:drop-shadow(0 0 6px rgba(226,35,142,.55))}
-.route circle{fill:#fff;stroke:var(--route);stroke-width:2}
+.route .parete{fill:url(#parete);opacity:0;animation:appare 1.6s 2.6s ease forwards}
+.route .eco{fill:none;stroke:rgba(226,35,142,.18);stroke-width:1.2;stroke-dasharray:2 10}
+.route .wp{fill:var(--ink);stroke:var(--route);stroke-width:2.4;opacity:0;animation:appare .6s ease forwards}
+.route .aereo{fill:#fff;filter:drop-shadow(0 0 6px rgba(226,35,142,.95));opacity:0;animation:appare .6s 3.4s ease forwards}
+@keyframes appare{to{opacity:1}}
 @keyframes traccia{to{stroke-dashoffset:0}}
 
 /* tablet */
@@ -78,7 +107,10 @@ section{padding:112px 0}
 .screen img{width:100%;height:100%;object-fit:cover}
 .tour-tabs{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:0 auto 22px;padding:5px;border:1px solid var(--line);border-radius:999px;width:max-content;max-width:100%;background:rgba(15,24,40,.7)}
 .tour-tab{appearance:none;border:0;background:transparent;color:var(--muted);font:600 14px var(--font);padding:9px 18px;border-radius:999px;cursor:pointer}
-.tour-tab[aria-selected="true"]{background:#fff;color:#0a1020}
+.tour-tab[aria-selected="true"]{background:#fff;color:#0a1020;box-shadow:0 0 0 1px rgba(226,35,142,.5),0 0 18px rgba(226,35,142,.35)}
+.tour-panel:not([hidden]) .screen img{animation:schermo .5s ease}
+@keyframes schermo{from{opacity:0;transform:scale(1.015)}}
+.didascalia{text-align:center;color:var(--dim);font-size:13px;margin:22px auto 0;max-width:720px}
 .tour-tab:focus-visible{outline:2px solid var(--sky);outline-offset:2px}
 .tour-panel figcaption{text-align:center;color:var(--muted);font-size:15px;margin-top:22px;max-width:680px;margin-left:auto;margin-right:auto}
 .tour-panel{margin:0}
@@ -93,7 +125,10 @@ section{padding:112px 0}
 /* funzioni */
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:56px}
 .card{background:linear-gradient(180deg,var(--panel),var(--ink-2));border:1px solid var(--line);border-radius:var(--r);padding:28px 26px 26px;transition:border-color .25s ease,transform .25s ease}
+.card{position:relative;overflow:hidden}
+.card::after{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:linear-gradient(90deg,transparent,var(--route),transparent);transform:scaleX(0);transition:transform .45s ease}
 .card:hover{border-color:var(--line-2);transform:translateY(-2px)}
+.card:hover::after{transform:scaleX(1)}
 .ic{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:rgba(77,163,255,.1);color:var(--sky-2);margin-bottom:18px;border:1px solid rgba(77,163,255,.18)}
 .ic svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .card h3{font-size:18px;font-weight:650;margin-bottom:8px}
@@ -162,6 +197,8 @@ footer a{color:var(--muted)}
   section{padding:80px 0}
   .nav{display:none}
   .hide-sm{display:none}
+  .studio .lungo{display:none}.studio .corto{display:inline}
+  .studio{font-size:12px;padding:6px 12px}
   .hero .tag{font-size:12px}
   .top .btn{margin-left:auto}
   .grid,.news,.sources{grid-template-columns:1fr}
@@ -177,6 +214,7 @@ footer a{color:var(--muted)}
 <body>
 
 <header class="top">
+  <div class="studio" role="note"><span class="lungo"><b>In fase di studio.</b> AerIA VFR non è ancora uno strumento affidabile: fai sempre riferimento agli strumenti ufficiali di navigazione.</span><span class="corto"><b>In fase di studio:</b> usa sempre gli strumenti ufficiali.</span></div>
   <div class="wrap">
     <a class="brand" href="#"><img src="img/icona.png" alt="" width="30" height="30">AerIA <small>VFR</small></a>
     <nav class="nav" aria-label="Sezioni">
@@ -187,6 +225,7 @@ footer a{color:var(--muted)}
     </nav>
     <a class="btn btn-primary btn-sm" data-apk href="https://raw.githubusercontent.com/fringuello79/AerIA/apk/AerIA-VFR-prova.apk">Scarica</a>
   </div>
+  <div class="progress" aria-hidden="true"><i></i></div>
 </header>
 
 <main>
@@ -194,12 +233,17 @@ footer a{color:var(--muted)}
   <div class="hero-bg" aria-hidden="true">
     <img src="img/rilievo.svg" alt="">
     <svg class="route" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+      <defs><linearGradient id="parete" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e2238e" stop-opacity=".16"/><stop offset=".55" stop-color="#e2238e" stop-opacity="0"/></linearGradient></defs>
+      <path class="parete" d="M -40 640 C 260 600, 380 430, 620 420 S 1000 520, 1200 360 S 1520 220, 1680 250 L 1680 900 L -40 900 Z"/>
+      <path class="eco" d="M -40 700 C 260 660, 380 490, 620 480 S 1000 580, 1200 420 S 1520 280, 1680 310"/>
       <path id="rotta" d="M -40 640 C 260 600, 380 430, 620 420 S 1000 520, 1200 360 S 1520 220, 1680 250"/>
-      <circle r="5"><animateMotion dur="14s" begin="3.4s" repeatCount="indefinite" rotate="auto"><mpath href="#rotta"/></animateMotion></circle>
+      <circle class="wp" cx="620" cy="420" r="7" style="animation-delay:1.7s"/>
+      <circle class="wp" cx="1200" cy="360" r="7" style="animation-delay:2.7s"/>
+      <g class="aereo"><g transform="rotate(90) scale(1.5)"><path d="M0-8 1.6-2.5 8 .8V2.8L1.6 1.2 1 5.6 3 7.2V8.6L0 7.7-3 8.6V7.2L-1 5.6-1.6 1.2-8 2.8V.8L-1.6-2.5Z"/></g><animateMotion dur="16s" begin="3.4s" repeatCount="indefinite" rotate="auto"><mpath href="#rotta"/></animateMotion></g>
     </svg>
   </div>
   <div class="wrap center">
-    <span class="tag"><i></i><span class="hide-sm">Per Android ·&nbsp;</span><span data-info>ultima versione</span></span>
+    <span class="tag"><i></i><b>In fase di studio</b><span class="hide-sm">&nbsp;·&nbsp;<span data-info>ultima versione</span></span></span>
     <h1><span>Il volo VFR,<br>visto in tre dimensioni.</span></h1>
     <p class="lead">AerIA VFR è il navigatore per VDS, VDS avanzato e PPL. Spazi aerei in vero 3D, regole calcolate
       in automatico, pianificazione e piano di volo. Tutto nel tablet, anche senza rete.</p>
@@ -211,6 +255,7 @@ footer a{color:var(--muted)}
       <a class="btn btn-ghost" href="#funzioni">Scopri le funzioni</a>
     </div>
     <p class="meta">Download gratuito · Android 7.0 o successivo · Italia centrale</p>
+    <p class="avviso"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 2.4 17.5A2 2 0 0 0 4.1 20.5h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg><span><b>Versione di studio.</b> AerIA VFR è in sviluppo e non va considerato uno strumento affidabile: per navigare fai sempre riferimento agli strumenti e alla documentazione ufficiali (AIP, NOTAM, carte aeronautiche, strumenti di bordo).</span></p>
   </div>
 
   <div class="wrap device-zone">
@@ -238,6 +283,7 @@ footer a{color:var(--muted)}
         <div class="screen"><img src="img/radio.webp" alt="Chiamate radio preparate per il volo" width="1440" height="900" loading="lazy"></div>
       </figure>
     </div>
+    <p class="didascalia">Schermate di una versione di studio: dati e funzioni possono cambiare. In volo valgono solo gli strumenti ufficiali.</p>
   </div>
 </section>
 
@@ -250,12 +296,13 @@ footer a{color:var(--muted)}
   </div>
 </div>
 
-<section id="funzioni">
+<svg class="leg" viewBox="0 0 1200 180" aria-hidden="true" data-leg><path class="ombra" d="M 40 24 C 400 24, 800 156, 1160 156"/><path class="r" d="M 40 24 C 400 24, 800 156, 1160 156"/><circle class="wp" cx="40" cy="24" r="7"/><circle class="wp fine" cx="1160" cy="156" r="7"/><g class="aereo"><path transform="rotate(90) scale(1.4)" d="M0-8 1.6-2.5 8 .8V2.8L1.6 1.2 1 5.6 3 7.2V8.6L0 7.7-3 8.6V7.2L-1 5.6-1.6 1.2-8 2.8V.8L-1.6-2.5Z"/></g></svg>
+<section id="funzioni" style="padding-top:48px">
   <div class="wrap">
     <div class="center reveal">
-      <p class="eyebrow">Funzioni</p>
+      <p class="eyebrow wpt"><b>01</b>Funzioni</p>
       <h2>Dalla pianificazione all'atterraggio.</h2>
-      <p class="lead" style="margin-top:18px">Ogni schermata risponde a una domanda del pilota: dove sono, cosa ho intorno, cosa mi aspetta.</p>
+      <p class="lead" style="margin-top:18px">Ogni schermata risponde a una domanda del pilota: dove sono, cosa ho intorno, cosa mi aspetta. Funzioni in fase di studio, da confrontare sempre con gli strumenti ufficiali.</p>
     </div>
     <div class="grid">
       <article class="card reveal">
@@ -307,16 +354,17 @@ footer a{color:var(--muted)}
   </div>
 </section>
 
-<section id="sicurezza" style="background:linear-gradient(180deg,transparent,var(--ink-2) 20%,var(--ink-2) 80%,transparent)">
+<svg class="leg" viewBox="0 0 1200 180" aria-hidden="true" data-leg><path class="ombra" d="M 1160 24 C 800 24, 400 156, 40 156"/><path class="r" d="M 1160 24 C 800 24, 400 156, 40 156"/><circle class="wp" cx="1160" cy="24" r="7"/><circle class="wp fine" cx="40" cy="156" r="7"/><g class="aereo"><path transform="rotate(90) scale(1.4)" d="M0-8 1.6-2.5 8 .8V2.8L1.6 1.2 1 5.6 3 7.2V8.6L0 7.7-3 8.6V7.2L-1 5.6-1.6 1.2-8 2.8V.8L-1.6-2.5Z"/></g></svg>
+<section id="sicurezza" style="padding-top:48px;background:linear-gradient(180deg,transparent,var(--ink-2) 20%,var(--ink-2) 80%,transparent)">
   <div class="wrap split">
     <div class="reveal">
-      <p class="eyebrow">Sicurezza</p>
+      <p class="eyebrow wpt"><b>02</b>Sicurezza</p>
       <h2>Prudente per costruzione.</h2>
       <p class="lead" style="margin-top:18px">In un navigatore l'attendibilità viene prima di ogni funzione. Per questo ogni decisione
         è presa da regole verificabili e ogni dato dichiara da dove viene.</p>
-      <div class="notice"><b>Ausilio supplementare, non mezzo primario di navigazione.</b> AerIA VFR è in sviluppo
-        (versioni 0.x): non usarlo per navigare. AIP, NOTAM ufficiali, carte aeronautiche e strumenti di bordo
-        restano il riferimento.</div>
+      <div class="notice"><b>Ausilio supplementare, non mezzo primario di navigazione.</b> AerIA VFR è in fase di studio
+        (versioni 0.x) e non è ancora uno strumento affidabile: non usarlo per navigare. Fai sempre riferimento agli
+        strumenti ufficiali di navigazione: AIP, NOTAM ufficiali, carte aeronautiche e strumenti di bordo.</div>
     </div>
     <ul class="checks reveal">
       <li><svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg><div><b>Regole, non stime</b><span>Avvisi, limiti e conflitti sono calcolati da codice a regole, controllato da centinaia di prove automatiche a ogni modifica.</span></div></li>
@@ -328,12 +376,13 @@ footer a{color:var(--muted)}
   </div>
 </section>
 
-<section id="dati">
+<svg class="leg" viewBox="0 0 1200 180" aria-hidden="true" data-leg><path class="ombra" d="M 40 24 C 400 24, 800 156, 1160 156"/><path class="r" d="M 40 24 C 400 24, 800 156, 1160 156"/><circle class="wp" cx="40" cy="24" r="7"/><circle class="wp fine" cx="1160" cy="156" r="7"/><g class="aereo"><path transform="rotate(90) scale(1.4)" d="M0-8 1.6-2.5 8 .8V2.8L1.6 1.2 1 5.6 3 7.2V8.6L0 7.7-3 8.6V7.2L-1 5.6-1.6 1.2-8 2.8V.8L-1.6-2.5Z"/></g></svg>
+<section id="dati" style="padding-top:48px">
   <div class="wrap">
     <div class="center reveal">
-      <p class="eyebrow">Dati</p>
+      <p class="eyebrow wpt"><b>03</b>Dati</p>
       <h2>Fonti aperte, citate una per una.</h2>
-      <p class="lead" style="margin-top:18px">Solo dati ufficiali o con licenza compatibile, aggiornati in automatico e controllati prima dell'uso.</p>
+      <p class="lead" style="margin-top:18px">Solo dati ufficiali o con licenza compatibile, aggiornati in automatico e controllati prima dell'uso. Possono comunque contenere errori o essere superati: fanno fede AIP e NOTAM ufficiali.</p>
     </div>
     <div class="sources reveal">
       <div class="src"><b>openAIP</b><span>Spazi aerei, aeroporti, aviosuperfici, punti di riporto, radioassistenze</span><em>CC BY-NC 4.0</em></div>
@@ -353,16 +402,17 @@ footer a{color:var(--muted)}
       <h2>Cosa c'è nella versione <span data-versione></span>.</h2>
     </div>
     <ul class="news reveal" id="novita-lista"></ul>
-    <p class="reveal" style="margin-top:26px"><a href="https://github.com/fringuello79/AerIA/blob/main/CHANGELOG.md">Registro completo delle versioni →</a></p>
+    <p class="reveal" style="margin-top:26px;color:var(--dim);font-size:14px">Ogni versione è di studio e va provata a terra prima dell'uso. <a href="https://github.com/fringuello79/AerIA/blob/main/CHANGELOG.md">Registro completo delle versioni →</a></p>
   </div>
 </section>
 
-<section id="scarica">
+<svg class="leg" viewBox="0 0 1200 180" aria-hidden="true" data-leg><path class="ombra" d="M 1160 24 C 800 24, 400 156, 40 156"/><path class="r" d="M 1160 24 C 800 24, 400 156, 40 156"/><circle class="wp" cx="1160" cy="24" r="7"/><circle class="wp fine" cx="40" cy="156" r="7"/><g class="aereo"><path transform="rotate(90) scale(1.4)" d="M0-8 1.6-2.5 8 .8V2.8L1.6 1.2 1 5.6 3 7.2V8.6L0 7.7-3 8.6V7.2L-1 5.6-1.6 1.2-8 2.8V.8L-1.6-2.5Z"/></g></svg>
+<section id="scarica" style="padding-top:48px">
   <div class="wrap">
     <div class="dl reveal">
       <div class="dl-grid">
         <div>
-          <p class="eyebrow">Installazione</p>
+          <p class="eyebrow wpt"><b>04</b>Installazione</p>
           <h2>Pronto in un minuto.</h2>
           <div class="appid">
             <img src="img/icona.png" alt="" width="64" height="64">
@@ -372,13 +422,14 @@ footer a{color:var(--muted)}
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
             Scarica l'APK
           </a>
+          <p class="avviso" style="margin:18px 0 0"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 2.4 17.5A2 2 0 0 0 4.1 20.5h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg><span>Scaricando AerIA VFR prendi atto che è <b>in fase di studio</b> e non affidabile: si usa solo insieme agli strumenti ufficiali di navigazione, mai al loro posto.</span></p>
           <p class="meta" style="text-align:left">Tutte le versioni: <a href="https://github.com/fringuello79/AerIA/releases">pagina dei rilasci</a></p>
         </div>
         <div>
           <ol class="steps">
             <li><div><b>Scarica</b><span>Apri questa pagina dal tablet o dal telefono Android e tocca «Scarica l'APK».</span></div></li>
             <li><div><b>Consenti l'installazione</b><span>Android chiede una sola volta di permettere l'installazione dal browser: «Installa app sconosciute».</span></div></li>
-            <li><div><b>Apri AerIA VFR</b><span>Concedi la posizione. Da qui in avanti l'app propone da sola le versioni nuove: piani, aerei e liste restano.</span></div></li>
+            <li><div><b>Apri AerIA VFR</b><span>Concedi la posizione e provalo a terra. Da qui in avanti l'app propone da sola le versioni nuove: piani, aerei e liste restano.</span></div></li>
           </ol>
           <div class="hash">
             Impronta della chiave di firma (SHA-256)
@@ -396,7 +447,7 @@ footer a{color:var(--muted)}
   <div class="wrap row">
     <div>
       <p><b style="color:var(--text)">AerIA VFR</b> · © 2026 fringuello79, Avezzano. Tutti i diritti riservati.</p>
-      <p>Ausilio supplementare alla navigazione, in sviluppo: non sostituisce documentazione e strumenti ufficiali.</p>
+      <p style="color:#e9cf9f">In fase di studio: AerIA VFR non è uno strumento affidabile e non sostituisce documentazione e strumenti ufficiali di navigazione, a cui si deve sempre fare riferimento.</p>
       <p>Rilievo dell'apertura: Marsica e Fucino da Copernicus WorldDEM-30 © DLR e.V. 2010-2014 e © Airbus Defence and Space GmbH 2014-2018, fornito nell'ambito di COPERNICUS dall'Unione Europea e dall'ESA.</p>
     </div>
     <nav aria-label="Collegamenti">

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { sceltaRilascio, impronta, novita, dataItaliana, pesoMB, esc, APK_RAMO } from '../sito/sito.js';
+import { sceltaRilascio, impronta, novita, dataItaliana, pesoMB, esc, APK_RAMO, avanzamento } from '../sito/sito.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SITO = join(ROOT, 'sito');
@@ -82,3 +82,24 @@ test('immagini e script citati dalla pagina esistono', () => {
   for (const f of rif) assert.ok(existsSync(join(SITO, f)), `manca sito/${f}`);
 });
 
+
+test('la pagina dice in ogni parte che AerIA è in fase di studio e che valgono gli strumenti ufficiali', () => {
+  assert.match(html, /<div class="studio"[^>]*>.*In fase di studio/s, 'avviso fisso in cima');
+  assert.ok((html.match(/fase di studio/g) || []).length >= 6);
+  assert.ok((html.match(/strumenti (e alla documentazione )?ufficiali/g) || []).length >= 6);
+  // apertura, sicurezza, dati, installazione e piede hanno ciascuno il suo avviso
+  for (const id of ['funzioni', 'sicurezza', 'dati', 'scarica']) {
+    const parte = html.split(`id="${id}"`)[1].split('</section>')[0];
+    assert.match(parte, /fase di studio|fanno fede|strumenti ufficiali/, `sezione ${id} senza avviso`);
+  }
+  assert.match(html.split('<footer>')[1], /fase di studio/);
+  assert.match(html.split('class="hero"')[1].split('</section>')[0], /non va considerato uno strumento affidabile/);
+});
+
+test('i tratti di rotta si disegnano scorrendo, senza uscire da 0…1', () => {
+  assert.equal(avanzamento(2000, 800), 0);
+  assert.equal(avanzamento(-500, 800), 1);
+  const meta = avanzamento(800 * 0.92 - 200, 800);
+  assert.ok(meta > 0 && meta < 1, String(meta));
+  assert.ok((html.match(/data-leg/g) || []).length >= 4);
+});
