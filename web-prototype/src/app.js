@@ -11,7 +11,8 @@ import { parseNotams, notamActive, notamAirspace, subjectText, fmtNotamTime } fr
 import { newGroundCal, groundSample, groundResult, calibratedUncFt } from './groundcal.js';
 import { FT, NM, KT, makeProjection, distM, bearingDeg, destPoint, clipRing, densify, ringBBox, cardinal, degLengths, insideAlong } from './geo.js';
 import { Terrain, parseHgt, parseTiff, gridFromPack, decodePackGrid } from './terrain.js';
-import { verticalProfile, splitFlights, altAtPts, profileTimes } from './vprofile.js';
+import { verticalProfile, splitFlights, altAtPts, profileTimes, climbRate } from './vprofile.js';
+import { analyzeRidges, sottoventoWarnings, routeSamples as ridgeSamples } from './sottovento.js';
 import { rootTiles, selectLod } from './lod.js';
 import { VERSION, AUTHOR, DONATE_URL, SPONSORS_URL, PROJECT_URL, TABELLA_K } from './version.js';
 import { fromGeojson, fromOpenAir, limitFt, limitText, category, CAT_COLOR, CAT_LABEL, TYPE_LABEL, FIR_TYPES, entryRule, contactInfo, readUpper, isOverflightArea } from './airspace.js';
@@ -289,6 +290,19 @@ function clearanceWarnings() {
   return out;
 }
 
+// Sottovento (0.29.0): creste attraversate dalla rotta contro il vento previsto alla loro quota (regole in sottovento.js).
+// Senza previsione le creste restano segnalate come «non controllate»; con il terreno dimostrativo nessun controllo.
+function leeWarnings() {
+  const R = state.route;
+  if (R.length < 2 || terrain.demo) return [];
+  const elevM = (lon, lat) => terrain.elevM(lon, lat), samples = ridgeSamples(R, elevM, 200), total = samples.at(-1)?.d ?? 0;
+  const fc = state.fc, ti = state.fcTi, pr = state.profile;
+  const windAt = fc ? (lon, lat, ft) => windAtAlt(columnAt(fc, nearestPoint(fc, lon, lat).i, ti), ft) : () => null;
+  state.ridges = analyzeRidges({ samples, total, pointAt: routePointAt, elevM, windAt,
+    altAt: d => (pr ? pr.altAt(d) : NaN), climbFpmAt: ft => (pr ? climbRate(pr.climb, ft) : NaN) });
+  const when = fc ? new Date(fc.times[ti]).toISOString().slice(11, 16) + ' UTC' : '';
+  return sottoventoWarnings(state.ridges, { when });
+}
 // punto della rotta a distanza d (metri) dalla partenza
 function routePointAt(d) {
   const R = state.route;
@@ -3148,6 +3162,7 @@ function refresh() {
   state.alt = state.fc ? altimetryCheck({ fc: state.fc, ti: state.fcTi, route: state.route, cruiseFt: cruise(), qnh: qnh() }) : null;
   if (state.alt) state.analysis.warnings.push(...state.alt.warnings);
   if (state.fc) state.analysis.warnings.push(...forecastWarnings({ fc: state.fc, ti: state.fcTi, route: state.route, cruiseFt: cruise() }));
+  state.analysis.warnings.push(...leeWarnings());
   if (state.wx) state.analysis.warnings.push(...weatherWarnings({ route: state.route, stations: state.wx.stations, sigmets: state.wx.sigmets, cruiseFt: cruise() }));
   if (state.wx && state.minima.on) state.analysis.warnings.push(...personalMinimaWarnings());
   // età dei dati (ciclo AIRAC del giorno del volo) e NOTAM non caricati; spazi attraversati non modificati da anni

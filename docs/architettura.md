@@ -12,7 +12,7 @@ questa mappa citi ogni file.
 - Ogni altro file di `web-prototype/src/` è un modulo **a regole, senza disegno**: si prova da solo con `npm test`.
   Una regola nuova va in un modulo, non in `app.js`.
 - Le decisioni di sicurezza (avvisi, limiti, conflitti) stanno in `rules.js`, `alerts.js`, `margine.js`, `centri.js`,
-  `features.js`, `freshness.js`: codice verificabile, mai un modello linguistico.
+  `features.js`, `freshness.js`, `sottovento.js`: codice verificabile, mai un modello linguistico.
 
 ## File molto usati: una modifica qui tocca molto
 `geo.js` (24 file lo usano), `airspace.js`, `rules.js`, `navlog.js`, `vprofile.js`. Elenco aggiornato:
@@ -34,6 +34,7 @@ questa mappa citi ogni file.
 | Tratto attivo in volo, fasi, tempi, carburante | `web-prototype/src/navseq.js`, `web-prototype/src/flight.js` |
 | Planata, effemeridi | `web-prototype/src/glide.js`, `web-prototype/src/sun.js` |
 | Meteo: METAR/TAF/SIGMET, previsione 3D, radar, minimi personali | `web-prototype/src/weather.js`, `web-prototype/src/forecast.js`, `web-prototype/src/radar.js`, `web-prototype/src/minima.js` |
+| Sottovento: creste della rotta contro il vento previsto, aria discendente stimata dal terreno | `web-prototype/src/sottovento.js` |
 | NOTAM dal bollettino ENAV, età dei dati | `web-prototype/src/notam.js`, `web-prototype/src/freshness.js` |
 | Radio | `web-prototype/src/radio.js` |
 | GPS: diagnosi, traccia, prova del tablet | `web-prototype/src/gpsdiag.js`, `web-prototype/src/gpstraccia.js`, `web-prototype/src/gpsprova.js` |

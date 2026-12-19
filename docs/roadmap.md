@@ -44,6 +44,13 @@ pericoloso, poi le funzioni mancanti, poi la comodità.
 
 ## Prossimi passi
 
+### 0.29.0 (in lavoro, ramo `v0.29.0-lavoro`): Sottovento
+- Fatto: controllo delle creste della rotta in pianificazione (`sottovento.js`): vento previsto alla quota della cresta,
+  lato d'arrivo, discesa stimata sul pendio, margine consigliato (1000 ft, 2000 ft oltre 20 kt), rateo dell'aereo;
+  soglie 15 / 25 / 30 kt; senza previsione le creste risultano «non controllate».
+- Da fare: livello sulla carta 3D e 2D (viola sottovento, azzurro sopravento) e segni sul profilo; avviso in volo;
+  scenario nel banco degli avvisi; guida con le fonti delle soglie; confronto con la traccia dopo il volo.
+
 ### A. Sicurezza (non serve nulla da Ale)
 1. Ostacoli ufficiali: cercare la fonte ENAV (eTOD) per completare quelli di openAIP (mancano cavi, elettrodotti, antenne, altezze delle pale eoliche).
 2. Confronto della classificazione aeroporti/aviosuperfici con l'elenco ufficiale ENAC.
