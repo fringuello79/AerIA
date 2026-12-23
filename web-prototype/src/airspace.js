@@ -64,6 +64,8 @@ export function limitText(l) {
   return `${l.value} ${l.unit === 'M' ? 'm' : 'ft'} ${l.ref === 'GND' ? 'AGL' : l.ref === 'STD' ? 'STD' : 'AMSL'}`;
 }
 
+// Spazio che parte dal suolo («SFC», «GND», 0 ft sul mare)
+export const isSurface = l => !!l && l.value === 0 && l.unit !== 'FL' && l.ref !== 'STD';
 // Limite in piedi AMSL in un punto, noto il terreno (ft) in quel punto e il QNH (hPa)
 export function limitFt(l, terrFt, qnh = 1013.25) {
   if (!l) return NaN;

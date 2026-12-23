@@ -8,7 +8,37 @@ Ogni versione indica il commit da cui è stata creata. Il repository pubblico `f
 0.20.0 (8/11/2026) da un solo commit: le versioni precedenti restano descritte qui, senza commit né pagina di rilascio. Il workflow «App Android» crea in automatico l'etichetta
 (tag) `vX.Y.Z` su quel commit e, per la versione più recente, la pagina di rilascio su GitHub con l'APK.
 
-## [0.28.0] - 2026-12-19
+## [0.28.1] - 2026-12-23
+
+Verifica con misure della carta 3D e 2D sul pacchetto Italia centrale: corretti otto difetti. Gli avvisi in volo usano
+sempre tutti i dati e non dipendevano dai difetti di disegno.
+
+### Corretto
+- **In volo la carta non seguiva l'aereo con i suoi dati**: spazi aerei, campi e ostacoli si disegnano entro 90 km dalla
+  vista, ma quell'area restava quella della partenza finché la carta si muoveva da sola dietro all'aereo. In un volo
+  lungo la carta si svuotava. Ora l'area segue l'aereo.
+- **Carta 2D**: spostandola, l'area disegnata non cambiava (mancavano spazi, campi, strade e paesi lontano dal punto di
+  partenza) e la carta si ridisegnava di continuo anche da ferma, consumando batteria. Ora segue la vista e si ferma.
+- **Ostacoli invisibili in 2D**: erano solo un segmento verticale, che dall'alto è un punto. Ora hanno un simbolo sulla
+  sommità, in 2D e in 3D, vuoto se l'altezza non è nota. In volo prendono i colori del rilievo: rosso se la sommità è a
+  meno di 100 ft sotto di te o più alta, giallo fino a 1000 ft, grigio gli altri.
+- **Avvisi gravi con la barra arancio**: nell'elenco avevano lo stesso colore di quelli di attenzione. Ora è rossa.
+- **Fondo degli spazi sospesi inclinato** dove il bordo passa sopra un monte: disegnato fino a 617 ft più alto del vero
+  (LI-D30). Ora è alla quota del dato: scarto 0 ft nei punti misurati.
+- **Zone che partono dal suolo** (SFC) su un rilievo più alto di te: volando livellati verso il monte non erano
+  annunciate, o comparivano e sparivano. Ora sono annunciate; vale anche per la striscia del margine verticale.
+- **Ostacoli vicini tra loro**: l'avviso guardava il primo dell'elenco; ora il più alto.
+- **Camera dentro i monti**: ruotando la carta 3D si finiva sotto il terreno. Ora la camera resta sopra il rilievo e, in
+  volo, sale se un crinale alle spalle copre la vista. La linea della rotta da vicino non diventa più bianca a puntini.
+
+### Dati
+- Ostacoli da OpenStreetMap: scartate le altezze non credibili (quota sul mare scritta al posto dell'altezza), con
+  l'elenco nella scheda della proposta. L'aggiornamento settimanale non si ferma più quando non c'è nessun calo anomalo.
+
+### Prove
+- Nuova prova in Chrome con misure, `tools/shot_3d.py` (8 verifiche); nuovi test per camera, zone dal suolo, ostacoli.
+
+## [0.28.0] - 2026-12-19 · commit d6cd9ebc1104f760dde39f5ae5e08c1ab5f4b203
 
 Tre idee scelte da Ale il 18/12 (ostacoli da OpenStreetMap, margine verticale, ripasso del volo), la consulenza
 multidisciplinare che ne è seguita e il lavoro preparato come 0.27.3 e mai pubblicato (dati che non diventano meno

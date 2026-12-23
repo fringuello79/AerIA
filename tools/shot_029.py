@@ -5,7 +5,7 @@
 2. Prova:              python3 tools/shot_029.py
 
 Rotta Celano → Velino → Rieti sul terreno del pacchetto incluso. Tre casi: senza previsione (creste «non controllate»),
-con la previsione vera salvata del 6/11/2026 09 UTC, con lo stesso campione a vento triplicato (INVENTATO, solo per
+con la previsione vera salvata del 6/11/2026 09 UTC, con lo stesso campione a vento per cinque (INVENTATO, solo per
 avere di sicuro un avviso). Esce con codice 1 se una verifica non passa.
 """
 import asyncio, json, sys
@@ -14,7 +14,7 @@ from playwright.async_api import async_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
 FX = json.loads((ROOT / "tests/fixtures/icon2i-2026-11-06T09.json").read_text())
-ROUTE = [[13.55778, 42.05167], [13.40, 42.15], [13.25, 42.30], [12.94, 42.42]]
+ROUTE = [[13.55778, 42.05167], [13.40, 42.15], [13.25, 42.30], [13.02, 42.40]]
 ok = []
 
 
@@ -48,12 +48,12 @@ async def main():
         strong = json.loads(json.dumps(FX))
         for k, v in strong["v"].items():
             if k.startswith("wind_speed_"):
-                strong["v"][k] = [x * 3 if isinstance(x, (int, float)) else x for x in v]
+                strong["v"][k] = [x * 5 if isinstance(x, (int, float)) else x for x in v]
         await pg.evaluate(f"window.__airplanning.setForecast({json.dumps(strong)})")
         await pg.wait_for_timeout(2500)
         w2 = await pg.inner_text("#warnings")
-        check("vento triplicato (INVENTATO): avviso di sottovento sulla rotta", "sottovento" in w2.lower() and "Cresta a" in w2)
-        check("vento triplicato (INVENTATO): vento in cresta forte", "Vento in cresta forte" in w2)
+        check("vento per cinque (INVENTATO): avviso di sottovento sulla rotta", "sottovento" in w2.lower() and "Cresta a" in w2)
+        check("vento per cinque (INVENTATO): vento in cresta forte", "Vento in cresta forte" in w2)
         await pg.screenshot(path=str(ROOT / "tools/out_029.png"))
         check("nessun errore JavaScript", not errors, "; ".join(errors[:3]))
         await b.close()

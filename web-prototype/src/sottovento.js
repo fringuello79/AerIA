@@ -113,14 +113,27 @@ export function analyzeRidges({ samples, total, pointAt, elevM, windAt, altAt = 
 const nmTxt = m => (m / 1852).toFixed(1).replace('.', ',');
 const r100 = ft => Math.round(ft / 100) * 100;
 
+// La previsione vale per questo volo? tFc = ora della previsione scelta; dates = giorno (AAAA-MM-GG, ora locale) della
+// previsione e del volo; '' se vale, altrimenti il motivo da dire al pilota. Una previsione di oggi non dice nulla di un
+// volo di domani, e una rimasta in memoria da ore è superata.
+export const FC_VECCHIA_H = 2;
+export function forecastFit({ tFc, now, fcDate, flightDate }) {
+  if (!Number.isFinite(tFc)) return 'mancante';
+  if (flightDate && fcDate !== flightDate) return 'altro giorno';
+  if (now - tFc > FC_VECCHIA_H * 3600e3) return 'superata';
+  return '';
+}
+
 // Avvisi di pianificazione (stessa forma degli altri: lvl, kind, title, text, at). when = «ore 09:00 UTC» della previsione.
-export function sottoventoWarnings(ridges, { when = '' } = {}) {
+export function sottoventoWarnings(ridges, { when = '', unfit = '' } = {}) {
   const out = [];
   if (!ridges.length) return out;
   const src = `stima dal vento previsto${when ? ` per le ${when}` : ''} e dal terreno`;
   const missing = ridges.filter(r => r.level === 'off');
   if (missing.length) out.push({ lvl: 'info', kind: 'sottovento', title: 'Sottovento non controllato',
-    text: `Vento previsto non disponibile per ${missing.length === 1 ? 'una cresta' : `${missing.length} creste`} della rotta: carica la previsione. Senza dato non vuol dire calma.` });
+    text: unfit === 'altro giorno' ? `La previsione caricata non è del giorno del volo: ${ridges.length === 1 ? 'la cresta' : `le ${ridges.length} creste`} della rotta non ${ridges.length === 1 ? 'è controllata' : 'sono controllate'}. Ricontrolla il giorno del volo.`
+      : unfit === 'superata' ? 'La previsione caricata è superata da più di due ore: ricaricala. Senza dato non vuol dire calma.'
+      : `Vento previsto non disponibile per ${missing.length === 1 ? 'una cresta' : `${missing.length} creste`} della rotta: carica la previsione. Senza dato non vuol dire calma.` });
   const strong = ridges.filter(r => r.level !== 'off' && r.windKt >= SOGLIE.forteKt);
   if (strong.length) out.push({ lvl: 'crit', kind: 'sottovento', at: strong[0].d, title: `Vento in cresta forte: ${Math.round(Math.max(...strong.map(r => r.windKt)))} kt`,
     text: `Da ${SOGLIE.forteKt} kt in cresta il volo in montagna è sconsigliato agli aerei leggeri: forti discendenze e turbolenza sul lato sottovento (${src}).` });

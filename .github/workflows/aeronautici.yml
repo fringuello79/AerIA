@@ -75,7 +75,9 @@ jobs:
           python3 tools/confronta_dati.py /tmp/vecchio web-prototype/data/centro --esito /tmp/esito --esito-json /tmp/per.json > /tmp/primo.md
           # categorie con un calo anomalo: restano quelle di prima, le altre si propongono
           TIENI=$(python3 -c "import json; print(','.join(k for k, v in json.load(open('/tmp/per.json')).items() if v == 'anomalo'))")
-          echo "$TIENI" > /tmp/tieni
+          # senza a capo: con nessun calo il file resta vuoto (prima «echo» scriveva un a capo e il passo della
+          # segnalazione provava a commentare con un testo vuoto, fermando la proposta; prima volta senza calo il 19/12)
+          printf '%s' "$TIENI" > /tmp/tieni
           if [ -n "$TIENI" ]; then
             python3 tools/accetta_dati.py /tmp/vecchio web-prototype/data/centro --tieni "$TIENI"
             python3 tools/confronta_dati.py /tmp/vecchio web-prototype/data/centro --esito /tmp/esito > /tmp/differenze.md
@@ -108,7 +110,8 @@ jobs:
           if [ -s /tmp/tieni ]; then
             echo "::warning::Calo anomalo nei dati openAIP ($(cat /tmp/tieni)): tenuti quelli di prima"
             NUM=$(gh issue list --state open --search "SCARTATI calo anomalo in:title" --json number -q '.[0].number' || true)
-            if [ -n "$NUM" ]; then gh issue comment "$NUM" --body-file /tmp/scartati.md
+            if [ ! -s /tmp/scartati.md ]; then echo "Elenco degli scartati vuoto: nessun commento."
+            elif [ -n "$NUM" ]; then gh issue comment "$NUM" --body-file /tmp/scartati.md
             else gh issue create --title "Dati openAIP: SCARTATI, calo anomalo ($(cat /tmp/tieni))" --body-file /tmp/scartati.md; fi
           fi
           if [ "$(cat /tmp/esito)" != "cambiati" ]; then echo "Nessuna differenza da proporre."; exit 0; fi

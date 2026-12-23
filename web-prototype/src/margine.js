@@ -11,7 +11,7 @@ export const OBST_WARN_FT = 500;     // dall'ostacolo attenzione sotto 500 ft, c
 const RANK = { ok: 0, warn: 1, crit: 2 };
 
 // spaces: spazi che contengono la posizione in pianta, ciascuno { name, cat, need, lo, hi } con lo/hi in ft AMSL già
-// calcolati col terreno del punto (airspace.js limitFt). need come in entryRule: 'nessuno' non conta.
+// calcolati col terreno del punto (airspace.js limitFt); sfc: parte dal suolo, quindi non sta mai «sopra» l'aereo. need come in entryRule: 'nessuno' non conta.
 // marginFt: margine dal terreno scelto dal pilota (alerts.js terrainAlertConfig). airborne: in volo (a terra niente
 // livelli di allarme sul terreno).
 export function verticalPicture({ altFt, terrFt, obstFt = NaN, vdsLimFt = NaN, spaces = [], marginFt = 300, airborne = true }) {
@@ -35,10 +35,10 @@ export function verticalPicture({ altFt, terrFt, obstFt = NaN, vdsLimFt = NaN, s
   let above = null;
   if (Number.isFinite(vdsLimFt)) above = { ft: vdsLimFt, what: 'limite VDS' };
   for (const s of S) {
-    if (s.lo > altFt && (!above || s.lo < above.ft)) above = { ft: s.lo, what: s.name, cat: s.cat, space: true };
+    if (s.lo > altFt && !s.sfc && (!above || s.lo < above.ft)) above = { ft: s.lo, what: s.name, cat: s.cat, space: true };
   }
   if (above) { above.clear = above.ft - altFt; above.lvl = above.clear < 0 ? 'crit' : above.clear < WARN_EXTRA_FT ? 'warn' : 'ok'; }
-  const inside = S.filter(s => s.lo <= altFt && altFt <= s.hi);
+  const inside = S.filter(s => (s.sfc || s.lo <= altFt) && altFt <= s.hi);
   // dentro una zona: vietata, regolamentata o proibita per te → grave; le altre (area protetta, controllato con
   // autorizzazione, radio) → attenzione, come nella regola d'ingresso (airspace.js entryRule)
   const insideLvl = inside.some(s => ['P', 'R'].includes(s.cat) || s.need === 'vietato') ? 'crit' : inside.length ? 'warn' : 'ok';

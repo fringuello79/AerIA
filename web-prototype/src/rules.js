@@ -2,7 +2,7 @@
 // Regole e controlli: festività, limiti VDS, analisi della rotta, previsione dei conflitti in volo.
 // Codice a regole verificabile: nessuna decisione di sicurezza è affidata a modelli linguistici.
 import { NM, KT, distM, destPoint, pointInRing, bearingDeg, degLengths } from './geo.js';
-import { limitFt, limitText, category, entryRule } from './airspace.js';
+import { limitFt, limitText, category, entryRule, isSurface } from './airspace.js';
 
 // Festività nazionali italiane (con Pasquetta e, dal 2026, il 4 ottobre: L. 151/2025)
 export function holidayName(d) {
@@ -37,14 +37,17 @@ export function dayInfo(dateStr, override = 'auto') {
   return { festivo, why: hol || (wd === 6 ? 'sabato' : wd === 0 ? 'domenica' : 'giorno feriale'), vdsAgl, zone500: override === 'z500' };
 }
 
-// Spazi aerei che contengono il punto, con limiti convertiti in ft AMSL
+// Spazi aerei che contengono il punto, con limiti convertiti in ft AMSL. from: quota da cui si è dentro. Per uno spazio
+// che parte dal suolo (SFC) è -Infinity: «sotto» il suolo non ci si passa, e una quota appena più bassa del terreno del
+// modello (errore del GPS, valle stretta, rilievo davanti) non deve far sparire la zona (0.28.1: volando livellati verso un
+// crinale, una zona vietata SFC sul crinale non era annunciata).
 export function airspacesAt(lon, lat, terrFt, airspaces, qnh) {
   const out = [];
   for (const a of airspaces) {
     const b = a.bbox;
     if (b && (lon < b.lonMin || lon > b.lonMax || lat < b.latMin || lat > b.latMax)) continue;
     if (!a.clipped.some(r => pointInRing([lon, lat], r))) continue;
-    out.push({ a, lo: limitFt(a.lower, terrFt, qnh), hi: limitFt(a.upper, terrFt, qnh) });
+    const lo = limitFt(a.lower, terrFt, qnh); out.push({ a, lo, from: isSurface(a.lower) ? -Infinity : lo, hi: limitFt(a.upper, terrFt, qnh) });
   }
   return out;
 }
@@ -133,13 +136,13 @@ export function analyseRoute({ route, cruiseFt, pilot, qnh, airspaces, terrain, 
       const dist = acc + t * L, terrC = terrain.elevFt(lon, lat), terr = terrain.maxNearFt ? terrain.maxNearFt(lon, lat) : terrC, alt = profile ? Math.round(profile.altAt(dist)) : legAltFt(route, i, cruiseFt);
       const phase = phaseAt(profile, dist);
       const s = { dist, lon, lat, terr, alt, phase, vds: pilot === 'basico' ? terrain.maxWithinFt(lon, lat) + day.vdsAgl : NaN, air: airspacesAt(lon, lat, terrC, airspaces, qnh) };
-      for (const h of s.air) if (alt >= h.lo && alt <= h.hi) {
+      for (const h of s.air) if (alt >= h.from && alt <= h.hi) {
         const x = hits.get(h.a) || { a: h.a, from: dist, to: dist };
         x.to = dist; hits.set(h.a, x);
-      } else if (alt >= h.lo - uncFt && alt <= h.hi + uncFt) {
-        const gap = alt < h.lo ? h.lo - alt : alt - h.hi;
-        const x = nearHits.get(h.a) || { a: h.a, from: dist, gap, side: alt < h.lo ? 'sotto' : 'sopra', limit: alt < h.lo ? h.lo : h.hi };
-        if (gap < x.gap) Object.assign(x, { gap, side: alt < h.lo ? 'sotto' : 'sopra', limit: alt < h.lo ? h.lo : h.hi });
+      } else if (alt >= h.from - uncFt && alt <= h.hi + uncFt) {
+        const gap = alt < h.from ? h.lo - alt : alt - h.hi;
+        const x = nearHits.get(h.a) || { a: h.a, from: dist, gap, side: alt < h.from ? 'sotto' : 'sopra', limit: alt < h.from ? h.lo : h.hi };
+        if (gap < x.gap) Object.assign(x, { gap, side: alt < h.from ? 'sotto' : 'sopra', limit: alt < h.from ? h.lo : h.hi });
         nearHits.set(h.a, x);
       }
       res.samples.push(s);
@@ -217,7 +220,7 @@ export function lookahead({ pos, trackDeg, gsKt, altFt, minutes = 5, stepSec = 1
     const reachM = (Math.max(gsKt, 0) * minutes / 60 + 1) * NM, L = degLengths(pos.lat), dLat = reachM / L.lat, dLon = reachM / L.lon;
     airspaces = airspaces.filter(a => !a.bbox || !(a.bbox.lonMax < pos.lon - dLon || a.bbox.lonMin > pos.lon + dLon || a.bbox.latMax < pos.lat - dLat || a.bbox.latMin > pos.lat + dLat));
   }
-  const nowInside = new Set(airspacesAt(pos.lon, pos.lat, terrain.elevFt(pos.lon, pos.lat), airspaces, qnh).filter(h => altFt >= h.lo && altFt <= h.hi).map(h => h.a));
+  const nowInside = new Set(airspacesAt(pos.lon, pos.lat, terrain.elevFt(pos.lon, pos.lat), airspaces, qnh).filter(h => altFt >= h.from && altFt <= h.hi).map(h => h.a));
   const v = Math.max(gsKt, 0) * KT;
   // Traiettoria verticale: con un variometro affidabile (oltre ±100 ft/min) la quota prevista segue la salita o la
   // discesa. La salita conta per il 75 % e al massimo 1500 ft/min (prudenza: il rateo cala salendo), la discesa per
@@ -248,14 +251,19 @@ export function lookahead({ pos, trackDeg, gsKt, altFt, minutes = 5, stepSec = 1
       }
     }
     // ostacoli entro 600 m dal punto previsto con meno di 500 ft di margine (più l'incertezza della quota)
-    if (obstacleTopFt && t <= terrainWarnS && !seen.has('obstacle-crit')) for (const o of obstacles) {
-      if (Math.abs(o.lat - p[1]) > 0.006 || Math.abs(o.lon - p[0]) > 0.008 || distM(o, { lon: p[0], lat: p[1] }) > 600) continue;
-      const top = obstacleTopFt(o);
-      if (a - top < 500 + uncFt) {
+    // tra quelli vicini conta il più alto: prima valeva il primo dell'elenco, e uno basso poteva coprirne uno più alto
+    if (obstacleTopFt && t <= terrainWarnS && !seen.has('obstacle-crit')) {
+      let top = -Infinity, o = null;
+      for (const x of obstacles) {
+        if (Math.abs(x.lat - p[1]) > 0.006 || Math.abs(x.lon - p[0]) > 0.008 || distM(x, { lon: p[0], lat: p[1] }) > 600) continue;
+        const h = obstacleTopFt(x); if (h > top) { top = h; o = x; }
+      }
+      if (o && a - top < 500 + uncFt) {
         const lvl = a < top && t <= terrainCritS ? 'crit' : 'warn';
-        if (lvl === 'warn' && seen.has('obstacle')) continue;
-        seen.add('obstacle'); if (lvl === 'crit') seen.add('obstacle-crit');
-        events.push({ kind: 'obstacle', t, distNm: v * t / NM, lvl, clearance: a - top, obstacle: o }); break;
+        if (lvl === 'crit' || !seen.has('obstacle')) {
+          seen.add('obstacle'); if (lvl === 'crit') seen.add('obstacle-crit');
+          events.push({ kind: 'obstacle', t, distNm: v * t / NM, lvl, clearance: a - top, obstacle: o });
+        }
       }
     }
     // centri abitati (0.27.0, centri.js; SERA.5005 f)1)): entro 60 s, a passi di 5 s, mai vicino a un campo (decollo e
@@ -269,15 +277,15 @@ export function lookahead({ pos, trackDeg, gsKt, altFt, minutes = 5, stepSec = 1
       if (a > lim) { seen.add('vds'); events.push({ kind: 'vds', t, distNm: v * t / NM, lvl: 'crit', over: a - lim, limit: lim }); }
     }
     for (const h of airspacesAt(p[0], p[1], terrC, airspaces, qnh)) {
-      if (a < h.lo - uncFt || a > h.hi + uncFt || nowInside.has(h.a)) continue;
+      if (a < h.from - uncFt || a > h.hi + uncFt || nowInside.has(h.a)) continue;
       // «vicino al limite» e «dentro» sono eventi distinti: il primo non deve nascondere il secondo che viene dopo
-      const marginal = a < h.lo || a > h.hi, key = marginal ? h.a : `${h.a.id}-dentro`;
+      const marginal = a < h.from || a > h.hi, key = marginal ? h.a : `${h.a.id}-dentro`;
       if (seen.has(key) || seen.has(`${h.a.id}-dentro`)) continue;
       seen.add(key);
       const r = entryRule(h.a, pilot);
       if (r.need === 'nessuno') continue;
       events.push({ kind: 'airspace', t, distNm: v * t / NM, lvl: marginal ? 'warn' : r.level, airspace: h.a, rule: r, marginal,
-        gap: marginal ? (a < h.lo ? h.lo - a : a - h.hi) : 0 });
+        gap: marginal ? (a < h.from ? h.lo - a : a - h.hi) : 0 });
     }
     if (v === 0 && !vs) break;
   }

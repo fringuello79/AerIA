@@ -24,6 +24,7 @@ questa mappa citi ogni file.
 | --- | --- |
 | Geometria, distanze, proiezione | `web-prototype/src/geo.js` |
 | Terreno, livelli di dettaglio, geoide | `web-prototype/src/terrain.js`, `web-prototype/src/lod.js`, `web-prototype/src/geoid.js` |
+| Punto di vista 3D contro il rilievo | `web-prototype/src/vista.js` |
 | Spazi aerei | `web-prototype/src/airspace.js` |
 | Campi, ostacoli, punti di riporto, radioassistenze | `web-prototype/src/features.js` |
 | Regole, limiti VDS, analisi della rotta, conflitti | `web-prototype/src/rules.js` |
@@ -77,5 +78,7 @@ Dati inclusi nell'app: `web-prototype/data/marsica/` (ripiego), `web-prototype/d
 - `tests/`: prove automatiche (`npm test`), una per modulo (`tests/<modulo>.test.js`); `tests/fixtures/` dati veri
   ritagliati e dati inventati dichiarati come tali.
 - `.github/workflows/`: `android.yml` (prove, APK e rilascio a ogni push su `main`), `dati.yml` e `aeronautici.yml`
-  (pacchetti di dati), `accetta-dati.yml`, `prova-notam.yml`, `prove.yml` (prove su ogni ramo).
+  (pacchetti di dati), `accetta-dati.yml`, `prova-notam.yml`, `prove.yml` (prove su ogni ramo), `sito.yml` (pagina di presentazione su GitHub Pages).
+- `sito/`: pagina di presentazione con il download dell'APK: `sito/index.html`, `sito/sito.js` (legge l'ultimo
+  rilascio), immagini in sito/img (schermate dell'app e rilievo della Marsica); prova: `tests/sito.test.js`.
 - `docs/`: documenti di progetto; il piano di lavoro è `docs/roadmap.md`, la procedura di rilascio `docs/rilasci.md`.

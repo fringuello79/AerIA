@@ -96,3 +96,28 @@ test('ostacoli appena rigenerati da openAIP: entrano insieme a quelli di prima e
   assert.equal(o.find(x => x.name === 'NUOVA OPENAIP PROVA').elevM, 650);               // piede di openAIP tenuto
   assert.match(readFileSync(join(d, 'r.md'), 'utf8'), /prima 2, dopo 4: 1 nuovi da openAIP, 1 nuovi da OpenStreetMap/);
 });
+
+// Controllo dei dati del 19/12: in OpenStreetMap c'è chi scrive la quota sul mare al posto dell'altezza
+test('altezze non credibili: edifici e torri fuori, pale con altezza ignota, elenco nella scheda', { skip: !PY }, () => {
+  const { d, c } = pacchetto();   // terreno a 500 m (INVENTATO)
+  writeFileSync(join(d, 'osm.json'), JSON.stringify({ elements: [
+    el(13.70, 42.70, { building: 'yes', height: '510', name: 'RIFUGIO PROVA' }),          // quota del terreno: fuori
+    el(13.71, 42.71, { building: 'yes', height: '230' }),                                  // oltre 200 m: fuori
+    el(13.72, 42.72, { building: 'yes', height: '145', name: 'TORRE UFFICI PROVA' }),     // credibile
+    el(13.73, 42.73, { man_made: 'mast', height: '400' }),                                 // oltre 320 m: fuori
+    el(13.74, 42.74, { man_made: 'mast', height: '269', name: 'TRALICCIO PROVA' }),       // credibile
+    el(13.75, 42.75, { power: 'generator', 'generator:source': 'wind', height: '900' }),   // pala: resta, altezza ignota
+  ] }));
+  const r = spawnSync('python3', ['tools/make_ostacoli.py', c, '--base', c, '--osm', join(d, 'osm.json'), '--min-pale', '1', '--rapporto', join(d, 'r.md')], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const o = JSON.parse(readFileSync(join(c, 'features.json'), 'utf8')).obstacles;
+  assert.ok(!o.some(x => x.lon === 13.70 || x.lon === 13.71 || x.lon === 13.73));
+  assert.equal(o.find(x => x.name === 'TORRE UFFICI PROVA').heightM, 145);
+  assert.equal(o.find(x => x.name === 'TRALICCIO PROVA').heightM, 269);
+  assert.equal(o.find(x => x.lon === 13.75).heightM, null);
+  const rap = readFileSync(join(d, 'r.md'), 'utf8');
+  assert.match(rap, /altezza non credibile in OpenStreetMap: 4/);
+  assert.match(rap, /RIFUGIO PROVA .*è la quota del terreno/);
+  const by = JSON.parse(readFileSync(join(c, 'pack.json'), 'utf8')).features.downloadedBy;
+  assert.deepEqual(Object.keys(by).sort(), ['airports', 'navaids', 'obstacles', 'reportingPoints']);
+});

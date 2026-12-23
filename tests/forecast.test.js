@@ -74,3 +74,19 @@ test('avvisi sulla rotta con il campione reale', () => {
   assert.ok(!w2.some(x => /Pioggia/.test(x.title)), JSON.stringify(w2));
   assert.equal(nearestPoint(fc, 13.41, 41.79).i, 8);
 });
+
+// Vento in un punto (0.29.0): griglia 2 × 2 INVENTATA, valori attesi calcolati a mano
+import { windAtPoint } from '../web-prototype/src/forecast.js';
+test('vento in un punto: media pesata delle componenti, null fuori griglia o con un dato mancante', () => {
+  const mk = winds => { const v = Object.fromEntries(VARS.map(k => [k, [winds.map(() => null)]]));
+    v.wind_speed_10m = [winds.map(w => w?.[0] ?? null)]; v.wind_direction_10m = [winds.map(w => w?.[1] ?? null)];
+    return { n: 2, times: [0], pts: [[13, 42], [14, 42], [13, 43], [14, 43]].map(([lon, lat]) => ({ lon, lat, elevM: 0 })), v }; };
+  const f = mk([[10, 270], [30, 270], [10, 270], [30, 270]]);
+  assert.ok(Math.abs(windAtPoint(f, 0, 13.5, 42.5, 1000).kt - 20) < 1e-9);
+  assert.ok(Math.abs(windAtPoint(f, 0, 13, 42, 1000).kt - 10) < 1e-9);
+  // 20 kt da ovest e 20 kt da nord a metà strada: 20/√2 = 14,14 kt da 315°
+  const g = windAtPoint(mk([[20, 270], [20, 360], [20, 270], [20, 360]]), 0, 13.5, 42.5, 1000);
+  assert.ok(Math.abs(g.kt - 14.142) < 0.01 && Math.abs(g.dir - 315) < 0.01);
+  assert.equal(windAtPoint(f, 0, 12.9, 42.5, 1000), null);
+  assert.equal(windAtPoint(mk([[10, 270], null, [10, 270], [30, 270]]), 0, 13.5, 42.5, 1000), null);
+});

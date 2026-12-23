@@ -171,3 +171,15 @@ test('campioni lungo la rotta: distanze progressive e punti di virata una volta 
   for (let i = 1; i < s.length; i++) assert.ok(s[i].d > s[i - 1].d);
   near(s[1].t, 700 * FT, 1e-6);
 });
+
+import { forecastFit } from '../web-prototype/src/sottovento.js';
+test('previsione di un altro giorno o superata: creste non controllate, con il motivo', () => {
+  const t = Date.UTC(2026, 11, 23, 9), h = 3600e3, d = '2026-12-23';
+  assert.equal(forecastFit({ tFc: t, now: t + h, fcDate: d, flightDate: d }), '');
+  assert.equal(forecastFit({ tFc: t, now: t + 2 * h, fcDate: d, flightDate: d }), '');
+  assert.equal(forecastFit({ tFc: t, now: t + 2 * h + 1, fcDate: d, flightDate: d }), 'superata');
+  assert.equal(forecastFit({ tFc: t, now: t, fcDate: d, flightDate: '2026-12-24' }), 'altro giorno');
+  assert.equal(forecastFit({ tFc: NaN, now: t, fcDate: d, flightDate: d }), 'mancante');
+  const w = sottoventoWarnings([{ level: 'off', d: 0 }], { unfit: 'altro giorno' });
+  assert.match(w[0].text, /non è del giorno del volo/);
+});

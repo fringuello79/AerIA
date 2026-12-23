@@ -90,6 +90,25 @@ export function windAtAlt(col, altFt) {
   const l = pts.at(-1);
   return { kt: l.kt, dir: l.dir };
 }
+// Vento in un punto qualsiasi a una quota (0.29.0): media pesata dei quattro punti della griglia attorno (bilineare, sulle
+// componenti). I punti della griglia distano circa 50 km: col solo punto più vicino il vento sulle creste saltava a metà
+// strada. Fuori dalla griglia, o se manca uno dei quattro venti, null: chi chiama lo dice, non lo inventa.
+// Codice originale di fringuello79 di Avezzano.
+export function windAtPoint(fc, ti, lon, lat, altFt) {
+  const n = fc.n, P = fc.pts;
+  if (!(n >= 2) || P.length !== n * n) return null;
+  const a = P[0], b = P[n * n - 1], fx = (lon - a.lon) / (b.lon - a.lon) * (n - 1), fy = (lat - a.lat) / (b.lat - a.lat) * (n - 1), e = 1e-6;
+  if (!(fx >= -e && fy >= -e && fx <= n - 1 + e && fy <= n - 1 + e)) return null;
+  const i = Math.max(0, Math.min(n - 2, Math.floor(fx))), j = Math.max(0, Math.min(n - 2, Math.floor(fy))), x = fx - i, y = fy - j;
+  let u = 0, v = 0;
+  for (const [di, dj, w] of [[0, 0, (1 - x) * (1 - y)], [1, 0, x * (1 - y)], [0, 1, (1 - x) * y], [1, 1, x * y]]) {
+    if (w < 1e-6) continue;
+    const q = windAtAlt(columnAt(fc, (j + dj) * n + i + di, ti), altFt);
+    if (!q || !Number.isFinite(q.kt) || !Number.isFinite(q.dir)) return null;
+    const [uu, vv] = toUV(q.kt, q.dir); u += w * uu; v += w * vv;
+  }
+  return fromUV(u, v);
+}
 // Componenti rispetto alla rotta: vento in coda positivo, al traverso positivo da destra
 export function windComponents(trackDeg, w) {
   const a = (w.dir - trackDeg) * Math.PI / 180;

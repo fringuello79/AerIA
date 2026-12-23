@@ -1,0 +1,41 @@
+# AerIA VFR · © 2026 fringuello79 (Avezzano). Tutti i diritti riservati.
+# Pagina di presentazione (cartella sito/) pubblicata su GitHub Pages a ogni sua modifica su main.
+# Versione, data, peso e novità dell'APK la pagina li legge da sola dai rilasci: a ogni versione nuova non serve ripubblicarla.
+name: Sito
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - sito/**
+      - .github/workflows/sito.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: sito
+  cancel-in-progress: true
+
+jobs:
+  pubblica:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.pagina.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Prove della pagina
+        run: node --test tests/sito.test.js
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: sito
+      - id: pagina
+        uses: actions/deploy-pages@v4

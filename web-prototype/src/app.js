@@ -12,8 +12,9 @@ import { newGroundCal, groundSample, groundResult, calibratedUncFt } from './gro
 import { FT, NM, KT, makeProjection, distM, bearingDeg, destPoint, clipRing, densify, ringBBox, cardinal, degLengths, insideAlong } from './geo.js';
 import { Terrain, parseHgt, parseTiff, gridFromPack, decodePackGrid } from './terrain.js';
 import { verticalProfile, splitFlights, altAtPts, profileTimes, climbRate } from './vprofile.js';
-import { analyzeRidges, sottoventoWarnings, routeSamples as ridgeSamples } from './sottovento.js';
+import { analyzeRidges, sottoventoWarnings, forecastFit, routeSamples as ridgeSamples } from './sottovento.js';
 import { rootTiles, selectLod } from './lod.js';
+import { aboveGround, followHeight } from './vista.js';
 import { VERSION, AUTHOR, DONATE_URL, SPONSORS_URL, PROJECT_URL, TABELLA_K } from './version.js';
 import { fromGeojson, fromOpenAir, limitFt, limitText, category, CAT_COLOR, CAT_LABEL, TYPE_LABEL, FIR_TYPES, entryRule, contactInfo, readUpper, isOverflightArea } from './airspace.js';
 import { legAltFt, dayInfo, analyseRoute, lookahead, eventSpeech, airspacesAt, legCorridorMinFt, nodeMinFt, enforceLegClearance, LEG_CLEAR_FT, LEG_CORRIDOR_M } from './rules.js';
@@ -47,7 +48,7 @@ import { ACM_CHECKLISTS } from './checklists-acm.js';
 import { noteFor } from './checklists-note.js';
 import { backlogPoints, mergeTrack, gapSummary } from './gpstraccia.js';
 import { decodeCentri, congestedMinFt, legCongested, SERA_RADIUS_M } from './centri.js';
-import { forecastGrid, forecastUrl, parseOpenMeteo, fromCompact, columnAt, windAtAlt, windComponents, forecastWarnings, nearestPoint } from './forecast.js';
+import { forecastGrid, forecastUrl, parseOpenMeteo, fromCompact, columnAt, windAtAlt, windComponents, forecastWarnings, nearestPoint, windAtPoint } from './forecast.js';
 
 // ---------------------------------------------------------------- stato
 const terrain = new Terrain();
@@ -297,11 +298,12 @@ function leeWarnings() {
   if (R.length < 2 || terrain.demo) return [];
   const elevM = (lon, lat) => terrain.elevM(lon, lat), samples = ridgeSamples(R, elevM, 200), total = samples.at(-1)?.d ?? 0;
   const fc = state.fc, ti = state.fcTi, pr = state.profile;
-  const windAt = fc ? (lon, lat, ft) => windAtAlt(columnAt(fc, nearestPoint(fc, lon, lat).i, ti), ft) : () => null;
+  const unfit = fc ? forecastFit({ tFc: fc.times[ti], now: state.fcFixture ? fc.times[ti] : Date.now(), fcDate: localDate(new Date(fc.times[ti])), flightDate: state.fcFixture ? '' : ui.date.value }) : 'mancante';
+  const windAt = unfit ? () => null : (lon, lat, ft) => windAtPoint(fc, ti, lon, lat, ft);
   state.ridges = analyzeRidges({ samples, total, pointAt: routePointAt, elevM, windAt,
     altAt: d => (pr ? pr.altAt(d) : NaN), climbFpmAt: ft => (pr ? climbRate(pr.climb, ft) : NaN) });
   const when = fc ? new Date(fc.times[ti]).toISOString().slice(11, 16) + ' UTC' : '';
-  return sottoventoWarnings(state.ridges, { when });
+  return sottoventoWarnings(state.ridges, { when, unfit });
 }
 // punto della rotta a distanza d (metri) dalla partenza
 function routePointAt(d) {
@@ -402,7 +404,17 @@ function setFollow(on) {
   if (on) followCamera();
   dirty = true;
 }
-controls.addEventListener('change', () => { dirty = true; lastInteract = performance.now(); });
+// Con la camera 2D i comandi della carta (OrbitControls, three.js r160) annunciano un cambiamento a ogni fotogramma anche
+// a carta ferma: la carta si ridisegnava sempre e non risultava mai «ferma», quindi l'area disegnata non seguiva più la
+// vista (spazi aerei, campi e ostacoli mancanti lontano dal punto di partenza). Conta solo un cambiamento vero (0.28.1).
+const lastView = [];
+function viewMoved() {
+  const c = cam(), p = c.position, t = controls.target, v = [p.x, p.y, p.z, t.x, t.y, t.z, c.zoom];
+  const moved = v.some((x, i) => !(Math.abs(x - lastView[i]) < 1e-7));
+  if (moved) v.forEach((x, i) => { lastView[i] = x; });
+  return moved;
+}
+controls.addEventListener('change', () => { if (viewMoved()) { dirty = true; lastInteract = performance.now(); } });
 // Lavori pesanti (dettaglio del terreno, ridisegno dell'area) uno per fotogramma e solo a carta ferma
 const jobs = new Map();
 const queueJob = (key, fn) => { jobs.set(key, fn); };
@@ -516,6 +528,8 @@ function meshTopY(lon, lat) {
   }
   return best;
 }
+// lo stesso, dalle coordinate della scena (per la camera)
+const sceneTopY = (x, z) => { const q = state.proj.fromLocal(x, z); return meshTopY(q.lon, q.lat); };
 // y disegnata per una quota: mai sotto il terreno disegnato
 const yAbove = (lon, lat, ft) => { const t = meshTopY(lon, lat); return Number.isFinite(t) ? Math.max(yOf(ft), t + yOf(LIFT_FT)) : yOf(ft); };
 // Terreno colorato rispetto a una quota: in volo quella dell'aereo, in pianificazione quella scelta dal pilota.
@@ -558,6 +572,32 @@ function setHazardAhead(pos, trkDeg, gsKt) {
   const dx = b.x - a.x, dz = b.z - a.z, n = Math.hypot(dx, dz) || 1, kmPerUnit = 1.852 / n;
   const lenKm = Math.min(20, Math.max(5, (Number.isFinite(gsKt) ? gsKt : 90) * 1.852 * 5 / 60));
   F.set(a.x, a.z, dx / n, dz / n); F2.set(lenKm / kmPerUnit, 1, HAZ_DISC_KM / kmPerUnit, HAZ_SPREAD); dirty = true;
+}
+// Ostacoli con gli stessi colori del rilievo: rosso se la sommità arriva a meno di 100 ft sotto la quota di riferimento (o
+// la supera), giallo fino a 1000 ft, nello stesso settore davanti e nello stesso disco. Vale per la sommità (aTop), così
+// tutto il segmento ha un colore solo. I simboli lontani rimpiccioliscono e poi spariscono (uTip = misura in pixel,
+// distanza piena, distanza massima): da vicino si distinguono, da lontano non coprono la carta.
+const OBST_COL = '#d9480f', tipU = { uTip: { value: new THREE.Vector4(16, 12, 45, 0) } };
+function obstacleMaterial(m, tip = false) {
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, hazU, tipU);
+    sh.vertexShader = 'attribute float aTop;\nvarying float vTop;\nvarying vec2 vXZ;\nuniform vec4 uTip;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vTop = (modelMatrix * vec4(0.0, aTop, 0.0, 1.0)).y; vXZ = (modelMatrix * vec4(transformed, 1.0)).xz;');
+    if (tip) sh.vertexShader = sh.vertexShader.replace('gl_PointSize = size;', 'float dk = uTip.w > 0.0 ? uTip.w : length(cameraPosition - transformed);\n  gl_PointSize = dk > uTip.z ? 0.0 : uTip.x * mix(1.0, 0.45, smoothstep(uTip.y, uTip.z, dk));\n  if (dk > uTip.z) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);');
+    sh.fragmentShader = 'uniform vec4 uHaz;\nuniform vec4 uFwd;\nuniform vec4 uFwd2;\nvarying float vTop;\nvarying vec2 vXZ;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+  if (uHaz.w > 0.5) {
+    bool show = true;
+    if (uFwd2.y > 0.5) {
+      vec2 d = vXZ - uFwd.xy;
+      float along = dot(d, uFwd.zw), across = abs(d.x * uFwd.w - d.y * uFwd.z);
+      show = dot(d, d) < uFwd2.z * uFwd2.z || (along > 0.0 && along < uFwd2.x && across < uFwd2.w * along);
+    }
+    if (show && vTop > uHaz.x - uHaz.y) diffuseColor.rgb *= vec3(0.86, 0.02, 0.05) / max(diffuse, vec3(0.004));
+    else if (show && vTop > uHaz.x - uHaz.z) diffuseColor.rgb *= vec3(1.0, 0.72, 0.0) / max(diffuse, vec3(0.004));
+    else diffuseColor.rgb *= vec3(0.34, 0.38, 0.44) / max(diffuse, vec3(0.004));   // in volo, fuori dal settore o ben sotto: grigio
+  }`);
+  };
+  m.customProgramCacheKey = () => `ostacolo${tip ? '-simbolo' : ''}`;
+  return m;
 }
 // on: false spegne; altFt: quota di riferimento
 function setHazard(on, altFt = 0) {
@@ -1021,7 +1061,10 @@ function airGeom(a, ceil) {
     const capTopN = cap.length;
     if (floating) {
       if (aglBot) pushAll(cap, drapedCap(ring, a.lower, true).tris);
-      else for (const t of flat) for (const k of t) cap.push(loc[k].x, yOf(bot[k]), loc[k].z);
+      // fondo in quota assoluta: piatto alla quota vera. Fino alla 0.28.0 i vertici del bordo sopra un monte alzavano il
+      // fondo alla quota del monte e i triangoli lo inclinavano anche in mezzo allo spazio (LI-D30: 617 ft troppo alto,
+      // cioè dalla parte sbagliata). Dove il terreno è più alto, il fondo resta nascosto sotto il rilievo.
+      else { const y = yOf(limitFt(a.lower, 0, q)); for (const t of flat) for (const k of t) cap.push(loc[k].x, y, loc[k].z); }
     }
     rings.push({ ring, loc, terr, top, bot, floating, aglTop, cut, capTopN, roofMaxFt, pos: new Float32Array(pos), cap: new Float32Array(cap), roof: new Float32Array(roof) });   // metà memoria degli array normali
   }
@@ -1198,6 +1241,13 @@ function symbolTex(kind) {
       ctx.beginPath(); ctx.moveTo(24, 0); ctx.lineTo(-18, -16); ctx.lineTo(-9, 0); ctx.lineTo(-18, 16); ctx.closePath();
       ctx.lineJoin = 'round'; ctx.lineWidth = 5; ctx.strokeStyle = '#ffffff'; ctx.stroke(); ctx.fillStyle = kind === 'traffic' ? '#0891b2' : '#dc2626'; ctx.fill();
       ctx.restore();
+    } else if (kind === 'obst' || kind === 'obstU') {
+      // ostacolo: punta con il punto sotto, bianca (il colore lo dà il materiale) e bordo scuro; aperta e più sottile se
+      // l'altezza non è nota
+      const g = () => { ctx.beginPath(); ctx.moveTo(m - 17, 54); ctx.lineTo(m, 10); ctx.lineTo(m + 17, 54); };
+      ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      if (kind === 'obst') { g(); ctx.closePath(); ctx.strokeStyle = '#111827'; ctx.lineWidth = 9; ctx.stroke(); ctx.fillStyle = '#ffffff'; ctx.fill(); }
+      else { g(); ctx.strokeStyle = '#111827'; ctx.lineWidth = 17; ctx.stroke(); g(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 9; ctx.stroke(); }
     } else if (kind === 'arrow') {
       // freccia «›» bianca su disco magenta, rivolta verso destra (ruotata sullo schermo come il tratto)
       ctx.beginPath(); ctx.arc(m, m, 20, 0, Math.PI * 2); ctx.fillStyle = r.line; ctx.fill();
@@ -1264,16 +1314,20 @@ function buildRoute() {
     // carta i trattini sembravano scorrere, 8/11/2026), poi bordo chiaro e linea magenta spessa
     const xr = fatLine(pts, fatMat({ color: col.line, linewidth: 2, transparent: true, opacity: 0.3, depthTest: false, depthWrite: false }));
     xr.renderOrder = 5; groups.route.add(xr);
-    const halo = fatLine(pts, fatMat({ color: col.halo, linewidth: 9 }));
+    // Bordo, linea e tratti segnalati hanno la stessa geometria: se ognuno scrive la profondità si contendono i pixel, e
+    // la rotta vista da vicino diventava bianca a puntini (0.28.1). Si dipingono uno sull'altro senza scriverla, e solo
+    // alla fine una passata invisibile la scrive, così gli spazi aerei dietro la rotta non le si dipingono sopra.
+    const halo = fatLine(pts, fatMat({ color: col.halo, linewidth: 9, depthWrite: false }));
     halo.renderOrder = 6; groups.route.add(halo);
-    const line = fatLine(pts, fatMat({ color: col.line, linewidth: 5 }));
+    const line = fatLine(pts, fatMat({ color: col.line, linewidth: 5, depthWrite: false }));
     line.renderOrder = 7; groups.route.add(line);
     // tratti troppo bassi sopra la linea, in rosso o arancio
     let run = [];
-    const flush = lvl => { if (run.length > 1) { const l = fatLine(run, fatMat({ color: CLR[lvl], linewidth: 5 })); l.renderOrder = 8; groups.route.add(l); } run = []; };
+    const flush = lvl => { if (run.length > 1) { const l = fatLine(run, fatMat({ color: CLR[lvl], linewidth: 5, depthWrite: false })); l.renderOrder = 8; groups.route.add(l); } run = []; };
     let cur = '';
     S.forEach(q => { if (q.lvl !== cur) { if (cur) { run.push(toV(q.lon, q.lat, q.alt)); flush(cur); } cur = q.lvl; } if (cur) run.push(toV(q.lon, q.lat, q.alt)); });
     if (cur) flush(cur);
+    const depth = fatLine(pts, fatMat({ linewidth: 9 })); depth.material.colorWrite = false; depth.renderOrder = 9; groups.route.add(depth);
     // 3. freccia di direzione: una sola, piccola, a un terzo di ogni tratto (lontana dall'etichetta a metà)
     for (let i = 0; i < R.length - 1; i++) {
       const L = wpD[i + 1] - wpD[i];
@@ -1536,7 +1590,7 @@ function renderLegend(vis) {
   if (state.fc && state.wxShow) wx += (state.fcLayers.cloud ? '<div><i style="background:#dfe5ec;border:1px solid #9aa7b4"></i>Nubi previste</div>' : '')
     + (state.fcLayers.rain ? '<div><i style="background:#0ea5b7"></i>Pioggia prevista (colonne)</div>' : '')
     + (state.fcLayers.wind ? '<div><i style="background:#b88a00"></i>Vento alla tua quota (verde &lt;10, rosso ≥30 kt)</div>' : '');
-  const ft = state.feats ? '<div><i style="background:#1d4ed8;border-radius:50%"></i>Aeroporto' + (ui.pilot.value === 'basico' ? ' (tratteggio: 5 km)' : '') + '</div><div><i style="background:#7c3aed;border-radius:50%"></i>Aviosuperficie</div><div><i style="background:#d9480f;width:3px"></i>Ostacolo (tratteggio: altezza non nota)</div>' : '';
+  const ft = state.feats ? '<div><i style="background:#1d4ed8;border-radius:50%"></i>Aeroporto' + (ui.pilot.value === 'basico' ? ' (tratteggio: 5 km)' : '') + '</div><div><i style="background:#7c3aed;border-radius:50%"></i>Aviosuperficie</div><div><b aria-hidden="true" style="color:#d9480f">▲</b> Ostacolo (vuoto e tratteggiato: altezza non nota)</div>' : '';
   // legenda richiudibile: chiusa all'inizio se ha molte voci, così non copre la carta
   const items = (cats.map(c => `<div><i style="background:${CAT_COLOR[c]}"></i>${esc(CAT_LABEL[c])}</div>`).join('') || '<div>Nessuno spazio aereo da mostrare</div>') + ft + wx;
   const n = (items.match(/<div>/g) || []).length, L = $('legend');
@@ -2198,7 +2252,7 @@ function slowFlightData() {
   f.obstNear = (state.feats?.obstacles || []).filter(o => Math.abs(o.lat - f.pos.lat) < 0.15 && Math.abs(o.lon - f.pos.lon) < 0.2);
   const tHere = terrain.elevFt(f.pos.lon, f.pos.lat), pil = ui.pilot.value;
   f.vSpaces = airspacesAt(f.pos.lon, f.pos.lat, Number.isFinite(tHere) ? tHere : 0, checkAirspaces(), qnh())
-    .map(x => ({ id: x.a.id, name: x.a.name, cat: category(x.a), need: f.acked?.has(x.a.id) ? 'nessuno' : entryRule(x.a, pil).need, lo: x.lo, hi: x.hi }));
+    .map(x => ({ id: x.a.id, name: x.a.name, cat: category(x.a), need: f.acked?.has(x.a.id) ? 'nessuno' : entryRule(x.a, pil).need, lo: x.lo, hi: x.hi, sfc: x.from === -Infinity }));
   f.safeHere = Number.isFinite(tm) && !terrain.demo ? safeHereFt(tm, ob) : NaN;
   f.exits = new Map((f.inside || []).map(a => [a.id, exitTimeS({ pos: f.pos, trackDeg: f.trk, gsKt: f.gsKt, altFt: f.altFt, a, terrain, qnh: qnh() })]));
 }
@@ -2304,6 +2358,8 @@ function followCamera() {
   // 2D: carta orientata a nord, aereo al centro. 3D: da dietro e un po' sopra, nella direzione della rotta.
   if (state.dim === '2d') { target.set(l.x, y, l.z); }
   const camPos = state.dim === '2d' ? new THREE.Vector3(l.x, y + 600, l.z + 0.06) : new THREE.Vector3(l.x - Math.sin(t) * 9 * K, y + 5 * K, l.z + Math.cos(t) * 9 * K);
+  // un crinale alle spalle non copre la vista e la camera non finisce nel monte (vista.js)
+  if (state.dim !== '2d') camPos.y = followHeight({ x: l.x, y, z: l.z }, camPos, sceneTopY, { maxRise: 14 * K });
   // al primo punto la camera salta sull'aereo, poi lo segue in modo morbido (vedi ciclo di disegno)
   if (!f.camGoal || f.camGoal.pos.distanceTo(camPos) > 30 * K) { controls.target.copy(target); cam().position.copy(camPos); }
   f.camGoal = { pos: camPos, target };
@@ -2692,15 +2748,23 @@ function buildFeatures() {
     const lab = makeLabel(`${ap.icao || titleCaseIt(ap.name)}${freq && (expert || kind !== 'aeroporto') ? ' ' + freq.mhz : ''}`, col, 0.8);
     lab.position.set(l.x, y + 0.9, l.z); lab.userData.maxKm = kind === 'aeroporto' ? 160 : 60; groups.feat.add(lab);
   }
-  // ostacoli: segmento verticale dal suolo alla sommità; tratteggiato fino all'altezza prudente se non è nota
-  const known = [], unknown = [];
+  // ostacoli: segmento verticale dal suolo alla sommità (tratteggiato fino all'altezza prudente se non è nota) e simbolo
+  // sulla sommità, di misura fissa sullo schermo. Fino alla 0.28.0 c'era solo il segmento, che visto dall'alto è un punto:
+  // nella carta 2D gli ostacoli non si vedevano affatto.
+  const known = [], unknown = [], tipK = [], tipU = [];
   for (const o of F.obstacles) {
     if (!inA(o)) continue;
-    const l = P.toLocal(o.lon, o.lat), y0 = yOf(o.elevM * FT), y1 = yOf(obstacleTopFt(o));
-    (o.heightM == null ? unknown : known).push(new THREE.Vector3(l.x, y0, l.z), new THREE.Vector3(l.x, y1, l.z));
+    const l = P.toLocal(o.lon, o.lat), y0 = yOf(o.elevM * FT), y1 = yOf(obstacleTopFt(o)), u = o.heightM == null;
+    (u ? unknown : known).push(l.x, y0, l.z, l.x, y1, l.z); (u ? tipU : tipK).push(l.x, y1, l.z);
   }
-  if (known.length) groups.feat.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(known), new THREE.LineBasicMaterial({ color: '#d9480f' })));
-  if (unknown.length) { const u = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(unknown), new THREE.LineDashedMaterial({ color: '#d9480f', dashSize: 0.08, gapSize: 0.06 })); u.computeLineDistances(); groups.feat.add(u); }
+  const geo = (v, two) => { const g = new THREE.BufferGeometry(), t = []; for (let k = 0; k < v.length; k += two ? 6 : 3) { const y = v[k + (two ? 4 : 1)]; t.push(y); if (two) t.push(y); }
+    g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('aTop', new THREE.Float32BufferAttribute(t, 1)); return g; };
+  if (known.length) groups.feat.add(new THREE.LineSegments(geo(known, true), obstacleMaterial(new THREE.LineBasicMaterial({ color: OBST_COL }))));
+  if (unknown.length) { const u = new THREE.LineSegments(geo(unknown, true), obstacleMaterial(new THREE.LineDashedMaterial({ color: OBST_COL, dashSize: 0.08, gapSize: 0.06 }))); u.computeLineDistances(); groups.feat.add(u); }
+  for (const [v, kind] of [[tipK, 'obst'], [tipU, 'obstU']]) if (v.length) {
+    const m = new THREE.Points(geo(v, false), obstacleMaterial(new THREE.PointsMaterial({ color: OBST_COL, map: symbolTex(kind).tex, size: 1, sizeAttenuation: false, transparent: true, alphaTest: 0.3 }), true));
+    m.renderOrder = 6; m.userData.obstTips = true; groups.feat.add(m);
+  }
   // punti di riporto (VDS avanzato e aviazione generale) e radioassistenze (solo esperto)
   if (!basico) for (const r of F.reportingPoints) {
     if (!inA(r)) continue;
@@ -2863,7 +2927,7 @@ async function loadForecast() {
     const grid = forecastGrid(state.area, 11);
     const r = await fetch(forecastUrl(grid, 12));
     if (!r.ok) throw new Error(`errore ${r.status}`);
-    setForecastData(parseOpenMeteo(await r.json(), grid));
+    setForecastData(parseOpenMeteo(await r.json(), grid)); state.fcFixture = false;
   } catch (e) {
     state.fcErr = navigator.onLine === false ? 'Nessuna connessione.' : 'Il servizio di previsione non è raggiungibile da qui (nell’app Android funziona).';
   }
@@ -4348,7 +4412,11 @@ const stats = { frames: 0, k: TABELLA_K.length };
 let lastLoopT = 0;
 const FLY_FPS = 15, FLY_CALM_MS = 10000;
 renderer.setAnimationLoop(t => {
-  const idle = t - lastInteract > 250;
+  // In volo la carta che segue l'aereo si muove di continuo: «ferma» vuol dire senza dita del pilota. Fino alla 0.28.0
+  // contavano anche i movimenti automatici: in volo l'area disegnata restava quella della partenza, e dopo 90 km sulla
+  // carta non c'erano più spazi aerei, campi e ostacoli (gli avvisi no: usano sempre tutti i dati). 0.28.1
+  const following = state.view === 'fly' && state.fly.active && state.fly.follow && !state.fly.hold && !state.review;
+  const idle = t - (following ? lastTouch : lastInteract) > 250;
   // a carta ferma: un lavoro pesante per fotogramma (dettaglio del terreno, poi spazi aerei, campi, base cartografica)
   if (idle && state.proj) {
     if (jobs.size) { const [k, fn] = jobs.entries().next().value; jobs.delete(k); fn(); }
@@ -4364,7 +4432,9 @@ renderer.setAnimationLoop(t => {
   if (g && !state.fly.hold && state.fly.active && state.view === 'fly' && (cam().position.distanceToSquared(g.pos) > 1e-6 || controls.target.distanceToSquared(g.target) > 1e-6)) {
     cam().position.lerp(g.pos, 0.08); controls.target.lerp(g.target, 0.08); dirty = true;
   }
-  if (controls.update()) dirty = true;
+  controls.update();   // se la vista cambia, lo segna l'evento «change»
+  // camera libera: ruotando o avvicinandosi tra i monti non si finisce sotto il terreno
+  if (state.proj && state.dim !== '2d') { const c = camera.position, y = aboveGround(c.y, sceneTopY(c.x, c.z)); if (y > c.y + 1e-4) { c.y = y; camera.lookAt(controls.target); dirty = true; } }
   if (smoothPlane(Math.min(200, t - (lastLoopT || t)))) dirty = true;
   lastLoopT = t;
   if (!dirty && t - lastRender < 2000) return;
@@ -4376,7 +4446,10 @@ renderer.setAnimationLoop(t => {
   // Con il limite del volo calmo l'intervallo è voluto: non conta per la qualità automatica.
   if (t - lastInteract < 250 && !calm || (g && !jobs.size && !calm)) { const dt = t - lastRender; if (dt > 0 && dt < 250) { adaptQuality(dt); keepLast(perf.frame, dt, 600); } }
   dirty = false; lastRender = t; stats.frames++;
-  scaleLabels(); renderer.render(scene, cam());
+  scaleLabels();
+  // simboli degli ostacoli: in 2D conta quanto terreno si vede, in 3D la distanza dalla camera
+  tipU.uTip.value.set(17 * renderer.getPixelRatio(), 12, 45, state.dim === '2d' ? viewKm() : 0);
+  renderer.render(scene, cam());
 });
 function adaptQuality(dt) {
   if (quality.mode !== 'auto') return;
@@ -5113,7 +5186,7 @@ function startReview() {
   const res = analyzeFlight({ track: tr, route: R, terrainFt: (lo, la) => { const v = terrain.elevFt(lo, la); return Number.isFinite(v) ? v : NaN; },
     vdsLimFt: pilot === 'basico' ? (lo, la) => terrain.maxWithinFt(lo, la) + d.vdsAgl : null, fields,
     airspaceAt: (lo, la, alt) => airspacesAt(lo, la, terrain.elevFt(lo, la) || 0, checkAirspaces(), qnh())
-      .filter(x => alt >= x.lo && alt <= x.hi && ['P', 'R', 'CTRL'].includes(category(x.a)))
+      .filter(x => alt >= x.from && alt <= x.hi && ['P', 'R', 'CTRL'].includes(category(x.a)))
       // gli spazi controllati già sulla rotta pianificata (con la loro scheda radio) non sono superamenti
       .filter(x => !(category(x.a) === 'CTRL' && planned.has(x.a.id))).map(x => ({ name: x.a.name, need: entryRule(x.a, pilot).need })),
     planAltFt: pr && R.length > 1 ? x => pr.altAt(x) : null,
@@ -5352,7 +5425,8 @@ window.__airplanning = {
     return [[13.43, 42.03], [13.0, 41.6], [14.0, 42.6]].map(([lo, la]) => [sampleRadar(state.radar.sri, lo, la), state.radar.cappi && sampleRadar(state.radar.cappi, lo, la)]);
   },
   sampleRadar: (lo, la) => [sampleRadar(state.radar.sri, lo, la), state.radar.cappi && sampleRadar(state.radar.cappi, lo, la)],
-  setForecast(fx) { setForecastData(fromCompact(fx)); state.fcTi = 0; buildForecast(); refresh(); },
+  // campione salvato: giorno e ora della previsione non si confrontano col calendario
+  setForecast(fx, datato = false) { state.fcFixture = !datato; setForecastData(fromCompact(fx)); state.fcTi = 0; buildForecast(); refresh(); },
   setWeather(json, now) { state.wxErr = ''; state.wx = { stations: parseMetarsFor(json.metar, now), sigmets: [], fetched: now ?? Date.now() }; buildWeather(); refresh(); },
   tick(n = 1) { for (let i = 0; i < n; i++) flyTick(); },
   // posizione «come dal GPS» per le prove (fasi del volo, diario, emergenza): t in ms

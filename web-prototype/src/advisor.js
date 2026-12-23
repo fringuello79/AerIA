@@ -30,7 +30,7 @@ export function altitudeOptions({ samples, minFt, pilot, rule, magTrackDeg = NaN
   const lo = Math.max(fromFt, Math.ceil((Number.isFinite(maxTerr) ? maxTerr + 500 : fromFt) / stepFt) * stepFt - 4 * stepFt);
   for (let alt = lo; alt <= toFt; alt += stepFt) {
     const hit = new Map();
-    for (const s of S) for (const h of s.air || []) if (alt >= h.lo && alt <= h.hi) hit.set(h.a, true);
+    for (const s of S) for (const h of s.air || []) if (alt >= (h.from ?? h.lo) && alt <= h.hi) hit.set(h.a, true);
     const air = {}; const names = [];
     for (const a of hit.keys()) {
       const r = rule(a, pilot);
