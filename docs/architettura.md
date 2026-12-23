@@ -24,6 +24,7 @@ questa mappa citi ogni file.
 | --- | --- |
 | Geometria, distanze, proiezione | `web-prototype/src/geo.js` |
 | Terreno, livelli di dettaglio, geoide | `web-prototype/src/terrain.js`, `web-prototype/src/lod.js`, `web-prototype/src/geoid.js` |
+| Punto di vista 3D contro il rilievo | `web-prototype/src/vista.js` |
 | Spazi aerei | `web-prototype/src/airspace.js` |
 | Campi, ostacoli, punti di riporto, radioassistenze | `web-prototype/src/features.js` |
 | Regole, limiti VDS, analisi della rotta, conflitti | `web-prototype/src/rules.js` |

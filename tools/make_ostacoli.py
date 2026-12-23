@@ -76,6 +76,29 @@ def ostacolo(el):
     return {"lon": round(lon, 6), "lat": round(lat, 6), "heightM": h, "kind": k, "name": (t.get("name") or "")[:60]}
 
 
+# Altezze credibili (controllo dei dati del 19/12/2026): in OpenStreetMap c'è chi scrive in «height» la quota sul mare
+# (un rifugio «alto» 1864 m sui suoi 1866 m di terreno). Nel riquadro il palazzo più alto supera di poco i 150 m e il
+# traliccio più alto è di 269 m (Borgo Tossignano). Oltre questi limiti, o con un edificio «alto» quanto la quota del
+# suo terreno, il dato è sbagliato: l'edificio o la torre non entrano (senza altezza non entrerebbero comunque) e si
+# elencano nella scheda; la pala resta, con l'altezza ignota (200 m prudenti).
+MAX_M = {"edificio": 200, "torre o antenna": 320, "ciminiera": 300, "pala eolica": 260}
+QUOTA_COME_ALTEZZA_M, QUOTA_TOLLERANZA_M = 150, 60
+
+
+def credibile(o, quota):
+    """(ostacolo da usare o None, motivo dello scarto o None)."""
+    h, k = o["heightM"], o["kind"]
+    if h is None:
+        return o, None
+    if k == "edificio" and h > QUOTA_COME_ALTEZZA_M and abs(h - quota(o["lon"], o["lat"])) <= QUOTA_TOLLERANZA_M:
+        why = f"{h:g} m: è la quota del terreno, non l'altezza"
+    elif h > MAX_M[k]:
+        why = f"{h:g} m: oltre {MAX_M[k]} m"
+    else:
+        return o, None
+    return (dict(o, heightM=None), why) if k == "pala eolica" else (None, why)
+
+
 def overpass_all():
     q = (f'[out:json][timeout:300];('
          f'node["power"="generator"]["generator:source"="wind"]({LAT0},{LON0},{LAT1},{LON1});'
@@ -172,6 +195,15 @@ def main():
         sys.exit(f"OpenStreetMap: solo {pale} pale eoliche (attese almeno {minimo}): risposta incompleta, ostacoli non aggiornati")
     prima = json.loads((base / "features.json").read_text())["obstacles"]
     t = Terreno(cart)
+    scarti = []
+    buoni = []
+    for o in nuovi:
+        c, why = credibile(o, t.quota)
+        if why:
+            scarti.append((o, why))
+        if c:
+            buoni.append(c)
+    nuovi = buoni
     feats = json.loads((cart / "features.json").read_text())
     # prima si uniscono gli ostacoli appena rigenerati da openAIP (make_centro.py), così quelli nuovi di quella fonte
     # non si perdono; poi quelli di OpenStreetMap. Il conteggio del rapporto resta riferito al pacchetto di prima.
@@ -186,7 +218,8 @@ def main():
     fm = pack.setdefault("features", {})
     fm.setdefault("counts", {})["obstacles"] = len(ost)
     oggi = datetime.date.today().isoformat()
-    fm.setdefault("downloadedBy", {})["obstacles"] = oggi
+    # date per categoria come in accetta_dati.py: le altre restano quella del pacchetto
+    fm.setdefault("downloadedBy", {k: fm.get("downloaded") for k in ("airports", "obstacles", "reportingPoints", "navaids")})["obstacles"] = oggi
     fm["obstaclesSource"] = {"source": "OpenStreetMap (Overpass API)", "downloaded": oggi, "license": "ODbL 1.0",
                              "attribution": "Ostacoli: © OpenStreetMap contributors (ODbL)", "tool": "tools/make_ostacoli.py"}
     if fm.get("attribution"):
@@ -198,7 +231,13 @@ def main():
     righe = ["## Ostacoli da OpenStreetMap", "",
              f"- in OpenStreetMap nel riquadro: {len(nuovi)} ({', '.join(f'{v} {k}' for k, v in sorted(tipi.items(), key=lambda x: -x[1]))})",
              f"- prima {n['prima']}, dopo {n['dopo']}: {n['openaip_nuovi']} nuovi da openAIP, {n['nuovi']} nuovi da OpenStreetMap, {n['altezza']} con l'altezza presa da OpenStreetMap",
-             f"- di prima non più in OpenStreetMap: {n['non_in_osm']} (tenuti: un ostacolo non si toglie senza verifica)", ""]
+             f"- di prima non più in OpenStreetMap: {n['non_in_osm']} (tenuti: un ostacolo non si toglie senza verifica)"]
+    if scarti:
+        righe += [f"- altezza non credibile in OpenStreetMap: {len(scarti)} (edifici e torri non entrano, le pale restano con l'altezza ignota):"]
+        righe += [f"  - {o['kind']} {o['name'] or 'senza nome'} ({o['lat']:.4f} N, {o['lon']:.4f} E): {why}" for o, why in scarti[:25]]
+        if len(scarti) > 25:
+            righe.append(f"  - … e altri {len(scarti) - 25}")
+    righe.append("")
     if "--rapporto" in sys.argv:
         Path(sys.argv[sys.argv.index("--rapporto") + 1]).write_text("\n".join(righe))
     print("\n".join(righe))

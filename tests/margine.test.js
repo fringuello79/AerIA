@@ -84,3 +84,8 @@ test('ogni lato ha il suo livello: limite VDS superato e terreno basso insieme',
   const q = verticalPicture({ altFt: 4000, terrFt: 1000, vdsLimFt: 3900, marginFt: 300 });
   assert.equal(q.above.lvl, 'crit'); assert.equal(q.below.lvl, 'ok');
 });
+
+test('zona dal suolo con la quota poco sotto il terreno del modello: si è dentro, non «sotto» (23/12/2026)', () => {
+  const p = verticalPicture({ altFt: 2950, terrFt: 3000, marginFt: 300, spaces: [{ name: 'LI-P PROVA', cat: 'P', need: 'vietato', lo: 3000, hi: 6000, sfc: true }] });
+  assert.equal(p.above, null); assert.equal(p.inside.length, 1); assert.equal(p.lvl, 'crit');
+});

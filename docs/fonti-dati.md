@@ -142,6 +142,11 @@ contributors»; il pacchetto degli ostacoli è un database derivato e resta sott
 - Altezza: `height`; per le pale il più alto fra `height` e altezza del mozzo più metà del diametro del rotore (c'è chi
   scrive in `height` la sola torre). Mozzo senza rotore, oppure meno di 30 m: altezza ignota, cioè i 200 m prudenti del
   programma. Piede: terreno del pacchetto (Copernicus GLO-30, massimo del blocco di 3", un po' alto, quindi prudente).
+- Altezze credibili: in OpenStreetMap c'è chi scrive in `height` la quota sul mare (un rifugio «alto» 1864 m sui suoi
+  1866 m di terreno: 9 casi nella proposta del 19/12/2026). Un edificio oltre 150 m «alto» quanto la quota del suo
+  terreno (±60 m), o oltre 200 m, una torre oltre 320 m o una ciminiera oltre 300 m non entrano; una pala oltre 260 m
+  resta con l'altezza ignota (200 m). Nel riquadro il palazzo più alto supera di poco i 150 m e il traliccio più alto è
+  di 269 m. Gli scartati sono elencati nella scheda della proposta.
 - Prima si uniscono gli ostacoli appena rigenerati dall'export openAIP, poi quelli di OpenStreetMap: i nuovi di
   entrambe le fonti entrano.
 - Unione prudente con gli ostacoli di prima: entro 40 m sono lo stesso ostacolo (resta il dato di prima, l'altezza da

@@ -228,3 +228,32 @@ test('voce del limite VDS: piedi da scendere per eccesso ai 100', () => {
   assert.equal(eventSpeech({ kind: 'vds', t: 70, over: 44 }), 'Limite VDS superato tra 1 minuto e 10 secondi. Scendi di 100 piedi.');
   assert.equal(eventSpeech({ kind: 'vds', t: 5, over: 250 }), 'Limite VDS superato adesso. Scendi di 300 piedi.');
 });
+
+// ---- Verifica del 23/12/2026: spazi che partono dal suolo e ostacoli vicini tra loro. Dati INVENTATI.
+import { airspacesAt } from '../web-prototype/src/rules.js';
+const sfcP = { id: 'p', name: 'LI-P PROVA', type: 'P', cls: '', lower: { value: 0, unit: 'FT', ref: 'GND' }, upper: { value: 3000, unit: 'FT', ref: 'GND' },
+  clipped: [[[13.40, 41.9], [13.50, 41.9], [13.50, 42.1], [13.40, 42.1]]] };
+// crinale a 4000 ft da 13,38 in poi, pianura a 1000 ft prima
+const ridge = { elevFt: lon => (lon >= 13.38 ? 4000 : 1000), maxWithinFt: () => 4000 };
+test('zona vietata dal suolo su un crinale più alto di noi: annunciata, e come «dentro», non «vicino»', () => {
+  const r = lookahead({ pos: { lon: 13.30, lat: 42 }, trackDeg: 90, gsKt: 100, altFt: 3000, pilot: 'avanzato', qnh: 1013.25, airspaces: [sfcP], terrain: ridge, day });
+  const e = r.events.find(x => x.airspace?.id === 'p');
+  assert.ok(e, 'zona non annunciata'); assert.equal(e.marginal, false); assert.equal(e.lvl, 'crit');
+});
+test('zona dal suolo: quota GPS poco sotto il terreno del modello = dentro; sopra il tetto = fuori', () => {
+  const at = alt => lookahead({ pos: { lon: 13.45, lat: 42 }, trackDeg: 90, gsKt: 0, altFt: alt, pilot: 'avanzato', qnh: 1013.25, airspaces: [sfcP], terrain: ridge, day }).inside.length;
+  assert.equal(at(3950), 1); assert.equal(at(6900), 1); assert.equal(at(7100), 0);
+});
+test('spazio sospeso (base 2000 ft AGL): sotto la base si resta fuori', () => {
+  const s = { ...sfcP, lower: { value: 2000, unit: 'FT', ref: 'GND' } };
+  const [h] = airspacesAt(13.45, 42, 4000, [s], 1013.25);
+  assert.equal(h.from, 6000); assert.equal(airspacesAt(13.45, 42, 4000, [sfcP], 1013.25)[0].from, -Infinity);
+});
+test('ostacoli vicini: conta il più alto, in qualunque ordine siano', () => {
+  const lo = { lon: 13.30, lat: 42.001, top: 2700, kind: 'pala eolica' }, hi = { lon: 13.30, lat: 42.002, top: 3200, kind: 'pala eolica' };
+  for (const obstacles of [[lo, hi], [hi, lo]]) {
+    const r = lookahead({ pos: { lon: 13.30, lat: 42 }, trackDeg: 90, gsKt: 90, altFt: 3000, pilot: 'avanzato', qnh: 1013.25, airspaces: [], terrain: { elevFt: () => 1000, maxWithinFt: () => 1000 }, day, obstacles, obstacleTopFt: o => o.top });
+    const e = r.events.filter(x => x.kind === 'obstacle');
+    assert.equal(e.length, 1); assert.equal(e[0].lvl, 'crit'); assert.equal(e[0].clearance, -200);
+  }
+});
