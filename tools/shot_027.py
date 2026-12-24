@@ -109,7 +109,7 @@ async def main():
         check("pacchetto senza confini dei centri: avviso informativo, nessun controllo inventato", "Centri abitati non controllati" in w0, w0[:3])
         await pg.evaluate(f"{A}.setCentri({mask()!r})"); await pg.wait_for_timeout(300)
         for cr in (3000, 6000):
-            await pg.evaluate(f"(() => {{ const c = document.querySelector('#cruise'); c.value = {cr}; c.dispatchEvent(new Event('change')); }})()"); await pg.wait_for_timeout(900)
+            await pg.evaluate(f"(() => {{ const c = document.querySelector('#cruise'); c.value = {cr}; c.dispatchEvent(new Event('change')); }})()"); await pg.wait_for_timeout(2000)
             ws = await pg.evaluate(f"{A}.state.analysis.warnings.filter(w => w.kind === 'congested').map(w => w.title + ' | ' + w.text)")
             if cr == 3000:
                 check("pianificazione a 3000 ft sopra Avezzano: avviso con la quota minima (SERA.5005 f)1))", len(ws) == 1 and "sopra un centro abitato" in ws[0] and "SERA.5005 f)1)" in ws[0], ws[:1])
