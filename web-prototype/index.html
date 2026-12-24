@@ -125,6 +125,60 @@ body.theme-cockpit #profileWrap { background: #000; border-top: 2px solid #2c353
 body.theme-cockpit .mapctl .grp { background: #12171c; border: 1px solid #4a5661; box-shadow: inset 0 1px 0 #3a444e, 0 2px 8px #000; }
 body.theme-cockpit .mapctl .grp button { color: #f4f7fa; }
 body.theme-cockpit header .views button[aria-pressed="true"] { color: #4fd6ff; }
+/* ---------------------------------------------------------------- tema «Vintage»: apparecchio degli anni Novanta
+   Nero, serigrafie color sabbia, tasti di plastica scura. Regola unica: dove si scrive, il campo è un display beige
+   retroilluminato con segmenti scuri; dove si legge soltanto, cifre color sabbia accese sul nero. Le cifre a sette
+   segmenti (DSEG7, licenza OFL in caratteri/) valgono solo per 0-9 : - e il punto; le lettere restano in un carattere
+   normale, perché a sette segmenti S e 5, B e 8, O e 0 si confondono. */
+@font-face { font-family: 'Segmenti'; src: url('./caratteri/DSEG7Classic-Bold.woff2') format('woff2'); font-weight: 400 900; size-adjust: 84%; ascent-override: 105%; descent-override: 20%; line-gap-override: 0%; unicode-range: U+0030-0039, U+002D, U+002E, U+003A; }
+body.theme-vintage {
+  --lcd: #e4d09a; --lcd-2: #cfb879; --lcd-ink: #231a08; --seg: 'Segmenti', var(--mono);
+  --bar: #000000; --bar-2: #0c0b08; --bar-ink: #f0e2bd; --bar-muted: #b8a67a; --bar-line: #38321f; --bar-accent: #ffb547;
+  --bg: #000000; --panel: #080705; --panel-2: #12100b; --line: #38321f;
+  --ink: #f0e2bd; --muted: #b8a67a; --accent: #ffb547; --accent-ink: #1a1000;
+  --ok: #9bd15a; --warn: #ffb547; --crit: #ff6a55; --info: #d9c48f;
+  --field: var(--lcd); --field-ink: var(--lcd-ink); --field-line: #6d5f38;
+  --btn: #2b2820; --btn-2: #16140f; --btn-line: #5a5138;
+  --shadow: 0 0 0 1px #000, 0 4px 14px rgba(0,0,0,.8); --r: 3px;
+}
+body.theme-vintage .panel, body.theme-vintage .sheet { border: 2px solid #2b2820; box-shadow: inset 0 0 0 1px #000, inset 0 1px 0 #4a432e, var(--shadow); }
+body.theme-vintage .phead, body.theme-vintage .tabs { background: repeating-linear-gradient(#17150f 0 2px, #100e0a 2px 4px); border-bottom: 2px solid #000; }
+body.theme-vintage .phead h2, body.theme-vintage .sh, body.theme-vintage .tabs button[role=tab] { text-transform: uppercase; letter-spacing: .09em; }
+body.theme-vintage .sh, body.theme-vintage .phead h2 { color: var(--accent); font-size: var(--fs-s); }
+body.theme-vintage .f { color: var(--muted); font-size: var(--fs-s); letter-spacing: .04em; }
+body.theme-vintage .sec { border-bottom: 2px solid #000; box-shadow: 0 1px 0 #26221a; }
+body.theme-vintage .btn, body.theme-vintage .seg button { color: var(--ink); border: 1px solid #000; outline: 1px solid var(--btn-line); outline-offset: -2px; box-shadow: inset 0 2px 0 #4d4735, inset 0 -3px 0 #060504, 0 1px 0 #26221a; text-transform: uppercase; letter-spacing: .05em; font-size: .92em; }
+body.theme-vintage .btn:active { box-shadow: inset 0 3px 5px #000; }
+body.theme-vintage .btn:focus-visible, body.theme-vintage .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* tasto attivo: spia ambra accesa */
+body.theme-vintage .btn.on, body.theme-vintage .btn.primary, body.theme-vintage .seg button[aria-pressed="true"], body.theme-vintage .mapctl .grp button[aria-pressed="true"] { background: linear-gradient(#4a3208, #2a1b03); color: #ffcf7d; outline-color: #ffb547; box-shadow: inset 0 0 0 1px #000, 0 0 9px rgba(255,181,71,.35); }
+body.theme-vintage .btn.sos { background: linear-gradient(#a3101f, #6e0712); color: #fff; outline-color: #ff6a55; }
+/* dove si scrive: display beige retroilluminato. :is con un id alza la precedenza sopra le regole dei singoli campi */
+body.theme-vintage :is(#displayBeige, .fld, input:not([type=checkbox]):not([type=range]):not([type=file]):not([type=radio]), select, textarea) {
+  background: radial-gradient(120% 160% at 50% 40%, #f1e0b0 0, var(--lcd) 45%, var(--lcd-2) 100%); color: var(--lcd-ink); caret-color: #7a2d00;
+  border: 2px solid #1b1810; border-radius: 3px; box-shadow: inset 0 2px 5px rgba(60,42,8,.55), inset 0 0 0 1px rgba(120,96,40,.5), 0 0 10px rgba(255,214,130,.28);
+  font-family: var(--mono); font-weight: 700; color-scheme: light; text-shadow: 1px 1px 0 rgba(90,70,25,.22); }
+body.theme-vintage :is(#displayBeige, input[type=number], input[type=time]) { font-family: var(--seg); font-weight: 700; letter-spacing: .06em; font-size: 1.22em; }
+body.theme-vintage :is(#displayBeige, .fld, input, select, textarea):focus-visible { outline: 2px solid #ffb547; outline-offset: 1px; box-shadow: inset 0 2px 4px rgba(60,42,8,.4), 0 0 16px rgba(255,214,130,.6); }
+body.theme-vintage :is(#displayBeige, input, textarea)::placeholder { color: #6a5727; opacity: 1; font-family: var(--font); font-weight: 500; letter-spacing: 0; text-shadow: none; }
+body.theme-vintage :is(#displayBeige, .fld, input, select, textarea):disabled { background: #6b6144; color: #1a1406; box-shadow: none; }   /* spento: luce del display spenta */
+body.theme-vintage option { background: #ecdcae; color: var(--lcd-ink); }
+/* dove si legge: cifre sabbia accese sul nero */
+body.theme-vintage .instruments { background: #000; gap: 2px; padding: 2px; }
+body.theme-vintage .instruments div, body.theme-vintage .instruments button { background: #050402; border: 1px solid #38321f; box-shadow: inset 0 0 0 1px #000, inset 0 2px 8px #000; }
+body.theme-vintage .instruments small { color: var(--muted); text-transform: uppercase; }
+body.theme-vintage .instruments strong { font-family: var(--seg); font-weight: 700; color: #ffe2a0; text-shadow: 0 0 8px rgba(255,196,96,.55); letter-spacing: .03em; }
+body.theme-vintage .strip { background: #050402; border-color: #38321f; }
+body.theme-vintage .strip .c span:not(.cnt):not(.badge) { font-family: var(--seg); color: #ffe2a0; text-shadow: 0 0 6px rgba(255,196,96,.45); }
+body.theme-vintage .warn:not(.badge) { background: #080705; border-bottom: 1px solid #000; box-shadow: 0 1px 0 #26221a; }
+body.theme-vintage #profileWrap { background: #000; border-top: 2px solid #2b2820; }
+body.theme-vintage .mapctl .grp { background: #12100b; border: 1px solid #5a5138; box-shadow: inset 0 1px 0 #4d4735, 0 2px 8px #000; }
+body.theme-vintage .mapctl .grp button { color: var(--ink); }
+body.theme-vintage header .views button[aria-pressed="true"] { color: var(--accent); }
+/* telefono: cifre a segmenti (larghe) e tasti maiuscoli devono stare interi: una quota con l'unità tagliata non si legge */
+@media (max-width: 900px) { body.theme-vintage .instruments strong { font-size: clamp(12px, 3.3cqi, 26px); letter-spacing: 0; } body.theme-cockpit .instruments strong { font-size: clamp(13px, 3.7cqi, 28px); } }
+@media (max-width: 620px) { body:is(.theme-vintage, .theme-cockpit) .flybar .btn { font-size: .74em; letter-spacing: -.01em; text-transform: none; } }
+body.theme-vintage .passtab .num { font-family: var(--seg); color: #ffe2a0; } body.theme-vintage .passtab tr.passato .num { color: var(--muted); }
 body.mode-expert { --fs: 13.5px; --tap: 38px; --tap-fly: 60px; }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; overflow: hidden; }
@@ -354,6 +408,12 @@ body.view-fly .sumtab .head::before { content: 'Piano: '; color: var(--muted); f
 .warn .wt { font-size: .92em; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .warn.open .wt { -webkit-line-clamp: unset; display: block; color: var(--ink); }
 .warn .loc { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); border: 1px solid var(--btn-line); background: linear-gradient(var(--btn), var(--btn-2)); border-radius: 3px; height: 32px; width: 36px; cursor: pointer; color: var(--accent); display: grid; place-items: center; }
+.passtab { padding: 8px 12px 12px; } .passtab table { width: 100%; border-collapse: collapse; font-size: var(--fs-m); }
+.passtab th { text-align: left; font-size: var(--fs-xs); color: var(--muted); font-weight: 600; padding: 3px 0; } .passtab td { padding: 5px 4px 5px 0; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.passtab td:first-child { font-weight: 600; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.passtab tr.passato td { color: var(--muted); } .passtab tr.prossimo td { background: var(--panel-2); font-weight: 700; } .passtab .late { color: var(--crit); font-weight: 700; }
+.scrow { display: grid; grid-template-columns: 160px 1fr 44px; gap: 6px; align-items: center; margin-bottom: 14px; } .scrow [data-s=nome] { grid-column: 1 / 3; } .scrow [data-s=del] { grid-column: 3; grid-row: 1; } .scrow [data-s=data] { grid-column: 1; } .scrow .fld { width: 100%; min-width: 0; }
+.scst { grid-column: 2 / -1; font-size: var(--fs-s); color: var(--muted); } .scst.l-ok { color: var(--ok); } .scst.l-warn { font-weight: 700; color: var(--ink); } .scst.l-crit { font-weight: 700; color: var(--crit); }
 .box { padding: 8px 10px; border-radius: var(--r); background: var(--panel-2); border: 1px solid var(--line); }
 .box b { color: var(--accent); }
 .rpane > .col, .rpane > section { padding: 10px 12px; }
@@ -965,8 +1025,9 @@ input[type="checkbox"], #wpList input[type="checkbox"], #wpList .meta label.air 
           <button type="button" data-theme="day" aria-pressed="true" style="flex:1">Giorno</button>
           <button type="button" data-theme="night" aria-pressed="false" style="flex:1">Notte</button>
           <button type="button" data-theme="cockpit" aria-pressed="false" style="flex:1">Cabina</button>
+          <button type="button" data-theme="vintage" aria-pressed="false" style="flex:1">Vintage</button>
         </div>
-        <p class="note" style="margin-top:6px">Cabina: fondi scuri e finestre definite, nello stile degli strumenti di navigazione di bordo.</p>
+        <p class="note" style="margin-top:6px">Cabina: fondi scuri e finestre definite, nello stile degli strumenti di navigazione di bordo. Vintage: nero, con i campi da compilare come display beige retroilluminati degli anni Novanta.</p>
       </section>
       <details class="dsec" open>
         <summary><svg class="ic"><use href="#i-chev"/></svg>Carta</summary>
@@ -1001,6 +1062,14 @@ input[type="checkbox"], #wpList input[type="checkbox"], #wpList .meta label.air 
           <p class="note">Servono la voce accesa (tasto «Voce» in volo). La discesa porta alla quota di circuito sopra il campo d’arrivo con il rateo di discesa del profilo dell’aereo.</p>
         </div>
       </details>
+      <details class="dsec" id="scadSec">
+        <summary><svg class="ic"><use href="#i-chev"/></svg>Scadenze</summary>
+        <div class="dbody">
+          <p class="note">Scrivi le date che leggi sui documenti: AerIA ti avvisa da 30 giorni prima, nel giorno del volo scelto, dentro «Pronto al volo». Restano solo su questo dispositivo. Senza data nessun avviso.</p>
+          <div id="scadList"></div>
+          <button type="button" class="btn" id="scadAdd">Aggiungi una scadenza</button>
+        </div>
+      </details>
       <details class="dsec">
         <summary><svg class="ic"><use href="#i-chev"/></svg>Strumenti esterni</summary>
         <div class="dbody">
@@ -1008,11 +1077,15 @@ input[type="checkbox"], #wpList input[type="checkbox"], #wpList .meta label.air 
           <div class="row">
             <button class="btn" id="bleBtn" type="button">Bluetooth</button>
             <button class="btn" id="usbBtn" type="button">USB</button>
+            <button class="btn" id="reteBtn" type="button">Wi-Fi</button>
             <button class="btn expert-only" id="devDemoBtn" type="button">Prova con dati simulati</button>
           </div>
           <label class="f">Traffico mostrato sulla carta
             <select id="trafficBand"><option value="1000">± 1000 ft</option><option value="2000">± 2000 ft</option><option value="3000">± 3000 ft</option><option value="100000">tutto</option></select></label>
           <p class="note">FLARM ($PFLAA, $PFLAU): il traffico compare con la quota relativa in centinaia di piedi; l’allarme dello strumento apre una finestra e, con la voce accesa, si ascolta. Guarda sempre fuori: non tutto il traffico trasmette.</p>
+          <div class="sh" style="margin-top:10px">GPS da un telefono, via Wi-Fi</div>
+          <p class="note">Per i tablet senza GPS. Tablet e telefono nella stessa rete (basta l’hotspot del telefono, anche senza Internet); sul telefono serve un’app che trasmette la posizione in NMEA o GDL90. Premi «Wi-Fi»: qui sotto compare l’indirizzo del tablet da scrivere nell’app, con porta UDP 10110 (NMEA) o 4000 (GDL90). Vale anche per FLARM e ricevitori ADS-B con il Wi-Fi.</p>
+          <label class="f">Se è il telefono a fare da server (TCP): indirizzo e porta <input type="text" id="reteInd" placeholder="vuoto, oppure 192.168.43.1:11123" autocomplete="off" spellcheck="false" inputmode="url"></label>
           <div id="devStatus" class="col"></div>
         </div>
       </details>

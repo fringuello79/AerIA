@@ -21,6 +21,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(PosizionePlugin.class);
         // file condivisi da un'altra app: il bollettino NOTAM di ENAV Self Briefing (0.25.0)
         registerPlugin(CondivisionePlugin.class);
+        // GPS via Wi-Fi: posizione da un telefono, un FLARM o un ricevitore ADS-B (0.29.0)
+        registerPlugin(ReteGpsPlugin.class);
         super.onCreate(savedInstanceState);
         // schermo sempre acceso finché l'app è in primo piano (pianificazione e volo); Android lo toglie da solo
         // quando l'app va in secondo piano

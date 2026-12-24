@@ -44,12 +44,12 @@ pericoloso, poi le funzioni mancanti, poi la comodità.
 
 ## Prossimi passi
 
-### 0.29.0 (in lavoro, ramo `v0.29.0-lavoro`): Sottovento
+### 0.29.0: contenuto
+- Fatto: tema «Vintage»; passaggi in volo; scadenze; tablet senza GPS (posizione dalla rete dichiarata, GPS via Wi-Fi in
+  NMEA o GDL90, GPS passato da un'altra app); quota assente dichiarata con gli avvisi sospesi.
 - Fatto: controllo delle creste della rotta in pianificazione (`sottovento.js`): vento previsto alla quota della cresta,
   lato d'arrivo, discesa stimata sul pendio, margine consigliato (1000 ft, 2000 ft oltre 20 kt), rateo dell'aereo;
   soglie 15 / 25 / 30 kt; senza previsione le creste risultano «non controllate».
-- Da fare: livello sulla carta 3D e 2D (viola sottovento, azzurro sopravento) e segni sul profilo; avviso in volo;
-  scenario nel banco degli avvisi; guida con le fonti delle soglie; confronto con la traccia dopo il volo.
 
 ### A. Sicurezza (non serve nulla da Ale)
 1. Ostacoli ufficiali: cercare la fonte ENAV (eTOD) per completare quelli di openAIP (mancano cavi, elettrodotti, antenne, altezze delle pale eoliche).
@@ -60,7 +60,7 @@ pericoloso, poi le funzioni mancanti, poi la comodità.
 0. Tempi e carburante del log con salita e discesa (le rampe ci sono già nel profilo e nei controlli).
 1. ~~Log di navigazione, carburante, peso e centraggio, stampa, GPX~~ (v0.8, vedi piano-di-volo.md).
 2. Modulo del piano di volo ICAO precompilato, da presentare con ENAV Self Briefing.
-3. In volo: orari reali (ATO) registrati al passaggio sui punti e ritardi.
+3. ~~In volo: orari reali (ATO) registrati al passaggio sui punti e ritardi~~ (0.29.0, `passaggi.js`).
 4. PDF e condivisione su Android.
 
 ### B1. Dalla verifica dei dati del 7/11/2026 (docs/verifica-dati.md)
@@ -79,7 +79,7 @@ pericoloso, poi le funzioni mancanti, poi la comodità.
 ### B2. Dallo studio di altri navigatori (7/11/2026), non ancora fatte
 1. ~~Minimi personali contro METAR e TAF~~ (0.17.0).
 2. ~~Promemoria legati a un punto della rotta~~ (0.17.0).
-3. ~~Traffico FLARM sulla carta~~ (0.17.0); manca la ricezione GDL90 via Wi-Fi (modulo nativo).
+3. ~~Traffico FLARM sulla carta~~ (0.17.0); ricezione via Wi-Fi in NMEA e GDL90 (0.29.0, solo posizione; da provare con un apparato vero).
 4. ~~Liste di controllo~~ (0.17.0 pannello, 0.18.0 liste dell'Aeroclub dei Marsi per Golf e Sierra).
 5. ~~Rivedere il volo dopo l'atterraggio~~ (0.17.0).
 6. Cursore lungo la rotta con meteo, vento e spazi aerei del tratto; righello a due dita.
@@ -91,7 +91,7 @@ pericoloso, poi le funzioni mancanti, poi la comodità.
 1. Orientamento della carta a scelta (nord, traccia o rotta in alto; nord in alto oltre una scala) e dettaglio a tre livelli.
 2. Zone personali con un raggio e allarme (paesi da non sorvolare, aree di volo libero).
 3. Vista 3D con nastri di velocità e quota e indicatore di rotta con scala automatica del fuori rotta.
-10. Scadenze del pilota (visita medica, attestato, esperienza recente) e punti utente (campi di fortuna personali).
+10. ~~Scadenze del pilota~~ (0.29.0; manca l'esperienza recente) e punti utente (campi di fortuna personali).
 11. App per l'orologio: vedi [orologio.md](orologio.md).
 
 ### C. Dati ufficiali
@@ -103,7 +103,7 @@ pericoloso, poi le funzioni mancanti, poi la comodità.
 APK installato, GPS a confronto con un GPS esterno, leggibilità al sole, batteria, Bluetooth.
 
 ### E. Moduli nativi Android
-Bluetooth classico (FLARM), USB seriale, GDL90 via Wi-Fi: da scrivere quando si sa quali dispositivi usare.
+Bluetooth classico (FLARM), USB seriale: da scrivere quando si sa quali dispositivi usare. Il Wi-Fi c'è dalla 0.29.0 (`ReteGps.java`).
 
 ## Che cosa serve da Ale
 

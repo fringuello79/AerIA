@@ -56,6 +56,7 @@ public class PosizionePlugin extends Plugin {
     private long ultimoGpsMs = 0, ultimoReteMs = 0, avvioMs = 0, primoFixMs = 0;
     private int fixGps = 0, fixRete = 0;
     private String errore = "";
+    private boolean gpsSimulato = false;   // la fonte «gps» arriva da un'altra app (GPS esterno passato ad Android)
 
     // --- dalla 0.27.0: memoria delle posizioni e registro delle interruzioni del GPS -----------------------------
     // Le posizioni del GPS restano qui (ultime 6 ore, una al secondo): se l'app non ha potuto riceverle (schermo
@@ -126,11 +127,20 @@ public class PosizionePlugin extends Plugin {
     }
 
     private boolean haGps() { return getContext().getPackageManager().hasSystemFeature(PackageManager.FEATURE_LOCATION_GPS); }
+    /** Il sistema offre questa fonte? Un tablet senza ricevitore può avere lo stesso la fonte «gps»: la crea un'app che
+     *  passa ad Android la posizione di un GPS esterno. Prima (fino alla 0.28.1) in quel caso non la si ascoltava. */
+    private boolean esiste(String p) { try { return lm != null && lm.getAllProviders().contains(p); } catch (Exception e) { return false; } }
+    /** Posizione «fusa» di Android 12 e successivi: unisce le fonti che il dispositivo ha (rete Wi-Fi, celle, sensori). */
+    private static final String FUSA = "fused";
+    private boolean usaFusa() { return Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !haGps() && esiste(FUSA); }
     private boolean acceso(String p) { try { return lm != null && lm.isProviderEnabled(p); } catch (Exception e) { return false; } }
 
     private JSObject stato() {
         JSObject o = new JSObject();
         o.put("gpsPresente", haGps());
+        o.put("gpsFonte", esiste(LocationManager.GPS_PROVIDER));
+        o.put("gpsSimulato", gpsSimulato);
+        o.put("fusa", usaFusa());
         o.put("gpsAcceso", acceso(LocationManager.GPS_PROVIDER));
         o.put("reteAccesa", acceso(LocationManager.NETWORK_PROVIDER));
         o.put("precisa", getPermissionState("precisa") == PermissionState.GRANTED);
@@ -172,6 +182,7 @@ public class PosizionePlugin extends Plugin {
         long ora = SystemClock.elapsedRealtime();
         if (gps) {
             if (ultimoGpsMs > 0 && ora - ultimoGpsMs > PAUSA_MS) registraInterruzione(ora);
+            gpsSimulato = daAltraApp(l);
             ultimoGpsMs = ora; fixGps++; if (primoFixMs == 0) primoFixMs = ora;
             ultimoGpsTempo = l.getTime(); usatiAlFix = usati; vistiAlFix = visti; cn0AlFix = cn0max; usatiMin = 99; pausaDalFix = !primoPiano;
             int t = termico(); if (t > termicoMax) termicoMax = t;
@@ -184,7 +195,8 @@ public class PosizionePlugin extends Plugin {
         JSObject o = new JSObject();
         o.put("lat", l.getLatitude());
         o.put("lon", l.getLongitude());
-        o.put("fonte", gps ? "gps" : "rete");
+        o.put("fonte", gps ? "gps" : FUSA.equals(l.getProvider()) ? "fusa" : "rete");
+        if (gps && gpsSimulato) o.put("esterno", true);
         o.put("tempo", l.getTime());
         if (l.hasAccuracy()) o.put("prec", l.getAccuracy());
         if (l.hasAltitude()) o.put("alt", l.getAltitude());             // sull'ellissoide WGS84, come nella WebView
@@ -197,6 +209,9 @@ public class PosizionePlugin extends Plugin {
         o.put("usati", usati);
         notifyListeners("fix", o);
     }
+
+    @SuppressWarnings("deprecation")
+    private static boolean daAltraApp(Location l) { return Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? l.isMock() : l.isFromMockProvider(); }
 
     private int termico() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return -1;
@@ -293,11 +308,13 @@ public class PosizionePlugin extends Plugin {
         Looper main = Looper.getMainLooper();
         try {
             boolean precisa = getPermissionState("precisa") == PermissionState.GRANTED;
-            if (precisa && haGps() && acceso(LocationManager.GPS_PROVIDER)) {
+            if (precisa && esiste(LocationManager.GPS_PROVIDER) && acceso(LocationManager.GPS_PROVIDER)) {
                 lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, ascoltoGps, main);
                 if (satelliti != null) lm.registerGnssStatusCallback(satelliti, new Handler(main));
             }
-            if (acceso(LocationManager.NETWORK_PROVIDER)) lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 5000L, 0f, ascoltoRete, main);
+            if (acceso(LocationManager.NETWORK_PROVIDER)) lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, haGps() ? 5000L : 2000L, 0f, ascoltoRete, main);
+            // senza ricevitore GPS: la posizione fusa di Android, di solito più pronta della sola rete
+            if (usaFusa() && acceso(FUSA)) lm.requestLocationUpdates(FUSA, 1000L, 0f, ascoltoRete, main);
             attivo = true;
             avviaServizio();
         } catch (SecurityException e) {

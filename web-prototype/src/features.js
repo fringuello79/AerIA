@@ -5,6 +5,7 @@ import { FT, distM } from './geo.js';
 import { distToRouteKm } from './weather.js';
 import { legAltFt } from './rules.js';
 import { channelOf } from './radio.js';
+import { legGeom } from './navseq.js';
 
 // Aeroporto ai fini del limite dei 5 km per il VDS non avanzato: ha un codice ICAO oppure è di un tipo
 // che openAIP usa solo per aeroporti (0 aeroporto, 3 internazionale, 5 militare, 9 IFR). Esclusi i chiusi (8).
@@ -50,19 +51,20 @@ export function featureWarnings({ route, cruiseFt, pilot, feats }) {
   const close = [];
   for (const o of feats.obstacles) {
     // tratto per tratto, ciascuno con la sua quota: conta il tratto con il margine minore
-    let best = null;
+    let best = null, prima = 0;
     for (let i = 0; i < route.length - 1; i++) {
+      const g = legGeom(route[i], route[i + 1], o), da = prima; prima += g.len;
       const dKm = distToRouteKm(o, [route[i], route[i + 1]]);
       if (dKm * 1000 > OBST_RADIUS_M) continue;
       const top = obstacleTopFt(o), clear = legAltFt(route, i, cruiseFt) - top;
-      if (!best || clear < best.clear) best = { o, dKm, top, clear };
+      if (!best || clear < best.clear) best = { o, dKm, top, clear, at: da + Math.max(0, Math.min(1, g.t)) * g.len };
     }
     if (best && best.clear < OBST_MARGIN_FT) close.push(best);
   }
   if (close.length) {
     const worst = close.reduce((b, x) => (x.clear < b.clear ? x : b));
     const unknown = close.filter(x => x.o.heightM == null).length;
-    W.push({ lvl: worst.clear < 0 ? 'crit' : 'warn', kind: 'ostacoli', title: `${close.length} ${close.length === 1 ? 'ostacolo' : 'ostacoli'} vicino alla rotta`,
+    W.push({ lvl: worst.clear < 0 ? 'crit' : 'warn', kind: 'ostacoli', at: worst.at, title: `${close.length} ${close.length === 1 ? 'ostacolo' : 'ostacoli'} vicino alla rotta`,
       text: `Il più critico (${worst.o.kind}${worst.o.name ? ' ' + worst.o.name : ''}) è a ${Math.round(worst.dKm * 1000)} m dalla rotta, con la sommità a circa ${Math.round(worst.top / 10) * 10} ft: `
         + `${worst.clear < 0 ? `sei ${Math.round(-worst.clear)} ft sotto la sommità` : `margine ${Math.round(worst.clear)} ft`}, meno dei 500 ft che il programma richiede entro 600 m (SERA.5005 f) chiede 500 ft entro 150 m, e 1000 ft entro 600 m sopra i centri abitati).`
         + (unknown ? ` ${unknown} senza altezza nei dati: considerati alti 200 m (pale eoliche) o 300 m (torri, antenne, ciminiere) per prudenza.` : ''),

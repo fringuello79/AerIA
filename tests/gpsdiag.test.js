@@ -1,7 +1,7 @@
 // AerIA VFR · © 2026 fringuello79 (Avezzano). Tutti i diritti riservati.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { gpsDiagnosis } from '../web-prototype/src/gpsdiag.js';
+import { gpsDiagnosis, quotaAncoraBuona, soloRete } from '../web-prototype/src/gpsdiag.js';
 
 const ok = { gpsPresente: true, gpsAcceso: true, reteAccesa: true, precisa: true, approssimativa: true, attivo: true, visti: 18, usati: 9, fixGps: 120, fixRete: 3, etaGpsS: 0.4, attesaS: 300, errore: '' };
 
@@ -39,4 +39,29 @@ test('diagnosi del GPS: rete, persa, buona', () => {
   assert.equal(gpsDiagnosis(ok, 14, 'gps').short, 'persa 14 s');
   assert.deepEqual([gpsDiagnosis(ok, 0.5, 'gps').lvl, gpsDiagnosis(ok, 0.5, 'gps').short], ['ok', 'GPS 9 sat']);
   assert.equal(gpsDiagnosis({ ...ok, usati: 3 }, 0.5, 'gps').lvl, 'warn');
+});
+
+// Dispositivi senza ricevitore GPS (0.29.0)
+import { velocitaDaPunti } from '../web-prototype/src/gpsdiag.js';
+test('senza ricevitore: rete o posizione unita solo a terra; GPS esterno passato ad Android valido', () => {
+  const no = { ...ok, gpsPresente: false, gpsAcceso: false, fixGps: 0, fixRete: 5 };
+  assert.match(gpsDiagnosis(no, 1, 'fusa').text, /unita di Android: serve a orientarsi a terra, non per volare/);
+  assert.equal(gpsDiagnosis(no, 1, 'rete').lvl, 'crit');
+  assert.equal(gpsDiagnosis({ ...no, gpsAcceso: true, fixGps: 9 }, 1, 'gps').short, 'GPS da altra app');
+  assert.equal(gpsDiagnosis({ ...ok, gpsSimulato: true, visti: 0, usati: 0 }, 1, 'gps').lvl, 'ok');
+  assert.equal(gpsDiagnosis({ ...ok, gpsSimulato: true, usati: 0 }, 20, 'gps').lvl, 'crit');   // muto da 20 s: persa
+});
+test('velocità da due punti: un salto entro la precisione della rete non è movimento', () => {
+  assert.equal(velocitaDaPunti({ distM: 100, dtS: 1, fonte: 'rete', precM: 120 }), 0);
+  assert.equal(velocitaDaPunti({ distM: 500, dtS: 10, fonte: 'rete', precM: 120, precPrimaM: 80 }), 50);
+  assert.equal(velocitaDaPunti({ distM: 50, dtS: 1, fonte: 'gps', precM: 120 }), 50);
+  assert.equal(velocitaDaPunti({ distM: 2, dtS: 1 }), null); assert.equal(velocitaDaPunti({ distM: 50, dtS: 0 }), null);
+});
+
+test('quota senza aggiornamento: buona per 5 s, poi tolta; fonti della rete riconosciute', () => {
+  assert.equal(quotaAncoraBuona(1000, 6000), true);
+  assert.equal(quotaAncoraBuona(1000, 6001), false);
+  assert.equal(quotaAncoraBuona(undefined, 6000), false);
+  assert.equal(quotaAncoraBuona(7000, 6000), false);
+  assert.deepEqual(['gps', 'rete', 'fusa', ''].map(soloRete), [false, true, true, false]);
 });

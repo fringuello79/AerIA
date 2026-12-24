@@ -20,7 +20,7 @@ import { fromGeojson, fromOpenAir, limitFt, limitText, category, CAT_COLOR, CAT_
 import { legAltFt, dayInfo, analyseRoute, lookahead, eventSpeech, airspacesAt, legCorridorMinFt, nodeMinFt, enforceLegClearance, LEG_CLEAR_FT, LEG_CORRIDOR_M } from './rules.js';
 import { buildRadioCards, maydayText, channelOf } from './radio.js';
 import { parseMetars as parseMetarsFor, fetchWeather, nearestQnh, weatherWarnings, CAT_COL, CAT_IT, HAZARD_IT, distToRouteKm } from './weather.js';
-import { parseNmea, fuse, connectBle, connectUsb, transportsAvailable, demoNmeaLines } from './devices.js';
+import { parseNmea, fuse, connectBle, connectUsb, connectRete, parseIndirizzo, transportsAvailable, demoNmeaLines } from './devices.js';
 import { geoidN } from './geoid.js';
 import { newNavSeq, navStep, setLeg } from './navseq.js';
 import { altitudeOptions } from './advisor.js';
@@ -34,11 +34,13 @@ import { sunTimes, localHM, daylightChecks, romeToUtcMs } from './sun.js';
 import { glideReachM, arrivalHeightFt } from './glide.js';
 import { newPhase, phaseStep, fmtDur, fmtDurIt, fmtEte, fmtMS, reminderState, fuelEstimate, fuelWarnings, verticalSpeedFpm, logEntry, pointReminderStep } from './flight.js';
 import { MINIMA_DEFAULT, minimaWarnings } from './minima.js';
-import { ingestFlarm, pruneTraffic, trafficList, trafficAlarm, trafficText, flarmAlarmText } from './traffic.js';
+import { ingestFlarm, ingestGdl90, pruneTraffic, trafficList, trafficAlarm, trafficText, flarmAlarmText } from './traffic.js';
 import { analyzeFlight } from './debrief.js';
 import { airspacesAround, isNear, emphasisIds, exitTimeS, terrainAlertConfig, filterTerrainEvents, call500Step, safeHereFt, safeRouteFt, aglShown, nearSpeech, SAFE_RADIUS_KM, flightDate, voiceStep } from './alerts.js';
 import { descentGuide, descentCues } from './descent.js';
-import { gpsDiagnosis } from './gpsdiag.js';
+import { gpsDiagnosis, velocitaDaPunti, quotaAncoraBuona, soloRete } from './gpsdiag.js';
+import { newPassages, passStep, passTable, passWarnings } from './passaggi.js';
+import { PROPOSTE, statoScadenza, riepilogoScadenze, pulisciScadenze } from './scadenze.js';
 import { gpsTestVerdict, gpsTestCompare, PROVA_S } from './gpsprova.js';
 import { verticalPicture, marginTexts } from './margine.js';
 import { logStep, appendLog, trackGaps, nearestIdx, playStep } from './diario.js';
@@ -1392,6 +1394,13 @@ function buildPlane() {
     const q = makeLabel('?', '#e5384f', 1.6); q.userData.anchor = m.userData.anchor; q.userData.offPx = 30; q.userData.noBig = true; q.renderOrder = 21;
     groups.plane.add(q); planeObj.q = q; return;
   }
+  // posizione imprecisa (rete, o GPS oltre 50 m): cerchio della precisione dichiarata, l'aereo è lì dentro (0.29.0)
+  if (f.gpsAcc > 50 && f.gpsAcc < 50000) {
+    const y = yAbove(f.pos.lon, f.pos.lat, f.altFt), v = [];
+    for (let k = 0; k <= 64; k++) { const q = destPoint([f.pos.lon, f.pos.lat], k * 360 / 64, f.gpsAcc / NM), p = P.toLocal(q[0], q[1]); v.push(new THREE.Vector3(p.x, y, p.z)); }
+    const c = new THREE.Line(new THREE.BufferGeometry().setFromPoints(v), new THREE.LineBasicMaterial({ color: '#f59e0b', depthTest: false }));
+    c.renderOrder = 18; c.userData.precisione = true; groups.plane.add(c);
+  }
   // vettore della traccia: dove sarà l'aereo tra 1 e 2 minuti alla velocità e rotta attuali (tacca a ogni minuto)
   if (f.gsKt > 20) {
     const l = P.toLocal(f.pos.lon, f.pos.lat), y = yAbove(f.pos.lon, f.pos.lat, f.altFt), t = f.trk * Math.PI / 180;
@@ -1514,7 +1523,7 @@ function drawProfile(samples, total, altFt, marks = [], opt = {}) {
       const vpath = () => { ctx.beginPath(); let pen = false; samples.forEach((q, i) => { if (!Number.isFinite(V[i])) { pen = false; return; } (pen ? ctx.lineTo : ctx.moveTo).call(ctx, X(q.dist), Y(V[i])); pen = true; }); };
       vpath(); ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 3.5; ctx.stroke();
       vpath(); ctx.strokeStyle = '#0b7a3e'; ctx.lineWidth = 2; ctx.setLineDash([5, 4]); ctx.stroke(); ctx.setLineDash([]);
-      ctx.fillStyle = '#0b7a3e'; ctx.font = `600 ${fs}px ${FONT}`; ctx.fillText('verde: fondovalle entro 1 NM', L + 6, H - B - 6); ctx.font = `${fs}px ${FONT}`;
+      ctx.fillStyle = state.theme === 'day' ? '#0b7a3e' : '#6ee7a0'; ctx.font = `600 ${fs}px ${FONT}`; ctx.fillText('verde: fondovalle entro 1 NM', L + 6, H - B - 6); ctx.font = `${fs}px ${FONT}`;
     }
   }
   if (ui.pilot.value === 'basico') {
@@ -1925,9 +1934,9 @@ function instValues(c) {
   const w = c.wind;
   return {
     gs: ['Velocità al suolo', `${Math.round(f.gsKt)} kt`],
-    alt: [f.source === 'sim' ? 'Quota simulata' : f.altLabel || 'Quota GPS', `${Math.round(f.altFt / 10) * 10} ft`, f.altFt < c.terr ? 'crit' : ''],
+    alt: f.noAlt ? ['Quota assente', '—', 'crit'] : [f.source === 'sim' ? 'Quota simulata' : f.altLabel || 'Quota GPS', `${Math.round(f.altFt / 10) * 10} ft`, f.altFt < c.terr ? 'crit' : ''],
     // altezza sul terreno: «incerto» se l'incertezza della quota è almeno metà dell'altezza (alerts.js)
-    agl: [ag.uncFt ? `Sopra il terreno ±${ag.uncFt}` : 'Sopra il terreno', ag.text, c.airborne && f.altFt - c.terr < 500 && !c.nearField ? 'crit' : ''],
+    agl: f.noAlt ? ['Sopra il terreno', '—', 'crit'] : [ag.uncFt ? `Sopra il terreno ±${ag.uncFt}` : 'Sopra il terreno', ag.text, c.airborne && f.altFt - c.terr < 500 && !c.nearField ? 'crit' : ''],
     trk: ['Rotta seguita', f.gsKt > 5 ? `${deg3(f.trk - dec)}° M` : '—'],
     next: [nw ? `Prossimo: ${nw.p.name || 'P' + (nw.i + 1)}` : 'Prossimo punto', nw ? `${c.distNw.toFixed(1).replace('.', ',')} NM` : '—'],
     brg: [nw ? `Rotta per ${nw.p.name || 'P' + (nw.i + 1)}` : 'Rotta al prossimo', nw ? `${deg3(bearingDeg(f.pos, nw.p) - dec)}° M` : '—'],
@@ -2051,6 +2060,32 @@ const perf = { tick: [], frame: [], long: [], errs: [], fixDelay: [] };
 const keepLast = (a, x, n) => { a.push(x); if (a.length > n) a.shift(); };
 try { new PerformanceObserver(l => { for (const e of l.getEntries()) keepLast(perf.long, { t: e.startTime, d: e.duration }, 400); }).observe({ entryTypes: ['longtask'] }); } catch { /* non supportato */ }
 addEventListener('error', e => keepLast(perf.errs, `${e.message} (${(e.filename || '').split('/').pop()}:${e.lineno})`, 10));
+// registro dei passaggi (passaggi.js): ore vere sui punti contro il piano
+const planCum = () => { const L = state.nav?.legs || []; return state.route.map((_, i) => (i === 0 ? 0 : L.length === state.route.length - 1 ? L[i - 1].elapsedMin : NaN)); };
+const passNames = () => state.route.map((p, i) => p.name || `P${i + 1}`);
+function arrDayEnd() {
+  const a = state.route.at(-1); if (!a) return NaN;
+  const d = localDate(new Date(flyNow())), k = `${d}|${a.lat}|${a.lon}|${ui.pilot.value}`;
+  if (arrDayEnd.k !== k) { arrDayEnd.k = k; arrDayEnd.v = sunTimes(d, a.lat, a.lon, ui.pilot.value).dayEnd; }
+  return arrDayEnd.v;
+}
+function passaggiStep(now) {
+  const f = state.fly;
+  if (state.route.length < 2 || !f.ph.takeoffAt) { f.passTab = null; return; }
+  const leg = state.direct ? null : f.source === 'sim' ? f.sim?.leg : f.seq?.leg;
+  f.pass ??= newPassages();
+  passStep(f.pass, { t: now, leg, sig: state.route.map(p => `${p.lon.toFixed(5)},${p.lat.toFixed(5)}`).join(';'), takeoffAt: f.ph.takeoffAt, landedAt: f.ph.landingAt, lastIndex: state.route.length - 1 });
+  f.passTab = passTable(f.pass, { names: passNames(), cum: planCum() });
+}
+function passHtml() {
+  const f = state.fly, T = f.passTab, R = state.route;
+  if (R.length < 2) return '';
+  const hm = t => (Number.isFinite(t) ? localHM(t) : '—');
+  if (!T) { const c = planCum(); return Number.isFinite(c.at(-1)) ? `<div class="passtab"><div class="sh">Passaggi</div><p class="note">Al decollo parte il registro: ora vera su ogni punto, ritardo e arrivo stimato. Piano: ${Math.round(c.at(-1))} minuti.</p></div>` : ''; }
+  const dl = r => (r.delayMin === null ? '' : r.delayMin === 0 ? 'in orario' : `${r.delayMin > 0 ? '+' : '−'}${Math.abs(r.delayMin)}′`);
+  return `<div class="passtab"><div class="sh">Passaggi <span class="note">ora italiana</span></div><table><thead><tr><th>Punto</th><th>Piano</th><th>Vero o stima</th><th></th></tr></thead><tbody>${T.rows.map(r =>
+    `<tr class="${r.state}"><td>${esc(r.name)}</td><td class="num">${hm(r.planAt)}</td><td class="num">${r.at !== null ? hm(r.at) : Number.isFinite(r.estAt) ? `<i>${hm(r.estAt)}</i>` : '—'}</td><td class="num ${r.delayMin >= 5 ? 'late' : ''}">${r.i ? dl(r) : 'decollo'}</td></tr>`).join('')}</tbody></table></div>`;
+}
 function flyTick() {
   const t0 = performance.now();
   flyTickBody();
@@ -2063,9 +2098,11 @@ function flyTickBody() {
   const terr = terrain.elevFt(f.pos.lon, f.pos.lat);
   // fasi del volo: in simulazione si parte già in volo
   if (f.source === 'sim' && f.ph.phase === 'terra') { f.ph.phase = 'volo'; f.ph.takeoffAt = now; onTakeoff(now); }
-  else if (f.source !== 'sim') { const ev = phaseStep(f.ph, { t: now, gsKt: f.gsKt, altFt: f.altFt, aglFt: f.altFt - terr, pos: f.pos }); if (ev?.kind === 'decollo') onTakeoff(ev.t); else if (ev?.kind === 'atterraggio') onLanding(ev.t); }
+  // la posizione dalla rete resta ferma o salta: non può dichiarare un decollo né, in volo, un atterraggio
+  else if (f.source !== 'sim' && !soloRete(f.fonte)) { const ev = phaseStep(f.ph, { t: now, gsKt: f.gsKt, altFt: f.altFt, aglFt: f.noAlt ? NaN : f.altFt - terr, pos: f.pos }); if (ev?.kind === 'decollo') onTakeoff(ev.t); else if (ev?.kind === 'atterraggio') onLanding(ev.t); }
   const airborne = f.ph.phase === 'volo';
-  f.alts.push({ t: now, altFt: f.altFt }); while (f.alts.length > 40) f.alts.shift();
+  if (f.noAlt) f.alts.length = 0; else f.alts.push({ t: now, altFt: f.altFt });
+  while (f.alts.length > 40) f.alts.shift();
   // virata in corso (gradi al secondo, + a destra) dalla traccia degli ultimi 6 s: la previsione la segue
   f.trks = (f.trks || []).filter(x => now - x.t <= 6000); if (f.gsKt > 30) f.trks.push({ t: now, trk: f.trk });
   const tr0 = f.trks[0], tr1 = f.trks.at(-1), turnRate = tr0 && tr1 && tr1.t - tr0.t >= 2000 ? ((((tr1.trk - tr0.trk) % 360) + 540) % 360 - 180) / ((tr1.t - tr0.t) / 1000) : 0;
@@ -2074,7 +2111,7 @@ function flyTickBody() {
   const baroAlt = /barometrica/i.test(f.altLabel || '');
   syncNotams();
   if (f.source !== 'sim' && !f.gcal) f.gcal = newGroundCal();
-  if (f.source !== 'sim' && !baroAlt && f.gcal) { const nf0 = nearestFields(f.pos, 1)[0]; groundSample(f.gcal, { t: f.fixT || Date.now(), altFt: f.altFt, gsKt: f.gsKt, airborne }, nf0 && { id: nf0.a.id, name: nf0.a.icao || titleCaseIt(nf0.a.name), elevFt: nf0.a.elevM * FT, distM: nf0.d }); }
+  if (f.source !== 'sim' && !baroAlt && !f.noAlt && f.gcal) { const nf0 = nearestFields(f.pos, 1)[0]; groundSample(f.gcal, { t: f.fixT || Date.now(), altFt: f.altFt, gsKt: f.gsKt, airborne }, nf0 && { id: nf0.a.id, name: nf0.a.icao || titleCaseIt(nf0.a.name), elevFt: nf0.a.elevM * FT, distM: nf0.d }); }
   const unc = f.source === 'sim' ? 0 : baroAlt ? 150 : calibratedUncFt(Math.max(100, Number.isFinite(f.gpsAltAcc) ? f.gpsAltAcc : 250), groundResult(f.gcal));
   const vsNow = verticalSpeedFpm(f.alts), nearField = nearFieldLow(f.pos, f.altFt), nf = nearestFields(f.pos, 1)[0];
   // in zona del campo la quota prevista non scende sotto quella del campo. Margine e anticipo degli avvisi di terreno:
@@ -2085,6 +2122,7 @@ function flyTickBody() {
   // A terra nessun avviso di terreno o ostacolo; vicino a un campo e sotto 1000 ft sul campo restano solo quelli gravi
   // (si è dentro il terreno o l'ostacolo), così decollo e atterraggio non suonano di continuo.
   f.events = filterTerrainEvents(la.events.filter(e => !['terrain', 'obstacle'].includes(e.kind) || (airborne && (e.lvl === 'crit' || !nearField))), tcfg);
+  if (f.noAlt) f.events = [];   // senza quota nessun avviso ha senso: lo dice l'elenco
   // spazi per cui il pilota ha confermato l'autorizzazione (o il contatto): restano in elenco, senza voce né banda rossa
   for (const e of f.events) if (e.airspace && f.acked?.has(e.airspace.id)) e.acked = true;
   f.inside = la.inside;
@@ -2093,7 +2131,7 @@ function flyTickBody() {
   const ahead = new Set(f.events.filter(e => e.airspace).map(e => e.airspace.id));
   f.around = airspacesAround({ pos: f.pos, altFt: f.altFt, trackDeg: f.gsKt > 5 ? f.trk : NaN, airspaces: checkAirspaces(), terrain, qnh: qnh(), pilot });
   f.emph = emphasisIds(f.emph, f.around);
-  f.near = airborne ? f.around.filter(x => isNear(x, unc) && !ahead.has(x.a.id) && !f.acked?.has(x.a.id)) : [];
+  f.near = airborne && !f.noAlt ? f.around.filter(x => isNear(x, unc) && !ahead.has(x.a.id) && !f.acked?.has(x.a.id)) : [];
   f.unc = unc;
   const vdsLim = pilot === 'basico' ? terrain.maxWithinFt(f.pos.lon, f.pos.lat) + d.vdsAgl : NaN;
   const nw = nextWaypoint();
@@ -2103,12 +2141,13 @@ function flyTickBody() {
   arrivalStep(nw, airborne, d, ac);
   const fuel = f.ph.takeoffAt ? fuelEstimate({ fuelL: tm.fuelL, flowLh: ac.fuelFlowLh, flightMin: (now - f.ph.takeoffAt) / 60000, reserveMin: Number(state.nl.st.reserveMin) || 30 }) : null;
   const destP = state.route.length > 1 ? state.route.at(-1) : null;
-  f.extra = [...fuelWarnings(fuel, destP && f.gsKt > 20 ? (state.direct ? distM(f.pos, destP) / NM : remainingNm(nw)) / f.gsKt * 60 : NaN, Number(state.nl.st.reserveMin) || 30)];
+  if (f.source === 'sim' || !soloRete(f.fonte)) passaggiStep(now);
+  f.extra = [...(f.passTab ? passWarnings(f.passTab, { dayEnd: arrDayEnd(), hm: t => localHM(t) }) : []), ...fuelWarnings(fuel, destP && f.gsKt > 20 ? (state.direct ? distM(f.pos, destP) / NM : remainingNm(nw)) / f.gsKt * 60 : NaN, Number(state.nl.st.reserveMin) || 30)];
   const ctx = { now, nw, distNw, ete, xt, terr, vdsLim, airborne, nearField, fuel, vs: vsNow, wind: windHere(f.pos, f.altFt), unc };
   f.wind = ctx.wind;
   if (!f.slowAt || Date.now() - f.slowAt > 3000) { f.slowAt = Date.now(); slowFlightData(); }
   renderInstruments(ctx);
-  f.vpic = state.alertSet.vtape !== false ? verticalPicture({ altFt: f.altFt, terrFt: terr, obstFt: f.vObstFt, vdsLimFt: vdsLim, spaces: f.vSpaces || [], marginFt: tcfg.warnAglFt, airborne }) : null;
+  f.vpic = state.alertSet.vtape !== false && !f.noAlt ? verticalPicture({ altFt: f.altFt, terrFt: terr, obstFt: f.vObstFt, vdsLimFt: vdsLim, spaces: f.vSpaces || [], marginFt: tcfg.warnAglFt, airborne }) : null;
   drawTape(f.vpic);
   checkReminder(now);
   checkPointReminders(now, airborne);
@@ -2302,6 +2341,7 @@ function renderFlyWarnings() {
     box.innerHTML = `<div class="warn crit"><b>Posizione non aggiornata da ${Math.round(fixAgeS())} s</b><span class="wt">Il GPS non manda posizioni: aereo, strumenti e avvisi previsti sono fermi e non vanno usati. Naviga a vista e con gli strumenti di bordo; il programma riprende da solo appena la posizione torna.</span></div>`;
     return;
   }
+  if (f.noAlt) { box.innerHTML = `<div class="warn crit"><b>Quota non disponibile: avvisi sospesi</b>La posizione arriva ${soloRete(f.fonte) ? 'dalla rete, non da un GPS' : 'senza quota'}: terreno, ostacoli, limite VDS e spazi aerei non si possono controllare. Usala solo per orientarti a terra.</div>${passHtml()}`; return; }
   const items = f.events.map(e => {
     const mm = Math.floor(e.t / 60), ss = String(Math.round(e.t % 60)).padStart(2, '0'), when = e.t < 15 ? 'adesso' : `tra ${mm}:${ss}`;
     const title = e.kind === 'terrain' ? 'Terreno' : e.kind === 'obstacle' ? `Ostacolo (${e.obstacle.kind})` : e.kind === 'vds' ? 'Limite VDS' : e.kind === 'congested' ? 'Centro abitato' : (e.marginal ? 'Vicino a ' : '') + e.airspace.name;
@@ -2322,7 +2362,7 @@ function renderFlyWarnings() {
   const extra = (f.extra || []).map(w => `<div class="warn ${w.lvl}"><b>${esc(w.title)}</b>${esc(w.text)}</div>`);
   const zone = f.ph.phase !== 'volo' ? '<div class="warn info"><b>A terra</b>Avvisi di terreno e ostacoli spenti finché non decolli (velocità al suolo oltre 40 kt per 10 s).</div>'
     : nearFieldLow(f.pos, f.altFt) ? '<div class="warn info"><b>Zona del campo</b>Entro 2 NM da un campo e sotto 1000 ft: restano solo gli avvisi di terreno gravi e il rilievo non si colora.</div>' : '';
-  box.innerHTML = extra.join('') + (items.join('') || (near.length ? '' : '<div class="warn ok"><b>Nessun conflitto nei prossimi 5 minuti</b>Alla quota e rotta attuali, con i dati caricati.</div>')) + near.join('') + inside.join('') + zone;
+  box.innerHTML = extra.join('') + (items.join('') || (near.length ? '' : '<div class="warn ok"><b>Nessun conflitto nei prossimi 5 minuti</b>Alla quota e rotta attuali, con i dati caricati.</div>')) + near.join('') + inside.join('') + zone + passHtml();
 }
 $('warnings').addEventListener('click', e => {
   const b = e.target.closest('[data-ack]'); if (!b) return;
@@ -2381,7 +2421,7 @@ function stopFly() {
   clearInterval(f.timer);
   Object.assign(f, { active: false, source: null, watch: null, timer: null, sim: null, camGoal: null, follow: true });
   $('recenterBtn')?.setAttribute('aria-pressed', 'true');
-  f.ph = newPhase(); f.alts = []; f.trks = []; f.extra = []; f.remindMsg = null; f.fixT = 0; f.seq = newNavSeq(); f.last = null;
+  f.noAlt = false; f.pass = null; f.passTab = null; f.ph = newPhase(); f.alts = []; f.trks = []; f.extra = []; f.remindMsg = null; f.fixT = 0; f.seq = newNavSeq(); f.last = null;
   clearInterval(f.dog); f.dog = null; f.lost = false; f.acked = new Set(); f.gpsErr = 0; f.extFallback = false; f.watchCb = null;
   f.around = []; f.near = []; f.obstNear = null; f.emph = new Set(); f.dg = null; f.arr = null; f.c5 = undefined; f.bigAck = null; f.lostAckUntil = 0; f.exits = new Map(); f.safeHere = NaN; f.slowAt = 0; groups.around?.clear();
   if (f.fallbackWatch != null) { navigator.geolocation?.clearWatch(f.fallbackWatch); f.fallbackWatch = null; }
@@ -2395,22 +2435,23 @@ function startGps() {
   if (f.active && f.source !== 'ext') { stopFly(); return; }
   if (f.active) stopFly();
   if (!('geolocation' in navigator)) { showFlyMsg('Questo dispositivo non offre il GPS al programma.'); return; }
-  f.active = true; f.source = 'gps'; f.spoken.clear(); f.voiceMem = new Map(); f.sessionT = Date.now(); keepAwake(true); f.nFix = 0; f.fonte = ''; f.lastCb = Date.now(); f.gcal = newGroundCal(); syncNotams();
+  f.active = true; f.source = 'gps'; f.spoken.clear(); f.voiceMem = new Map(); f.sessionT = Date.now(); keepAwake(true); f.nFix = 0; f.fonte = ''; f.gpsAltFt = NaN; f.gpsAltAcc = NaN; f.lastCb = Date.now(); f.gcal = newGroundCal(); syncNotams();
   $('gpsLbl').textContent = 'Ferma GPS'; $('gpsBtn').classList.remove('primary');
   const onFix = p => {
     const c = p.coords, pos = { lon: c.longitude, lat: c.latitude };
     // rotta e velocità dal GPS; se mancano, si calcolano dai due ultimi punti
     if (f.last && (!Number.isFinite(c.speed) || !Number.isFinite(c.heading))) {
       const dt = (p.timestamp - f.last.t) / 1000, d = distM(f.last.pos, pos);
-      if (dt > 0 && d > 3) { f.gsKt = d / dt / KT; f.trk = bearingDeg(f.last.pos, pos); }
+      const v = velocitaDaPunti({ distM: d, dtS: dt, fonte: p.fonte || 'gps', precM: c.accuracy, precPrimaM: f.gpsAcc });
+      if (v !== null) { f.gsKt = v / KT; if (v > 0) f.trk = bearingDeg(f.last.pos, pos); }
     } else if (Number.isFinite(c.speed)) { f.gsKt = c.speed / KT; if (Number.isFinite(c.heading)) f.trk = c.heading; }
     // La Geolocation API e Android danno la quota sull'ellissoide WGS84: si toglie l'ondulazione del geoide (EGM96).
     if (Number.isFinite(c.altitude)) {
       const N = geoidN(state.geoid, pos.lon, pos.lat);
       f.gpsAltFt = (c.altitude - (Number.isFinite(N) ? N : 0)) * FT;
       f.gpsAltOk = Number.isFinite(N);
-      f.gpsAltAcc = Number.isFinite(c.altitudeAccuracy) ? c.altitudeAccuracy * FT : NaN;
-    }
+      f.gpsAltAcc = Number.isFinite(c.altitudeAccuracy) ? c.altitudeAccuracy * FT : NaN; f.gpsAltT = Date.now();
+    } else if (!quotaAncoraBuona(f.gpsAltT, Date.now())) { f.gpsAltFt = NaN; f.gpsAltAcc = NaN; }   // mai una quota vecchia con una posizione nuova
     f.pos = pos; f.last = { pos, t: p.timestamp }; f.fixT = p.timestamp; f.fixWall = Date.now(); f.gpsErr = 0; f.nFix = (f.nFix || 0) + 1; f.lastCb = Date.now(); f.fonte = p.fonte || 'gps';
     f.gpsAcc = Number.isFinite(c.accuracy) ? c.accuracy : NaN;
     if (Number.isFinite(p.timestamp) && p.timestamp > 1.6e12) f.clockSkewS = (Date.now() - p.timestamp) / 1000;
@@ -2484,7 +2525,8 @@ function watchdogTick() {
       if (f.source !== 'ext' || Date.now() - (state.ext.seen.gps || 0) < 3000) return;
       const c = p.coords; f.pos = { lon: c.longitude, lat: c.latitude }; f.fixWall = Date.now(); f.fixT = p.timestamp; f.extFallback = true;
       if (Number.isFinite(c.speed)) f.gsKt = c.speed / KT; if (Number.isFinite(c.heading)) f.trk = c.heading;
-      if (Number.isFinite(c.altitude)) { const N = geoidN(state.geoid, c.longitude, c.latitude); f.gpsAltFt = (c.altitude - (Number.isFinite(N) ? N : 0)) * FT; f.gpsAltAcc = Number.isFinite(c.altitudeAccuracy) ? c.altitudeAccuracy * FT : NaN; }
+      if (Number.isFinite(c.altitude)) { const N = geoidN(state.geoid, c.longitude, c.latitude); f.gpsAltFt = (c.altitude - (Number.isFinite(N) ? N : 0)) * FT; f.gpsAltAcc = Number.isFinite(c.altitudeAccuracy) ? c.altitudeAccuracy * FT : NaN; f.gpsAltT = Date.now(); }
+      else if (!quotaAncoraBuona(f.gpsAltT, Date.now())) { f.gpsAltFt = NaN; f.gpsAltAcc = NaN; }
       applyAltitude(); flyTick();
     }, () => {}, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
   }
@@ -2542,6 +2584,7 @@ function integrityItems() {
     }
   }
   if (!f.active || f.source === 'sim') out.push({ k: 'Quota', lvl: 'off', short: '—', text: 'Nessuna quota misurata.' });
+  else if (f.noAlt) out.push({ k: 'Quota', lvl: 'crit', short: 'assente', text: 'La fonte della posizione non dà la quota: avvisi di terreno, ostacoli, limite VDS e spazi aerei sospesi. Usa l’altimetro di bordo.' });
   else if (age > FIX_LOST_S) out.push({ k: 'Quota', lvl: 'crit', short: 'ferma', text: 'Con la posizione persa anche la quota GPS è ferma: usa l’altimetro di bordo.' });
   else {
     const baro = /barometrica/i.test(f.altLabel || ''), acc = f.gpsAltAcc;
@@ -2584,6 +2627,7 @@ function readyItems() {
     else add(pw.lvl === 'info' ? 'ok' : pw.lvl, 'NOTAM', pw.text); }
   for (const n of notamsOnFields()) add('warn', `NOTAM ${n.where}`, `${n.n.id} (${subjectText(n.n.subject)}), ${fmtNotamTime(n.n.from)}–${fmtNotamTime(n.n.to)}: ${String(n.n.text).slice(0, 200)}`);
   { const onR = notamsOnRoute(); if (onR.length) add('warn', 'NOTAM in rotta', `${onR.length} NOTAM senza area sulla carta riguardano la zona della rotta, leggili: ${onR.slice(0, 6).map(n => `${n.id} (${subjectText(n.subject)})`).join(', ')}${onR.length > 6 ? '…' : ''}.`); }
+  { const sc = riepilogoScadenze(state.scadenze, ui.date.value || localDate()); if (sc) add(sc.lvl, 'Scadenze', sc.text); }
   add(state.voice ? 'ok' : 'warn', 'Voce', state.voice ? 'Avvisi sonori accesi (prova del suono quando si accendono).' : 'Avvisi sonori spenti: tasto «Voce».');
   return out;
 }
@@ -2645,7 +2689,11 @@ function applyAltitude() {
   const baro = e.baro && now - e.seen.baro < 5000 ? e.baro : null;
   const gps = Number.isFinite(f.gpsAltFt) ? { valid: true, altFt: f.gpsAltFt } : null;
   const r = fuse({ gps, baro, qnh: qnh() });
-  if (Number.isFinite(r.altFt)) f.altFt = r.altFt;
+  // nessuna quota (posizione dalla rete, GPS che dà solo il punto): va detto. Fino alla 0.28.1 la casella diceva «Quota
+  // barometrica 0 ft», il semaforo era verde e l'elenco «Nessun conflitto». L'aereo si disegna a terra (0.29.0)
+  f.noAlt = !Number.isFinite(r.altFt);
+  if (!f.noAlt) f.altFt = r.altFt;
+  else { f.altFt = (f.pos && terrain.elevFt(f.pos.lon, f.pos.lat)) || 0; f.altLabel = 'Quota assente'; f.altNotes = r.notes; return; }
   f.altLabel = r.altSource === 'GPS' ? (f.gpsAltOk === false ? 'Quota GPS (non corretta)' : 'Quota GPS') : 'Quota barometrica';
   if (r.altSource === 'GPS' && Number.isFinite(f.gpsAltAcc)) f.altLabel += ` ±${Math.round(f.gpsAltAcc / 10) * 10}`;
   if (state.ext.demo && r.altSource !== 'GPS') f.altLabel += ' (simulata)';
@@ -2653,6 +2701,29 @@ function applyAltitude() {
 }
 
 // ---------------------------------------------------------------- strumenti esterni (Bluetooth, USB)
+// Il GPS del tablet non dà posizione (assente, oppure solo la rete): se uno strumento esterno ne dà una valida, si passa a
+// quello senza fermare il volo. Prima bisognava fermare il GPS a mano (0.29.0).
+function gpsToExt() {
+  const f = state.fly;
+  if (f.watch !== null) navigator.geolocation?.clearWatch(f.watch);
+  if (f.native) { const n = f.native; f.native = null; for (const h of n.handles) Promise.resolve(h).then(x => x?.remove?.()).catch(() => {}); nativePos()?.ferma().catch(() => {}); }
+  f.watch = null; f.watchCb = null; f.source = 'ext';
+  logFlight([{ t: Date.now(), kind: 'gps', lvl: 'info', text: 'Posizione dal GPS esterno' }]);
+  toast('Il GPS del tablet non dà una posizione: uso quella del GPS esterno.', 6000);
+}
+const gpsUseless = f => f.source === 'gps' && (f.fonte === 'rete' || f.fonte === 'fusa' || !f.nFix || fixAgeS() > FIX_LOST_S);
+// messaggi GDL90 (via Wi-Fi): posizione propria con altitudine di pressione, quota geometrica sull'ellissoide, traffico
+function onExtGdl(m) {
+  const e = state.ext, now = Date.now(), f = state.fly;
+  e.lines++;
+  if (m.type === 'HEARTBEAT') { e.gdlGps = m.gpsValid; return; }
+  if (m.type === 'OWNSHIP' && m.valid && e.gdlGps !== false) {
+    e.gps = { ...(e.gps || {}), valid: true, lat: m.lat, lon: m.lon, gsKt: m.gsKt, trk: m.trk }; e.seen.gps = now;
+    if (Number.isFinite(m.pressAltFt)) { e.baro = { pressAltFt: m.pressAltFt }; e.seen.baro = now; }
+  } else if (m.type === 'GEOALT' && e.gps) { const N = geoidN(state.geoid, e.gps.lon, e.gps.lat); e.gps.altFt = m.geoAltFt - (Number.isFinite(N) ? N : 0) * FT; }
+  else if (m.type === 'TRAFFIC' && f.pos) { ingestGdl90(state.traffic, m, { ...f.pos, altFt: f.altFt, trk: f.trk }, qnh(), now); e.seen.traffic = now; updateTraffic(); }
+  extTick(now);
+}
 function onExtLine(line) {
   const m = parseNmea(line), e = state.ext, now = Date.now();
   e.lines++;
@@ -2664,24 +2735,35 @@ function onExtLine(line) {
   const f = state.fly;
   if (m.type === 'PFLAA' && f.pos) { ingestFlarm(state.traffic, m, { ...f.pos, altFt: f.altFt, trk: f.trk }, now); e.seen.traffic = now; }
   if (m.type === 'PFLAU') { e.flarm = m; e.seen.flarm = now; if (m.alarm >= 1 && f.active) updateTraffic(); }
+  extTick(now);
+}
+function extTick(now) {
+  const e = state.ext, f = state.fly;
+  if (e.gps && now - (e.seen.gps || 0) < 2000 && f.active && gpsUseless(f)) gpsToExt();
   // posizione da GPS esterno se non c'è il GPS interno attivo; aggiornamento al massimo una volta al secondo
   // solo con una frase valida recente: una RMC «non valida» non deve ripresentare la vecchia posizione come nuova
   if (e.gps && now - (e.seen.gps || 0) < 2000 && (f.source === 'ext' || !f.active) && (!e.lastTick || now - e.lastTick > 900)) {
     if (!f.active) { f.active = true; f.source = 'ext'; f.spoken.clear(); f.voiceMem = new Map(); f.sessionT = Date.now(); startWatchdog(); }
     if (f.fallbackWatch != null) { navigator.geolocation?.clearWatch(f.fallbackWatch); f.fallbackWatch = null; f.extFallback = false; }
-    f.pos = { lon: e.gps.lon, lat: e.gps.lat }; f.fixWall = now; f.gpsAcc = NaN;
+    f.pos = { lon: e.gps.lon, lat: e.gps.lat }; f.fixWall = now; f.fonte = 'gps'; f.gpsAcc = Number.isFinite(e.gps.accM) ? e.gps.accM : NaN;
     if (Number.isFinite(e.gps.gsKt)) f.gsKt = e.gps.gsKt;
     if (Number.isFinite(e.gps.trk)) f.trk = e.gps.trk;
-    f.gpsAltFt = e.gps.altFt; f.gpsAltOk = true; f.gpsAltAcc = NaN;
+    f.gpsAltFt = e.gps.altFt; f.gpsAltOk = true; f.gpsAltAcc = NaN; f.gpsAltT = now;
     e.lastTick = now; applyAltitude(); flyTick();
   } else if (f.active && f.source === 'gps' && e.baro) applyAltitude();
   renderDevices();
 }
+const LS_RETE = 'airplanning.gpsrete';
 async function connectDevice(kind) {
   const e = state.ext;
   try {
     await disconnectDevice();
-    e.conn = kind === 'usb' ? await connectUsb(onExtLine) : await connectBle(onExtLine);
+    e.reteMsg = null;
+    if (kind === 'rete') {
+      const ind = $('reteInd').value.trim();
+      e.conn = await connectRete(onExtLine, onExtGdl, o => { e.reteMsg = o; renderDevices(); }, ind);
+      try { localStorage.setItem(LS_RETE, ind); } catch { /* memoria non disponibile */ }
+    } else e.conn = kind === 'usb' ? await connectUsb(onExtLine) : await connectBle(onExtLine);
   } catch (err) {
     e.err = err && err.name === 'NotFoundError' ? 'Nessun dispositivo scelto.' : `Collegamento non riuscito: ${err.message || err}`;
   }
@@ -2691,7 +2773,7 @@ async function disconnectDevice() {
   const e = state.ext;
   if (e.demo) { clearInterval(e.demo); e.demo = null; }
   if (e.conn) { await e.conn.close(); e.conn = null; }
-  Object.assign(e, { gps: null, baro: null, heading: null, seen: {}, lines: 0, err: '' });
+  Object.assign(e, { gdlGps: undefined, gps: null, baro: null, heading: null, seen: {}, lines: 0, err: '' });
   if (state.fly.source === 'ext') stopFly();
   renderDevices();
 }
@@ -2706,12 +2788,15 @@ function startDeviceDemo() {
 }
 function renderDevices() {
   const e = state.ext, av = transportsAvailable(), now = Date.now();
-  $('bleBtn').disabled = !av.ble; $('usbBtn').disabled = !av.usb;
+  $('bleBtn').disabled = !av.ble; $('usbBtn').disabled = !av.usb; $('reteBtn').disabled = !av.rete || parseIndirizzo($('reteInd').value) === null;
   const age = k => (e.seen[k] ? `${Math.round((now - e.seen[k]) / 1000)} s fa` : 'nessun dato');
   const rows = [];
   if (e.err) rows.push(`<div class="warn crit"><b>Strumento esterno</b>${esc(e.err)}</div>`);
   if (e.conn) {
     rows.push(`<div class="box"><b>${esc(e.conn.name)}</b> · ${e.lines} righe ricevute</div>`);
+    if (e.conn.rete) { const r = e.conn.rete;
+      rows.push(`<div class="note">Il tablet ascolta all’indirizzo <b class="num">${esc(r.indirizzi.join(' oppure ') || 'nessuna rete Wi-Fi')}</b>, porte UDP <b class="num">${esc(r.porte.join(' e ') || '—')}</b>${r.tcp ? ` · collegato a <b class="num">${esc(r.tcp)}</b>` : ''}. Scrivili nell’app del telefono che manda la posizione.</div>`);
+      if (e.reteMsg) rows.push(`<div class="note"${e.reteMsg.errore ? ' style="color:var(--crit)"' : ''}>${esc(e.reteMsg.testo)}</div>`); }
     rows.push(`<div class="note">Posizione: ${e.gps ? `${e.gps.lat.toFixed(4)}, ${e.gps.lon.toFixed(4)}${e.gps.sats ? ` · ${e.gps.sats} satelliti` : ''}` : '—'} (${age('gps')})</div>`);
     rows.push(`<div class="note">Altitudine di pressione: ${e.baro ? `${Math.round(e.baro.pressAltFt)} ft a 1013 hPa` : '—'} (${age('baro')})</div>`);
     if (e.seen.flarm || e.seen.traffic) rows.push(`<div class="note">FLARM: ${e.flarm ? `${e.flarm.rx} traffici ricevuti${e.flarm.gpsOk ? '' : ', GPS del FLARM non valido'}` : '—'} (${age(e.seen.traffic ? 'traffic' : 'flarm')})</div>`);
@@ -3622,12 +3707,33 @@ function setMode(m) {
 function setTheme(t) {
   state.theme = t;
   // «Cabina» parte dai colori della notte (carta e simboli) e cambia l'aspetto di pannelli, tasti e strumenti
-  document.body.classList.toggle('theme-night', t === 'night' || t === 'cockpit');
+  document.body.classList.toggle('theme-night', t !== 'day');
   document.body.classList.toggle('theme-cockpit', t === 'cockpit');
+  // «Vintage» (0.29.0): nero, scritte color sabbia e campi come i display retroilluminati degli anni Novanta
+  document.body.classList.toggle('theme-vintage', t === 'vintage');
   for (const b of document.querySelectorAll('#themeSeg [data-theme]')) b.setAttribute('aria-pressed', String(b.dataset.theme === t));
   applySceneTheme(); savePrefs();
   buildRoute(); refresh();
 }
+// ---------------------------------------------------------------- scadenze del pilota e dell'aereo (scadenze.js)
+const LS_SCAD = 'airplanning.scadenze';
+state.scadenze = pulisciScadenze(lsJSON(LS_SCAD, []));
+if (!state.scadenze.length) state.scadenze = PROPOSTE.map((nome, i) => ({ id: `p${i}`, nome, data: '' }));
+function saveScadenze() { try { localStorage.setItem(LS_SCAD, JSON.stringify(state.scadenze)); } catch { storageFull('Le scadenze'); } renderIntegrity(); }
+const scadStato = x => { const s = statoScadenza(x, ui.date.value || localDate()); return `<span class="scst l-${s.lvl}">${esc(s.testo)}</span>`; };
+function renderScadenze() {
+  $('scadList').innerHTML = state.scadenze.map(x => `<div class="scrow" data-id="${esc(x.id)}"><input type="text" class="fld" data-s="nome" value="${esc(x.nome)}" maxlength="60" aria-label="Nome della scadenza"><input type="date" class="fld" data-s="data" value="${esc(x.data)}" aria-label="Data di ${esc(x.nome)}"><button type="button" class="btn icon" data-s="del" aria-label="Togli ${esc(x.nome)}" title="Togli">${ic('close')}</button>${scadStato(x)}</div>`).join('');
+}
+$('scadList').addEventListener('change', e => {
+  const r = e.target.closest('.scrow'), x = r && state.scadenze.find(y => y.id === r.dataset.id), k = e.target.dataset.s;
+  if (!x || !k) return;
+  x[k] = e.target.value; state.scadenze = pulisciScadenze(state.scadenze); saveScadenze();
+  r.querySelector('.scst').outerHTML = scadStato(state.scadenze.find(y => y.id === r.dataset.id) || x);
+});
+$('scadList').addEventListener('click', e => { const b = e.target.closest('[data-s=del]'); if (!b) return; const id = b.closest('.scrow').dataset.id; state.scadenze = state.scadenze.filter(x => x.id !== id); saveScadenze(); renderScadenze(); });
+$('scadAdd').addEventListener('click', () => { state.scadenze.push({ id: `s${Date.now()}`, nome: 'Nuova scadenza', data: '' }); saveScadenze(); renderScadenze(); });
+ui.date.addEventListener('change', renderScadenze);
+renderScadenze();
 function toggleAdd() {
   state.addMode = !state.addMode;
   $('addMode').classList.toggle('on', state.addMode);
@@ -3998,6 +4104,9 @@ drop.addEventListener('drop', e => handleFiles([...e.dataTransfer.files]));
 $('demoBtn').addEventListener('click', loadDemo);
 $('bleBtn').addEventListener('click', () => connectDevice('ble'));
 $('usbBtn').addEventListener('click', () => connectDevice('usb'));
+$('reteBtn').addEventListener('click', () => connectDevice('rete'));
+try { $('reteInd').value = localStorage.getItem(LS_RETE) || ''; } catch { /* memoria non disponibile */ }
+$('reteInd').addEventListener('input', renderDevices);
 $('devDemoBtn').addEventListener('click', startDeviceDemo);
 $('offSearch').addEventListener('submit', e => {
   e.preventDefault();
@@ -5430,7 +5539,7 @@ window.__airplanning = {
   setWeather(json, now) { state.wxErr = ''; state.wx = { stations: parseMetarsFor(json.metar, now), sigmets: [], fetched: now ?? Date.now() }; buildWeather(); refresh(); },
   tick(n = 1) { for (let i = 0; i < n; i++) flyTick(); },
   // posizione «come dal GPS» per le prove (fasi del volo, diario, emergenza): t in ms
-  fix({ lon, lat, altFt, gsKt, trk, t }) { const f = state.fly; Object.assign(f, { active: true, source: 'prova', pos: { lon, lat }, altFt, gsKt, trk, fixT: t, fixWall: Date.now(), altLabel: 'Quota di prova' }); if (!f.dog) startWatchdog(); flyTick(); },
+  fix({ lon, lat, altFt, gsKt, trk, t }) { const f = state.fly; Object.assign(f, { active: true, source: 'prova', pos: { lon, lat }, altFt, gsKt, trk, fixT: t, fixWall: Date.now(), altLabel: 'Quota di prova', noAlt: false }); if (!f.dog) startWatchdog(); flyTick(); },
   timers: () => state.timers, logLoad, ptRem: () => state.ptRem, reviewObjs: () => groups.review.children.length, traffic: () => state.traffic, review: () => state.review, startReview, onExtLine, positionWords, hazard: () => hazU.uHaz.value.toArray(), setGlideMargin(v) { state.glideMargin = v; },
   // posizione sullo schermo (pixel) del nodo i della rotta o della maniglia della quota
   screenOf(i, handle = false) {
@@ -5547,5 +5656,5 @@ function renderOffline() {
   for (const c of ['left-closed', 'right-closed', 'prof-closed']) { const on = (c === 'prof-closed' ? short : narrow) || !!pp[c]; document.body.classList.toggle(c, on); state.panels[c] = on; }
   $('profToggle').textContent = state.panels['prof-closed'] ? 'Profilo ▴' : 'Profilo ▾'; }
 setMode(prefs.mode === 'expert' ? 'expert' : 'beginner');
-setTheme(['night', 'cockpit'].includes(prefs.theme) ? prefs.theme : 'day');
+setTheme(['night', 'cockpit', 'vintage'].includes(prefs.theme) ? prefs.theme : 'day');
 loadBestPack().catch(() => loadDemo()).then(() => { if (prefs.dim === '2d') setDim('2d'); renderDevices(); loadWeather(); renderOffline(); setTimeout(() => checkUpdates(false), 8000); });

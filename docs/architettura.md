@@ -33,6 +33,7 @@ questa mappa citi ogni file.
 | Quota vera dell'altimetro, taratura a terra | `web-prototype/src/altimetry.js`, `web-prototype/src/groundcal.js` |
 | Piano di volo (calcoli e vista) | `web-prototype/src/navlog.js`, `web-prototype/src/navlogui.js` |
 | Tratto attivo in volo, fasi, tempi, carburante | `web-prototype/src/navseq.js`, `web-prototype/src/flight.js` |
+| Passaggi sui punti (ore vere, ritardo, arrivo stimato), scadenze del pilota | `web-prototype/src/passaggi.js`, `web-prototype/src/scadenze.js` |
 | Planata, effemeridi | `web-prototype/src/glide.js`, `web-prototype/src/sun.js` |
 | Meteo: METAR/TAF/SIGMET, previsione 3D, radar, minimi personali | `web-prototype/src/weather.js`, `web-prototype/src/forecast.js`, `web-prototype/src/radar.js`, `web-prototype/src/minima.js` |
 | Sottovento: creste della rotta contro il vento previsto, aria discendente stimata dal terreno | `web-prototype/src/sottovento.js` |
@@ -46,7 +47,8 @@ questa mappa citi ogni file.
 | Interfaccia (tutto ciò che si vede e si tocca) | `web-prototype/src/app.js`, `web-prototype/index.html`, `web-prototype/guida.html` |
 
 Librerie di altri in `web-prototype/` (non si modificano; licenze in `web-prototype/LICENZE-TERZE-PARTI.txt` e
-`docs/terze-parti.md`): three.js, OrbitControls, `web-prototype/lines/`, geotiff, jsQR, qrcode, `web-prototype/pdfjs/`.
+`docs/terze-parti.md`): three.js, OrbitControls, `web-prototype/lines/`, geotiff, jsQR, qrcode, `web-prototype/pdfjs/`,
+carattere a sette segmenti `web-prototype/caratteri/`.
 Dati inclusi nell'app: `web-prototype/data/marsica/` (ripiego), `web-prototype/data/centro/` (Italia centrale).
 
 ## Moduli nativi Android (`android/app/src/main/java/it/airplanning/nav/`)
@@ -55,6 +57,7 @@ Dati inclusi nell'app: `web-prototype/data/marsica/` (ripiego), `web-prototype/d
 | --- | --- |
 | Posizione (GPS anche a schermo spento) | `android/app/src/main/java/it/airplanning/nav/PosizionePlugin.java`, `android/app/src/main/java/it/airplanning/nav/PosizioneServizio.java` |
 | Voce (avvisi a voce) | `android/app/src/main/java/it/airplanning/nav/VocePlugin.java` |
+| ReteGps (GPS via Wi-Fi: NMEA e GDL90 da un telefono, FLARM o ADS-B) | `android/app/src/main/java/it/airplanning/nav/ReteGpsPlugin.java`, `android/app/src/main/java/it/airplanning/nav/ReteGps.java` |
 | Aggiornamenti | `android/app/src/main/java/it/airplanning/nav/AggiornamentiPlugin.java` |
 | Condivisione (bollettino NOTAM da un'altra app) | `android/app/src/main/java/it/airplanning/nav/CondivisionePlugin.java` |
 | Registrazione dei moduli | `android/app/src/main/java/it/airplanning/nav/MainActivity.java` |

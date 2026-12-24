@@ -113,6 +113,9 @@ delle zone non caricati» resta in ogni rotta: fai sempre il briefing su ENAV Se
 <h2 id="meteo">Meteo e minimi personali</h2>
 <ul>
   <li>«Meteo» scarica METAR e TAF (Aviation Weather Center), radar della Protezione Civile e previsione del vento.</li>
+  <li><b>Sottovento</b>: con la previsione del vento, i controlli della rotta guardano ogni cresta da attraversare: se arrivi dal
+    lato sottovento, quanto forte è il vento alla quota della cresta e che margine conviene (1000 ft, 2000 ft con vento
+    oltre 20 kt). È una stima: non vede onde, rotori, termiche e brezze. Senza previsione la cresta è «non controllata».</li>
   <li>I minimi personali si confrontano con il METAR attuale e con il TAF all’ora di decollo e di arrivo: condizioni
     prevalenti fuori dai minimi = «da risolvere»; condizioni temporanee o probabili (TEMPO, PROB) = «da controllare».</li>
   <li>Senza rete l’app usa l’ultima copia scaricata, con l’età ricalcolata: i METAR più vecchi di 90 minuti non valgono;
@@ -168,8 +171,14 @@ ancora nel calcolo della salita e della discesa: con vento forte in quota i temp
     chiede il permesso per le notifiche, concedilo: senza, il servizio va ma la notifica non si vede. Impostazioni →
     Diagnosi elenca le interruzioni del GPS del volo con la causa probabile (satelliti persi, app in secondo piano,
     tablet caldo): dopo un volo in cui la posizione «va e viene», copia quel rapporto.</li>
-  <li>«Volo» → <b>Avvia GPS</b> (GPS del tablet o strumento esterno via Bluetooth o USB). «Simula» serve per provare a
+  <li>«Volo» → <b>Avvia GPS</b> (GPS del tablet o strumento esterno via Bluetooth, USB o Wi-Fi). «Simula» serve per provare a
     terra lungo la rotta. I comandi del volo stanno in una riga sotto la carta.</li>
+  <li><b>Passaggi</b>: sotto gli avvisi, per ogni punto della rotta, l’ora prevista dal piano e quella vera del passaggio,
+    con il ritardo o l’anticipo e l’arrivo stimato. Un avviso compare se il ritardo arriva a 10 minuti o se l’arrivo
+    stimato va oltre la fine del giorno aeronautico.</li>
+  <li><b>Scadenze</b> (Impostazioni → Scadenze): scrivi le date lette sui documenti (visita medica, attestato,
+    assicurazione, manutenzione). «Pronto al volo» avvisa da 30 giorni prima, contando dal giorno del volo. Le date
+    restano solo su questo dispositivo e valgono quelle dei documenti.</li>
   <li>Le caselle in alto mostrano i dati del volo: toccane una per scegliere un altro dato. Fra gli altri:
     <b>Quota sicura qui</b> (1000 ft sopra il rilievo e gli ostacoli più alti entro 5 km), <b>Quota sicura sulla rotta</b>
     (il minimo più alto dei tratti che restano, come in pianificazione), <b>Discesa per l’arrivo</b> e <b>Rateo per
@@ -207,6 +216,18 @@ ancora nel calcolo della salita e della discesa: con vento forte in quota i temp
     al posto di volo (misura la posizione). Il giudizio (buono, sufficiente, scarso) guarda se la posizione è continua e
     quanto è precisa; satelliti e forza del segnale spiegano il perché. Con le due prove fatte, il programma dice se il
     problema è il tablet (serve un GPS esterno Bluetooth) o la posizione nell’aereo.</li>
+  <li><b>Tablet senza GPS</b> (molti modelli solo Wi-Fi): il programma se ne accorge e lo dice. Usa la posizione dalla rete
+    con un cerchio che ne mostra l’imprecisione, ma serve <b>solo a orientarsi a terra</b>: non dà una quota affidabile e in
+    volo di solito manca. Quando la quota non c’è, gli avvisi di terreno, ostacoli e spazi aerei sono sospesi e
+    l’elenco lo scrive in rosso. Per volare serve un GPS vero, in uno di questi modi:
+    <ul>
+      <li><b>un telefono via Wi-Fi</b>: accendi il punto di accesso del telefono e collega il tablet; Impostazioni →
+        «Strumenti esterni» → GPS da un telefono; poi, in un’app del telefono che trasmette il GPS in formato NMEA o GDL90,
+        scrivi l’indirizzo e la porta mostrati dal tablet (4000 o 10110);</li>
+      <li><b>un ricevitore Bluetooth o USB</b>, dallo stesso menu;</li>
+      <li><b>un GPS esterno già passato ad Android</b> da un’altra app: viene riconosciuto come «GPS da altra app».</li>
+    </ul>
+    Quando il GPS esterno comincia a trasmettere prende il posto della rete da solo, senza fermare il volo.</li>
   <li><b>Diagnosi</b> (Impostazioni → «Diagnosi (GPS e fluidità)»): prepara un rapporto tecnico da copiare e mandare
     a chi ti aiuta quando il GPS o la fluidità non vanno; contiene anche le ultime prove del GPS.</li>
   <li><b>Avvisi in volo</b> (Impostazioni): margine dal terreno (automatico 300 ft, 150 ft per il VDS; oppure 150, 300,
@@ -278,7 +299,9 @@ esporta in CSV.</p>
 
 <h2 id="aspetto">Aspetto e fluidità</h2>
 <ul>
-  <li>Impostazioni → Aspetto: <b>Giorno</b>, <b>Notte</b> o <b>Cabina</b> (stile degli strumenti di bordo).</li>
+  <li>Impostazioni → Aspetto: <b>Giorno</b>, <b>Notte</b>, <b>Cabina</b> (stile degli strumenti di bordo) o
+    <b>Vintage</b>: fondo nero, caselle da riempire come display beige retroilluminati degli anni ’90 e numeri a segmenti.
+    Rosso e arancio degli avvisi restano gli stessi in ogni aspetto.</li>
   <li><b>Sul telefono</b> l’app sta tra la barra di stato e la barra dei tasti di Android, quindi nessun comando finisce
     sotto la fotocamera o i tasti. Il cuore «Sostieni AerIA» è nelle Impostazioni, accanto a «Chiudi». Se la carta è
     bassa, i comandi della carta si dispongono su due colonne o in una riga in basso a destra; con il telefono in

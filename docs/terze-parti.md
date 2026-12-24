@@ -5,7 +5,7 @@ Tutto il codice non elencato qui (app web, regole, strumenti in Python, test, fl
 disegnati) è originale di AerIA VFR, © 2026 fringuello79 (Avezzano). Le librerie elencate sono usate senza modifiche
 e secondo le loro licenze; i testi completi delle licenze sono in `web-prototype/LICENZE-TERZE-PARTI.txt`, incluso
 anche nell'APK e raggiungibile dall'app («Impostazioni → Informazioni e licenze»). Caratteri: quelli del sistema del
-dispositivo (nessun carattere incluso). Icona dell'app e immagine di avvio: originali (2026); il profilo delle creste è calcolato dal modello del terreno Copernicus già incluso (stessa attribuzione), con tools/make_icon.py; l'aereo è un disegno fornito dall'autore (tools/icona-aereo.png).
+dispositivo; solo il tema «Vintage» usa per le cifre il carattere incluso DSEG7 (vedi tabella). Icona dell'app e immagine di avvio: originali (2026); il profilo delle creste è calcolato dal modello del terreno Copernicus già incluso (stessa attribuzione), con tools/make_icon.py; l'aereo è un disegno fornito dall'autore (tools/icona-aereo.png).
 
 | Componente | Versione | Licenza | Dove |
 | --- | --- | --- | --- |
@@ -13,6 +13,7 @@ dispositivo (nessun carattere incluso). Icona dell'app e immagine di avvio: orig
 | geotiff.js | 2.1.3 | MIT; include pako (MIT e Zlib), LERC di Esri (Apache 2.0), float16, parse-headers, quick-lru, zstddec (MIT), web-worker (Apache 2.0), xml-utils (CC0) | web-prototype/geotiff.js |
 | qrcode-generator | 1.5.2 | MIT | web-prototype/qrcode.js (codice QR della rotta) |
 | PDF.js (pdfjs-dist, legacy) | 4.10.38 | Apache 2.0 | web-prototype/pdfjs/ (testo del bollettino NOTAM in PDF; estensione .js invece di .mjs) |
+| DSEG7 Classic Bold (carattere a sette segmenti) | 0.46 | SIL OFL 1.1, © 2017 keshikan, nome riservato «DSEG» (file non modificato) | web-prototype/caratteri/ (cifre del tema «Vintage») |
 | jsQR | 1.4.0 | Apache 2.0 (copia minificata con terser, nessun'altra modifica) | web-prototype/jsQR.min.js (lettura del codice QR) |
 | @capacitor-community/bluetooth-le | 8.3.0 | MIT | app Android, Bluetooth LE |
 | egm96 (Python, solo per creare il pacchetto) | 0.3.0 | MIT | tools/make_geoid.py |

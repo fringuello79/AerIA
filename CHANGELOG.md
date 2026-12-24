@@ -8,7 +8,41 @@ Ogni versione indica il commit da cui è stata creata. Il repository pubblico `f
 0.20.0 (8/11/2026) da un solo commit: le versioni precedenti restano descritte qui, senza commit né pagina di rilascio. Il workflow «App Android» crea in automatico l'etichetta
 (tag) `vX.Y.Z` su quel commit e, per la versione più recente, la pagina di rilascio su GitHub con l'APK.
 
-## [0.28.1] - 2026-12-23
+## [0.29.0] - 2026-12-24
+
+Aspetto «Vintage», orari veri dei passaggi in volo, scadenze del pilota, controllo delle creste con il vento e uso dei
+tablet senza GPS. Corretta la quota mostrata quando la posizione arriva senza quota.
+
+### Aggiunto
+- **Aspetto «Vintage»** (Impostazioni → Aspetto): fondo nero, caselle da riempire come display beige retroilluminati
+  degli anni '90, numeri a segmenti. I colori degli avvisi non cambiano; contrasto dei testi misurato (almeno 7:1).
+- **Passaggi in volo**: per ogni punto della rotta ora prevista e ora vera, ritardo o anticipo, arrivo stimato. Avviso se
+  il ritardo arriva a 10 minuti o se l'arrivo stimato va oltre la fine del giorno aeronautico.
+- **Scadenze** (Impostazioni → Scadenze): visita medica, attestato, assicurazione, manutenzione o altro, con le date
+  scritte dal pilota. «Pronto al volo» avvisa da 30 giorni prima. Le date restano sul dispositivo.
+- **Sottovento**, in pianificazione: ogni cresta attraversata dalla rotta è confrontata con il vento previsto alla sua
+  quota: lato di arrivo, discesa stimata sul pendio, margine consigliato. Senza previsione la cresta risulta «non
+  controllata». È una stima: non vede onde, rotori, termiche e brezze.
+- **Tablet senza GPS**: riconosciuti e dichiarati. La posizione dalla rete si usa per orientarsi a terra, con un cerchio
+  che ne mostra l'imprecisione. Per volare si può usare il **GPS di un telefono via Wi-Fi** (NMEA o GDL90, porte 4000 e
+  10110), oltre a Bluetooth e USB, o un GPS esterno passato ad Android da un'altra app; quando arriva prende il posto
+  della rete da solo.
+- Avvisi di ostacolo: tasto per vederli sulla carta, come per gli spazi aerei.
+
+### Corretto
+- **Quota assente**: se la posizione arrivava senza quota, la casella diceva «Quota barometrica 0 ft» con il semaforo
+  verde e l'elenco «Nessun conflitto». Ora la quota risulta assente e l'elenco dice in rosso che gli avvisi sono sospesi.
+- **Quota vecchia**: perso il GPS e rimasta la sola rete, l'ultima quota restava come se fosse attuale. Ora dopo 5
+  secondi viene tolta.
+- La posizione dalla rete non può più dichiarare un decollo, un atterraggio o un passaggio, né far comparire velocità
+  inventate quando salta da un punto all'altro.
+- Aspetto «Cabina» sul telefono: quote oltre 10.000 ft e scritte dei tasti tagliate.
+
+### Prove
+- Nuova prova in Chrome `tools/shot_vintage.py` (19 verifiche); nuovi test per passaggi, scadenze, posizione dalla rete e
+  ricezione via Wi-Fi. La ricezione via Wi-Fi è provata con messaggi costruiti: manca la prova con un telefono vero.
+
+## [0.28.1] - 2026-12-23 · commit f2da3468f90859349d2b8afc421f89607d684bdd
 
 Verifica con misure della carta 3D e 2D sul pacchetto Italia centrale: corretti otto difetti. Gli avvisi in volo usano
 sempre tutti i dati e non dipendevano dai difetti di disegno.

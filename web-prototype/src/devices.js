@@ -1,7 +1,8 @@
 // AerIA VFR · © 2026 fringuello79 (Avezzano). Tutti i diritti riservati.
 // Strumenti esterni: ricevitori GPS, altimetri barometrici, bussole, FLARM, ricevitori ADS-B.
 // Protocolli: NMEA 0183 (anche le frasi proprietarie FLARM e $PGRMZ per l'altitudine barometrica) e GDL90.
-// Trasporti: USB (Web Serial, browser Chrome su computer), Bluetooth LE (Web Bluetooth o app Android).
+// Trasporti: USB (Web Serial, browser Chrome su computer), Bluetooth LE (Web Bluetooth o app Android), Wi-Fi (app
+// Android, dalla 0.29.0: un telefono, un FLARM o un ricevitore ADS-B nella stessa rete).
 import { qnhAltFt } from './airspace.js';
 
 // ---------------------------------------------------------------- NMEA 0183
@@ -140,6 +141,7 @@ export function transportsAvailable() {
   const nativeBle = !!(globalThis.Capacitor?.isNativePlatform?.() && globalThis.Capacitor?.Plugins?.BluetoothLe);
   return {
     usb: typeof navigator !== 'undefined' && 'serial' in navigator,
+    rete: !!(globalThis.Capacitor?.isNativePlatform?.() && globalThis.Capacitor?.Plugins?.ReteGps),
     ble: nativeBle || (typeof navigator !== 'undefined' && 'bluetooth' in navigator),
     nativeBle,
   };
@@ -184,6 +186,27 @@ export async function connectBle(onLine) {
   ch.addEventListener('characteristicvaluechanged', e => split(dec.decode(e.target.value)));
   await ch.startNotifications();
   return { name: `Bluetooth: ${dev.name || 'dispositivo'}`, close: async () => { try { dev.gatt.disconnect(); } catch { /* già scollegato */ } } };
+}
+// GPS via Wi-Fi (ReteGpsPlugin.java). Porte UDP d'ascolto: 4000 (GDL90) e 10110 (NMEA 0183 su IP, assegnata da IANA);
+// in più un collegamento TCP a «indirizzo:porta» se il telefono fa da server.
+export const PORTE_RETE = [4000, 10110];
+export function parseIndirizzo(s) {
+  const t = String(s || '').trim();
+  if (!t) return { host: '', porta: 0 };
+  const m = /^(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})$/.exec(t);
+  if (!m || m[1].split('.').some(x => Number(x) > 255) || Number(m[2]) < 1 || Number(m[2]) > 65535) return null;
+  return { host: m[1], porta: Number(m[2]) };
+}
+export async function connectRete(onLine, onGdl, onStato, indirizzo = '') {
+  const R = globalThis.Capacitor?.Plugins?.ReteGps, ind = parseIndirizzo(indirizzo);
+  if (!R) throw new Error('serve l’app Android');
+  if (!ind) throw new Error('indirizzo non valido: scrivi per esempio 192.168.43.1:11123');
+  const h = [await R.addListener('nmea', o => onLine(o.riga)),
+    await R.addListener('gdl90', o => { for (const f of gdl90Frames(hexToBytes(o.esa))) onGdl(parseGdl90(f)); }),
+    await R.addListener('stato', o => onStato?.(o))];
+  const r = await R.avvia({ porte: PORTE_RETE, host: ind.host, porta: ind.porta });
+  return { name: 'Wi-Fi', rete: { porte: r?.porte || [], indirizzi: r?.indirizzi || [], tcp: ind.host ? `${ind.host}:${ind.porta}` : '' },
+    close: async () => { for (const x of h) try { await x.remove(); } catch { /* già tolto */ } await R.ferma(); } };
 }
 export function hexToBytes(v) {
   if (v instanceof DataView) return new Uint8Array(v.buffer);
