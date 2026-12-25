@@ -669,8 +669,12 @@ body:not(.view-fly) .flymore { display: none; }
 .rottarow { display: grid; grid-template-columns: 1fr auto auto; gap: 4px 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); } .rottarow > b, .rottarow > input { grid-column: 1; min-width: 0; } .rottarow > small { grid-column: 1; grid-row: 2; color: var(--muted); } .rottarow > .btn { grid-row: 1 / 3; min-height: 48px; }
 .rottarow > .btn[data-r=apri] { grid-column: 2; } .rottarow > .btn[data-r=via] { grid-column: 3; }
 /* linguetta «Avvisi» dove il pannello parte chiuso: sul telefono in volo l'elenco non si poteva aprire (0.30.0) */
-.tab.tabr { display: none !important; left: auto; right: 0; top: auto; bottom: calc(var(--vb) + 12px); border: 1px solid var(--btn-line); border-right: 0; min-height: 48px; border-radius: 8px 0 0 8px; }
-@media (max-width: 900px) { body.right-closed .tab.tabr { display: inline-flex !important; } }
+.tab.tabr { display: none !important; left: 104px; top: 10px; border-left: 1px solid var(--btn-line); border-radius: 8px; }
+body:not(.left-closed):not(.view-fly) .tab.tabr { display: none !important; }
+body.view-fly .tab.tabr { left: 84px; top: auto; bottom: calc(var(--vb) + 10px); border: 1px solid var(--btn-line); border-radius: 8px; }   /* tra la striscia del margine e i comandi della carta */
+@media (max-width: 350px) { body:not(.view-fly) .tab.tabr { left: 96px; padding: 0 5px; gap: 4px; font-size: .85em; } }
+@media (max-width: 480px) { body.view-fly.ctl-row .tab.tabr { bottom: calc(var(--vb) + 62px); } }
+@media (max-width: 900px) { body.right-closed:is(.view-fly, .left-closed) .tab.tabr { display: inline-flex !important; } }
 /* al centro della parte di carta non coperta dai pannelli (--vl, --vr), mai sotto un pannello */
 .alertbig { left: calc(var(--vl, 0px) + (100% - var(--vl, 0px) - var(--vr, 0px)) / 2); transform: translateX(-50%); top: 72px; max-width: calc((100% - var(--vl, 0px) - var(--vr, 0px)) * 0.9); box-sizing: border-box; display: none; background: var(--crit-fill); color: #fff; padding: 10px 18px; border-radius: var(--r); font: 700 1.25em/1.2 var(--font); text-align: center; box-shadow: var(--shadow); cursor: pointer; }
 .toast { left: calc(var(--vl, 0px) + (100% - var(--vl, 0px) - var(--vr, 0px)) / 2); transform: translate(-50%, 8px); bottom: calc(var(--vb, 0px) + 16px); max-width: min(460px, calc((100% - var(--vl, 0px) - var(--vr, 0px)) * 0.9)); box-sizing: border-box; background: var(--panel); color: var(--ink); border: 1px solid var(--line); padding: 9px 14px; border-radius: var(--r); font: 500 .92em/1.35 var(--font); text-align: center; box-shadow: var(--shadow); opacity: 0; pointer-events: none; transition: opacity .18s, transform .18s; z-index: 12; }
@@ -783,9 +787,12 @@ body.view-radio #openLeft, body.view-navlog #openLeft, body.view-radio #openRigh
   body.view-fly:not(.right-closed) #profileWrap { display: none; }
   body.view-fly .panel.right { left: 0; right: 0; width: auto; top: auto; height: var(--rh); border-left: 0; border-top: 2px solid var(--accent); }
   body.view-fly:not(.right-closed) .legend { display: none; }
+  body.view-fly:not(.right-closed) .flybar { padding-left: 13px; padding-right: 13px; }
 }
+@media (max-height: 660px) and (max-width: 560px) and (orientation: portrait) { body.view-fly:not(.right-closed) .mapctl { display: none; } }
 @media (max-width: 560px) and (orientation: portrait) { body.view-fly:not(.right-closed) #vtape { display: none; } }
-@media (max-width: 380px) { .flybar .btn.sos { font-size: .7em; } }
+@media (max-width: 560px) { #radioLbl { align-items: center; max-width: 100%; } #radioLbl b { font-size: 1.05em; } #radioLbl small { max-width: 100%; } body.theme-vintage #radioLbl b, body.theme-cockpit #radioLbl b { font-size: .95em; letter-spacing: 0; } }
+@media (max-width: 380px) { .flybar .btn.sos { font-size: .7em; } #radioLbl small { font-size: .7em; } }
 /* telefono in orizzontale: carta e strumenti si stringono accanto al pannello, la striscia dei comandi resta intera */
 @media (max-width: 900px) and (orientation: landscape) {
   body.view-fly:not(.right-closed) .main { --vr: var(--rw) !important; }

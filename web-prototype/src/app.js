@@ -2037,7 +2037,7 @@ function drawTape(p) {
   const tint = lv => (lv === 'crit' ? col.crit : lv === 'warn' ? col.warn : '#e8eef3');
   const aLv = !p.above ? col.ok : tint(p.above.lvl), bLv = tint(p.below.lvl);
   const corto = x => (x.length > 8 ? `${x.slice(0, 7)}…` : x);
-  box(12, `▲ ${!p.above ? 'libero' : p.above.space ? corto(p.above.what) : 'lim. VDS'}`, p.above ? `${num(p.above.clear)} ft` : '—', aLv);
+  box(12, `▲ ${!p.above ? 'libero' : p.above.space ? corto(p.above.what) : 'VDS'}`, p.above ? `${num(p.above.clear)} ft` : '—', aLv);
   box(H - 12, `▼ ${p.below.space ? corto(p.below.what) : p.below.what}`, `${num(p.below.clear)} ft`, bLv);
   cv.setAttribute('aria-label', `Margine verticale: ${t.below}; ${t.above}. Tocca per leggerlo per esteso.`);
   cv.title = `${t.below} · ${t.above}`;
@@ -2754,7 +2754,7 @@ function applyAltitude() {
   const r = fuse({ gps, baro, qnh: qnh() });
   // nessuna quota (posizione dalla rete, GPS che dà solo il punto): va detto. Fino alla 0.28.1 la casella diceva «Quota
   // barometrica 0 ft», il semaforo era verde e l'elenco «Nessun conflitto». L'aereo si disegna a terra (0.29.0)
-  f.noAlt = !Number.isFinite(r.altFt);
+  { const no = !Number.isFinite(r.altFt); if (no !== f.noAlt) setTimeout(renderIntegrity, 0); f.noAlt = no; }   // il semaforo lo dice subito
   if (!f.noAlt) f.altFt = r.altFt;
   else { f.altFt = (f.pos && terrain.elevFt(f.pos.lon, f.pos.lat)) || 0; f.altLabel = 'Quota assente'; f.altNotes = r.notes; return; }
   f.altLabel = r.altSource === 'GPS' ? (f.gpsAltOk === false ? 'Quota GPS (non corretta)' : 'Quota GPS') : 'Quota barometrica';
@@ -5683,7 +5683,7 @@ function renderRadioBtn() {
   const r = radioNow()[0], p = qnhVicino(), t = `${r ? channelOf(r.mhz) : 'Radio'}|${r ? titleCaseIt(r.ente) : 'QNH'}|${!!p}`;
   if ($('radioBtn').dataset.t === t) return;
   $('radioBtn').dataset.t = t;
-  $('radioLbl').innerHTML = `<b>${esc(r ? channelOf(r.mhz) : 'Radio')}</b><small>${esc(r ? titleCaseIt(r.ente) : 'e QNH')}</small>`;
+  $('radioLbl').innerHTML = `<b>${esc(r ? channelOf(r.mhz) : 'Radio')}</b><small>${esc(r ? titleCaseIt(r.ente).replace(/\binformation\b/i, 'Info') : 'e QNH')}</small>`;
   $('radioBtn').classList.toggle('dot', !!p);
   $('radioBtn').title = `Radio e QNH${r ? `: ${r.ente} ${channelOf(r.mhz)}, ${r.perche}` : ''}${p ? `. ${p.id} dà QNH ${p.qnh}` : ''}`;
 }

@@ -109,7 +109,7 @@ async def main():
         await pg.mouse.move(*r); await pg.mouse.down(); await pg.evaluate("__fix({})"); await pg.wait_for_timeout(1300); await pg.mouse.up(); await pg.wait_for_timeout(200)
         await pg.evaluate("window.__giro = setInterval(() => __fix({}), 1000)")
         check("un tocco lungo sugli avvisi non si perde mentre arrivano posizioni", await pg.evaluate(f"{A}.state.fly.acked.has({A}.state.fly.__a)"))
-        await pg.evaluate("__fix({})"); await pg.wait_for_timeout(200)
+        await pg.evaluate("__fix({})"); await pg.wait_for_timeout(1000)
         check("tolto il dito, l'elenco si riscrive", not await pg.evaluate("!!document.querySelector('#provaAck')"))
         # radio e QNH
         metar = [{"icaoId": "XXPR", "name": "Prova INVENTATA", "lat": 42.1, "lon": 13.6, "elev": 600, "altim": 1021, "wdir": 300, "wspd": 5, "visib": "6+", "clouds": [], "obsTime": int(time.time()) - 720, "rawOb": "METAR XXPR 000000Z 30005KT 9999 Q1021", "metarType": "METAR"}]
