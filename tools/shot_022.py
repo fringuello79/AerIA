@@ -71,7 +71,7 @@ async def main():
         for i in range(15):
             await pg.evaluate(f"window.__send(13.50-{i}*0.0006, 42.10+{i}*0.0008, 2100, 49, 330, {now}+{i}*1000)")
         await pg.evaluate("window.__geo.err({ code: 3, message: 'timeout' })"); await pg.wait_for_timeout(300)
-        check(await pg.evaluate(f"{A}.state.fly.active") and await pg.inner_text("#gpsBtn") == "Ferma GPS", "A1: dopo un timeout il GPS resta acceso")
+        check(await pg.evaluate(f"{A}.state.fly.active") and await pg.text_content("#gpsStopLbl") == "Ferma GPS", "A1: dopo un timeout il GPS resta acceso")
         await pg.wait_for_timeout(12000)
         w = await pg.inner_text("#warnings")
         check("Posizione non aggiornata" in w, "A2: dopo 10 s senza posizione compare «Posizione non aggiornata»")

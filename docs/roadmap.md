@@ -44,6 +44,10 @@ pericoloso, poi le funzioni mancanti, poi la comodità.
 
 ## Prossimi passi
 
+### 0.30.0: contenuto
+- Fatto: riquadri del volo con un tocco su ogni schermo; radio e QNH nella barra; rotte salvate, rotta al contrario,
+  ripresa dopo una chiusura; automatismi; frequenza giusta dei campi.
+
 ### 0.29.0: contenuto
 - Fatto: tema «Vintage»; passaggi in volo; scadenze; tablet senza GPS (posizione dalla rete dichiarata, GPS via Wi-Fi in
   NMEA o GDL90, GPS passato da un'altra app); quota assente dichiarata con gli avvisi sospesi.

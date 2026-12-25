@@ -656,6 +656,21 @@ body:not(.view-fly) .flymore { display: none; }
   .flymore { left: calc(var(--vl) + 8px); grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .flybar label.btn { flex: 0 0 auto; }
+/* col GPS acceso il posto di «Avvia GPS» è della radio: frequenza da usare adesso (0.30.0) */
+.flybar .btn.radio { display: none; } body.fly-on .flybar .btn.radio { display: inline-flex; } body.fly-on #gpsBtn { display: none; }
+#radioLbl { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; font-variant-numeric: tabular-nums; } #radioLbl b { font-size: 1.15em; } #radioLbl small { font-size: .78em; font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+.flybar .btn.on, .flybar .btn.radio.on { border-color: var(--accent); }
+.flybar .btn.radio.dot { box-shadow: inset 0 4px 0 var(--warn); }
+.freqs .fq { display: grid; grid-template-columns: minmax(6.2em, auto) 1fr; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); } .freqs .fq > b { font-size: 1.25em; font-variant-numeric: tabular-nums; }
+.freqs .fq small { display: block; color: var(--muted); } .freqs .fq.ora > b { font-size: 1.7em; color: var(--accent); } .freqs .fq.soccorso > b { color: var(--crit); }
+.freqs .btn.wide { width: 100%; margin-top: 10px; min-height: 50px; white-space: normal; }
+.qnhbar { display: grid; grid-template-columns: 72px 1fr 72px; gap: 8px; align-items: center; } .qnhbar .btn { min-height: 56px; font-size: 1.6em; } .qnhbar output { text-align: center; font-size: 1.9em; font-weight: 700; font-variant-numeric: tabular-nums; }
+.nearest .casa { font-size: .8em; font-weight: 700; padding: 1px 6px; border-radius: 3px; background: color-mix(in srgb, var(--accent) 18%, var(--panel)); }
+.rottarow { display: grid; grid-template-columns: 1fr auto auto; gap: 4px 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); } .rottarow > b, .rottarow > input { grid-column: 1; min-width: 0; } .rottarow > small { grid-column: 1; grid-row: 2; color: var(--muted); } .rottarow > .btn { grid-row: 1 / 3; min-height: 48px; }
+.rottarow > .btn[data-r=apri] { grid-column: 2; } .rottarow > .btn[data-r=via] { grid-column: 3; }
+/* linguetta «Avvisi» dove il pannello parte chiuso: sul telefono in volo l'elenco non si poteva aprire (0.30.0) */
+.tab.tabr { display: none !important; left: auto; right: 0; top: auto; bottom: calc(var(--vb) + 12px); border: 1px solid var(--btn-line); border-right: 0; min-height: 48px; border-radius: 8px 0 0 8px; }
+@media (max-width: 900px) { body.right-closed .tab.tabr { display: inline-flex !important; } }
 /* al centro della parte di carta non coperta dai pannelli (--vl, --vr), mai sotto un pannello */
 .alertbig { left: calc(var(--vl, 0px) + (100% - var(--vl, 0px) - var(--vr, 0px)) / 2); transform: translateX(-50%); top: 72px; max-width: calc((100% - var(--vl, 0px) - var(--vr, 0px)) * 0.9); box-sizing: border-box; display: none; background: var(--crit-fill); color: #fff; padding: 10px 18px; border-radius: var(--r); font: 700 1.25em/1.2 var(--font); text-align: center; box-shadow: var(--shadow); cursor: pointer; }
 .toast { left: calc(var(--vl, 0px) + (100% - var(--vl, 0px) - var(--vr, 0px)) / 2); transform: translate(-50%, 8px); bottom: calc(var(--vb, 0px) + 16px); max-width: min(460px, calc((100% - var(--vl, 0px) - var(--vr, 0px)) * 0.9)); box-sizing: border-box; background: var(--panel); color: var(--ink); border: 1px solid var(--line); padding: 9px 14px; border-radius: var(--r); font: 500 .92em/1.35 var(--font); text-align: center; box-shadow: var(--shadow); opacity: 0; pointer-events: none; transition: opacity .18s, transform .18s; z-index: 12; }
@@ -720,7 +735,7 @@ body.view-radio .cards#cards { display: flex; }
 body.view-navlog .cards.navlog { display: flex; }
 body.view-radio #profileWrap, body.view-navlog #profileWrap, body.view-radio .mapctl, body.view-navlog .mapctl, body.view-radio .legend, body.view-navlog .legend, body.view-radio .hint, body.view-navlog .hint { display: none; }
 body:not(.view-radio) .radio-only { display: none !important; }
-body.view-radio #openLeft, body.view-navlog #openLeft { display: none; }   /* coperto dalle schede: non serve */
+body.view-radio #openLeft, body.view-navlog #openLeft, body.view-radio #openRight, body.view-navlog #openRight { display: none !important; }   /* coperto dalle schede: non serve */
 .navlog > * { flex-shrink: 0; }
 .nl-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
 .nl-head h2 { margin: 0; font-size: 1.25em; font-weight: 700; color: var(--ink); }
@@ -761,6 +776,21 @@ body.view-radio #openLeft, body.view-navlog #openLeft { display: none; }   /* co
   body.view-fly .panel.right { bottom: calc(var(--pb) + var(--fbh)); }
   .views button { padding: 0 9px; }
   .strip .c.opt { display: none; }
+}
+/* in volo, schermo in verticale: il pannello sale dal basso e lascia la carta sopra; il profilo gli cede il posto (0.30.0) */
+@media (max-width: 900px) and (orientation: portrait) {
+  body.view-fly:not(.right-closed) .main { --pb: 0px; --rh: min(48vh, 560px); --vb: calc(var(--fbh) + var(--rh)); }
+  body.view-fly:not(.right-closed) #profileWrap { display: none; }
+  body.view-fly .panel.right { left: 0; right: 0; width: auto; top: auto; height: var(--rh); border-left: 0; border-top: 2px solid var(--accent); }
+  body.view-fly:not(.right-closed) .legend { display: none; }
+}
+@media (max-width: 560px) and (orientation: portrait) { body.view-fly:not(.right-closed) #vtape { display: none; } }
+@media (max-width: 380px) { .flybar .btn.sos { font-size: .7em; } }
+/* telefono in orizzontale: carta e strumenti si stringono accanto al pannello, la striscia dei comandi resta intera */
+@media (max-width: 900px) and (orientation: landscape) {
+  body.view-fly:not(.right-closed) .main { --vr: var(--rw) !important; }
+  body.view-fly:not(.right-closed) :is(.flybar, #profileWrap) { right: 0; }
+  body.view-fly:not(.right-closed) .flymore { right: 8px; }
 }
 /* bersagli tattili (collaudo 0.21.0, C1): almeno 40–48 px; caselle di spunta grandi */
 input[type="checkbox"], #wpList input[type="checkbox"], #wpList .meta label.air input { width: 22px !important; height: 22px !important; min-height: 0 !important; padding: 0 !important; accent-color: var(--accent); vertical-align: middle; }
@@ -884,17 +914,20 @@ input[type="checkbox"], #wpList input[type="checkbox"], #wpList .meta label.air 
         </div>
       </div>
       <button type="button" class="overlay tab" id="openLeft"><svg class="ic"><use href="#i-list"/></svg>Rotta</button>
+      <button type="button" class="overlay tab tabr" id="openRight">Avvisi <span id="tabCount"></span></button>
       <div class="overlay trafficalert" id="trafficAlert" role="alert"><span data-txt></span>
         <button type="button" class="btn" data-ta="show">Mostra</button><button type="button" class="btn" data-ta="mute">Sospendi 5 min</button><button type="button" class="btn" data-ta="close">Chiudi</button></div>
       <div class="overlay flybar">
         <!-- in volo quattro azioni a portata di guanto; il resto in «Altro» (0.25.0) -->
         <button class="btn sos" id="emergBtn" type="button"><svg class="ic"><use href="#i-sos"/></svg>Emergenza</button>
         <button class="btn primary" id="gpsBtn" type="button"><svg class="ic"><use href="#i-gps"/></svg><span id="gpsLbl">Avvia GPS</span></button>
+        <button class="btn radio" id="radioBtn" type="button" aria-pressed="false" title="Radio e QNH"><span id="radioLbl"><b>Radio</b><small>e QNH</small></span></button>
         <button class="btn" id="nearBtn" type="button" aria-pressed="false" title="Campi vicini"><svg class="ic"><use href="#i-field"/></svg>Campi</button>
         <button class="btn" id="voiceBtn" type="button" aria-pressed="false"><svg class="ic"><use href="#i-voice"/></svg>Voce</button>
         <button class="btn more" id="moreBtn" type="button" aria-expanded="false" aria-controls="flyMore"><svg class="ic"><use href="#i-more"/></svg>Altro</button>
       </div>
       <div class="overlay flymore" id="flyMore" role="group" aria-label="Altri comandi del volo" hidden>
+        <button class="btn" id="gpsStopBtn" type="button" hidden><svg class="ic"><use href="#i-gps"/></svg><span id="gpsStopLbl">Ferma GPS</span></button>
         <button class="btn" id="simBtn" type="button"><svg class="ic"><use href="#i-play"/></svg><span id="simLbl">Simula</span></button>
         <button class="btn" id="timerBtn" type="button"><svg class="ic"><use href="#i-timer"/></svg>Tempi</button>
         <button class="btn" id="checkBtn" type="button"><svg class="ic"><use href="#i-list"/></svg>Liste</button>
@@ -934,6 +967,8 @@ input[type="checkbox"], #wpList input[type="checkbox"], #wpList .meta label.air 
             <button class="btn icon danger" id="clearWp" type="button" aria-label="Cancella la rotta" title="Cancella la rotta"><svg class="ic"><use href="#i-bin"/></svg></button>
           </div>
           <div class="row qrrow"><button class="btn" id="qrShow" type="button" title="Mostra la rotta in un codice QR da inquadrare con un altro tablet"><svg class="ic"><use href="#i-qr"/></svg>Passa rotta</button><button class="btn" id="qrScan" type="button" title="Inquadra il codice QR di un altro tablet"><svg class="ic"><use href="#i-scan"/></svg>Ricevi rotta</button></div>
+          <div class="row qrrow"><button class="btn" id="rottaInverti" type="button" title="Percorri la rotta al contrario">Inverti rotta</button><button class="btn" id="rottaSalva" type="button" title="Salva la rotta in «Le mie rotte»">Salva rotta</button></div>
+          <details class="dsec inrotta" id="rotteSec"><summary>Le mie rotte <span class="sumnote" id="rotteSum"></span></summary><div class="dbody" id="rotteList"></div></details>
           <p class="note beginner-only" id="routeHint" style="margin-top:6px">Tocca «Aggiungi punti» e poi la carta, oppure cerca un campo, un punto o una località.</p>
           <form id="findForm" role="search">
             <input type="search" id="findQ" placeholder="Cerca campo, punto, località" aria-label="Cerca campo, punto di riporto, radioassistenza, località o vetta" autocomplete="off">
@@ -992,6 +1027,7 @@ input[type="checkbox"], #wpList input[type="checkbox"], #wpList .meta label.air 
       </div>
       <div class="pbody" tabindex="0" role="region" aria-label="Avvisi e informazioni">
         <section class="nearest emerg" id="emerg" aria-live="off"></section>
+        <section class="nearest freqs" id="freqs" aria-live="off"></section>
         <section class="nearest timers" id="timers" aria-live="off"></section>
         <section class="nearest timers review" id="review" aria-live="off"></section>
         <section class="nearest" id="nearest" aria-live="off"></section>
@@ -1060,6 +1096,16 @@ input[type="checkbox"], #wpList input[type="checkbox"], #wpList .meta label.air 
           <label class="f chk">Inizio discesa a voce <input type="checkbox" id="alTod"></label>
           <label class="f chk">Margine verticale (striscia a sinistra della carta in volo) <input type="checkbox" id="alTape"></label>
           <p class="note">Servono la voce accesa (tasto «Voce» in volo). La discesa porta alla quota di circuito sopra il campo d’arrivo con il rateo di discesa del profilo dell’aereo.</p>
+        </div>
+      </details>
+      <details class="dsec" id="autoSec">
+        <summary>Automatismi</summary>
+        <div class="dbody">
+          <label class="f chk">Avvia il GPS entrando in «Volo» <input type="checkbox" id="auGps"></label>
+          <label class="f chk">Passa a «Volo» al decollo <input type="checkbox" id="auVista"></label>
+          <label class="f chk">Riprendi rotta e volo se l’app si chiude <input type="checkbox" id="auRiprendi"></label>
+          <label class="f chk">Aggiorna il meteo ogni 30 minuti <input type="checkbox" id="auMeteo"></label>
+          <p class="note">Il GPS parte da solo dopo che l’hai usato una volta. QNH, rotta e «Diretto» non cambiano mai da soli: AerIA li propone, decidi tu.</p>
         </div>
       </details>
       <details class="dsec" id="scadSec">

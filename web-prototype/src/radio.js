@@ -12,6 +12,8 @@ const RAIT = 'RAIT Ed. 4 Rev. 4';
 // ------------------------------------------------------------------ nominativo
 // RAIT.14050 g): «ULTRALIGHT» (in italiano «ULTRALEGGERO») prima del nominativo completo,
 // per gli apparecchi VDS avanzati condotti da pilota VDS avanzato. Il nominativo non si abbrevia mai.
+import { freqCampo } from './radioora.js';
+
 export function callsignFor(profile, lang = 'it') {
   const cs = (profile.callsign || 'I-XXXX').trim().toUpperCase();
   if (profile.category !== 'avanzato') return cs;
@@ -73,7 +75,7 @@ export function buildRadioCards({ profile, from = '[partenza]', to = '[destinazi
   const cards = [];
 
   // come si pronunciano i dati di questo volo
-  const fieldFreqs = fields.map(({ a }) => a.freqs.find(x => x.mhz)?.mhz).filter(Boolean).map(channelOf);
+  const fieldFreqs = fields.map(({ a }) => freqCampo(a)?.mhz).filter(Boolean).map(channelOf);
   cards.push({ id: 'pronuncia', title: 'Come si pronunciano i tuoi dati', unit: '', freq: '', freqNote: '',
     explain: 'Lettere con l’alfabeto ICAO, numeri cifra per cifra; centinaia e migliaia intere delle quote con «cento» e «mila».',
     say: [
@@ -147,7 +149,7 @@ export function buildRadioCards({ profile, from = '[partenza]', to = '[destinazi
 
   for (const { role, a } of fields) {
     if (a.icao) continue; // negli aeroporti con codice ICAO valgono le procedure dell'ente
-    const f = a.freqs.find(x => x.mhz), name = titleCase(a.name), rwy = a.rwy.length ? a.rwy.join(' o ') : '[pista]';
+    const f = freqCampo(a), name = titleCase(a.name), rwy = a.rwy.length ? a.rwy.join(' o ') : '[pista]';
     const steps = role === 'partenza' ? [
       { who: 'pilota', text: `A tutte le stazioni, ${cs}, ${type}, ${name}, rulleremo per la pista ${rwy}.` },
       { who: 'pilota', text: `A tutte le stazioni, ${cs}, ${name}, ci allineeremo e decolleremo pista ${rwy}, poi verso ${to}.` },

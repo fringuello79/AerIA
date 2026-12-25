@@ -40,6 +40,8 @@ import { airspacesAround, isNear, emphasisIds, exitTimeS, terrainAlertConfig, fi
 import { descentGuide, descentCues } from './descent.js';
 import { gpsDiagnosis, velocitaDaPunti, quotaAncoraBuona, soloRete } from './gpsdiag.js';
 import { newPassages, passStep, passTable, passWarnings } from './passaggi.js';
+import { freqCampo, chiChiamare, propostaQnh } from './radioora.js';
+import { aggiungiRotta, pulisciElenco, pulisciRotta, invertiRotta, nomeRotta, daRiprendere } from './rotte.js';
 import { PROPOSTE, statoScadenza, riepilogoScadenze, pulisciScadenze } from './scadenze.js';
 import { gpsTestVerdict, gpsTestCompare, PROVA_S } from './gpsprova.js';
 import { verticalPicture, marginTexts } from './margine.js';
@@ -105,7 +107,7 @@ function lsJSON(key, fallback) {
 }
 // Preferenze del singolo dispositivo (comodità, non dati di volo)
 const prefs = lsJSON('airplanning.prefs', {});
-function savePrefs() { try { localStorage.setItem('airplanning.prefs', JSON.stringify({ mode: state.mode, theme: state.theme, dim: state.dim, callsign: ui.callsign.value, acType: ui.acType.value, pilot: ui.pilot.value, panels: state.panels, inst: state.inst, glideMargin: state.glideMargin, remindMin: state.remindMin, minima: state.minima, trafficBand: state.trafficBand, showTrail: state.showTrail, airCeil: state.airCeil, alertSet: state.alertSet, minRwyM: state.minRwyM })); } catch { /* memoria non disponibile */ } }
+function savePrefs() { try { localStorage.setItem('airplanning.prefs', JSON.stringify({ mode: state.mode, theme: state.theme, dim: state.dim, callsign: ui.callsign.value, acType: ui.acType.value, pilot: ui.pilot.value, panels: state.panels, inst: state.inst, glideMargin: state.glideMargin, remindMin: state.remindMin, minima: state.minima, trafficBand: state.trafficBand, showTrail: state.showTrail, airCeil: state.airCeil, alertSet: state.alertSet, minRwyM: state.minRwyM, voice: state.voice, auto: state.auto })); } catch { /* memoria non disponibile */ } }
 if (prefs.callsign) ui.callsign.value = prefs.callsign;
 if (prefs.acType) ui.acType.value = prefs.acType;
 if (prefs.pilot) ui.pilot.value = prefs.pilot;
@@ -132,6 +134,9 @@ function logFlight(voci) {
 state.alertSet = { margin: 'auto', aheadS: 120, sens: 'tutti', call500: true, near: true, tod: true, ...(isObj(prefs.alertSet) ? prefs.alertSet : {}) };
 // campi vicini: pista minima (m) scelta dal pilota; 0 = tutti
 state.minRwyM = Number.isFinite(prefs.minRwyM) ? prefs.minRwyM : 0;
+// automatismi (0.30.0): accesi salvo scelta diversa (Impostazioni → Automatismi). La voce resta come l'ha lasciata il pilota
+state.auto = { gps: true, vista: true, meteo: true, riprendi: true, ...(isObj(prefs.auto) ? prefs.auto : {}) };
+state.voice = prefs.voice === true;
 state.traffic = new Map(); state.trafficMuteUntil = 0; state.trafficShown = null;
 // promemoria legati ai punti della rotta, liste di controllo, revisione del volo
 state.ptRem = []; state.showChecks = false; state.review = null;
@@ -1705,11 +1710,31 @@ function daylightWarnings() {
     plain: `Per arrivare prima che sia notte (alle ${localHM(sa.dayEnd)} a ${arr.name}) devi decollare entro le ${localHM(last)}. Se hai bisogno della riserva, parti prima.` }];
 }
 const hm = m => fmtDurIt(m, 'round');
+// In volo la barra e il contatore dicono il volo, non il piano: quanto resta, ora d'arrivo, avvisi di adesso. Fino alla
+// 0.29.0 restavano accesi i «problemi» del piano: un rosso sempre acceso smette di essere letto.
+function flyCount() {
+  const f = state.fly;
+  if (f.lost || f.noAlt) return { crit: 1, warn: 0 };
+  const L = [...f.events.filter(e => !e.acked), ...(f.extra || [])];
+  return { crit: L.filter(e => e.lvl === 'crit').length, warn: L.filter(e => e.lvl === 'warn').length };
+}
+const badgeHtml = (crit, warn) => (crit ? `<span class="badge crit" title="Gravi">${crit}</span>` : '') + (warn ? `<span class="badge warn" title="Da controllare">${warn}</span>` : '') + (!crit && !warn ? `<span class="badge ok">${ic('check', ' style="width:14px;height:14px"')}</span>` : '');
+const inFlight = () => state.view === 'fly' && !!state.fly.pos && !state.review;
+function renderFlyStrip() {
+  if (!inFlight()) return;
+  const f = state.fly, { crit, warn } = flyCount(), badges = badgeHtml(crit, warn), destP = state.route.length > 1 ? state.route.at(-1) : null;
+  const d = destP ? (state.direct ? distM(f.pos, destP) / NM : remainingNm(nextWaypoint())) : NaN, min = f.gsKt > 20 && Number.isFinite(d) ? d / f.gsKt * 60 : NaN;
+  const now = f.source === 'sim' ? f.simClock : Date.now(), c = (k, v, x = '') => `<span class="c${x}"><small>${k}</small><span>${v}</span></span>`;
+  const html = (Number.isFinite(d) ? c('RESTANO', `${d.toFixed(1).replace('.', ',')} NM`) + c('ARRIVO', Number.isFinite(min) ? localHM(now + min * 60000) : '—') : c('ROTTA', 'nessuna'))
+    + (f.ph.takeoffAt ? c('IN VOLO', fmtDurIt((now - f.ph.takeoffAt) / 60000), ' opt') : '') + `<span class="c k">${badges}</span>`;
+  if (renderFlyStrip.h !== html || !$('bubble').querySelector('.k')) { renderFlyStrip.h = html; $('bubble').innerHTML = html; }
+  $('warnCount').innerHTML = $('tabCount').innerHTML = `<span class="cnt">${badges}</span>`;
+}
 function renderSummary(an) {
   const bub = $('bubble'), wc = $('warnCount');
   if (state.route.length < 2) {
-    $('summary').innerHTML = ''; wc.innerHTML = '';
-    bub.innerHTML = '<span class="c"><small>ROTTA</small><span>nessuna</span></span>'; return;
+    $('summary').innerHTML = ''; wc.innerHTML = ''; $('tabCount').innerHTML = '';
+    bub.innerHTML = '<span class="c"><small>ROTTA</small><span>nessuna</span></span>'; renderFlyStrip(); return;
   }
   const d = day(), p = ui.pilot.value, ac = currentAircraft();
   const avoid = an.warnings.filter(w => w.kind === 'airspace' && (w.need === 'vietato')).length;
@@ -1726,9 +1751,9 @@ function renderSummary(an) {
     const L = Number(pl.st.load.fuelL), endu = ac.fuelFlowLh ? Math.round(L / ac.fuelFlowLh * 60) : NaN, spare = Number.isFinite(minL) ? L - minL : NaN;
     onboard = `<tr><td>A bordo</td><td>${Math.round(L)} l${Number.isFinite(endu) ? ` · autonomia ${hm(endu)}` : ''}${Number.isFinite(spare) ? (spare >= 0 ? ` · <b style="color:var(--ok)">+${Math.floor(spare)} l</b> sul minimo` : ` · <b style="color:var(--crit)">mancano ${Math.ceil(-spare)} l</b>`) : ''}</td></tr>`;
   } else if (fuel) onboard = `<tr><td>A bordo</td><td><span class="note">non indicato: «Piano di volo» → «Carburante a bordo»</span></td></tr>`;
-  const badges = (crit ? `<span class="badge crit" title="Da risolvere">${crit}</span>` : '') + (warn ? `<span class="badge warn" title="Da controllare">${warn}</span>` : '') + (!crit && !warn ? `<span class="badge ok">${ic('check', ' style="width:14px;height:14px"')}</span>` : '');
+  const badges = badgeHtml(crit, warn);
   bub.innerHTML = `<span class="c"><small>DIST</small><span>${nm} NM</span></span>${t ? `<span class="c"><small>TEMPO</small><span>${hm(t)}</span></span>` : ''}${fuel ? `<span class="c opt"><small>CARB.</small><span>${fuel} l</span></span>` : ''}<span class="c k">${badges}</span>`;
-  wc.innerHTML = `<span class="cnt">${badges}</span>`;
+  wc.innerHTML = $('tabCount').innerHTML = `<span class="cnt">${badges}</span>`; renderFlyStrip.h = ''; renderFlyStrip();
   $('summary').innerHTML = `<div class="sumtab"><div class="head" style="color:${crit ? 'var(--crit)' : warn ? 'var(--warn)' : 'var(--ok)'}">${head}</div><table>
       <tr><td>Rotta</td><td>${nm} NM${t ? ` · ${hm(t)} ${state.nav?.withWind ? 'col vento previsto' : 'senza vento'}` : ''}</td></tr>
       ${fuel ? `<tr><td>Carburante</td><td>${fuel} l per il volo (${ac.fuelFlowLh} l/h)${Number.isFinite(minL) ? ` · minimo con alternato e riserva ${Math.ceil(minL)} l` : ''}</td></tr>` : ''}
@@ -1959,7 +1984,7 @@ function instValues(c) {
     remind: [tm.reminder ? `Promemoria: ${tm.reminder.label}` : 'Promemoria', rem ? fmtEte(rem.nextSec / 60) : 'spento', rem && rem.nextSec < 60 ? 'crit' : ''],
     fuel: ['Carburante stimato', fe ? `${Math.round(fe.remL)} l · ${fmtDurIt(fe.endMin)}` : 'non impostato', fe && fe.usableMin < 15 ? 'crit' : ''],
     gpsacc: ['Precisione GPS (quota)', Number.isFinite(f.gpsAltAcc) ? `±${Math.round(f.gpsAltAcc)} ft` : f.source === 'sim' ? 'simulazione' : '—'],
-    qnhnear: [q ? `QNH ${q.id}` : 'QNH più vicino', q ? `${q.qnh} hPa` : '—'],
+    qnhnear: [q ? `QNH ${q.station.id}` : 'QNH più vicino', q ? `${q.qnh} hPa` : '—'],
     wind: [w ? `Vento (${w.src})` : 'Vento previsto qui', w ? `${deg3(w.dir)}/${Math.round(w.kt)} kt` : '—'],
     utc: ['Ora UTC', new Date(now).toISOString().slice(11, 16)],
     none: ['', ''],
@@ -1985,7 +2010,7 @@ function drawTape(p) {
   g.font = `600 11px ${FONT}`; g.textAlign = 'right'; g.textBaseline = 'middle';
   const step = hi - lo > 4000 ? 1000 : 500;
   for (let ft = Math.ceil(lo / step) * step; ft <= hi; ft += step) {
-    const y = Y(ft); if (y < T - 2 || y > H - B + 2) continue;
+    const y = Y(ft); if (y < T + 12 || y > H - B + 2) continue;   // il numero sta sopra la tacca: più in alto finirebbe sul margine
     g.strokeStyle = 'rgba(255,255,255,.14)'; g.beginPath(); g.moveTo(x0, y + .5); g.lineTo(x1, y + .5); g.stroke();
     g.fillStyle = 'rgba(232,238,243,.55)'; g.fillText(fmtFt(ft), x1, y - 6);
   }
@@ -2012,12 +2037,18 @@ function drawTape(p) {
   const tint = lv => (lv === 'crit' ? col.crit : lv === 'warn' ? col.warn : '#e8eef3');
   const aLv = !p.above ? col.ok : tint(p.above.lvl), bLv = tint(p.below.lvl);
   const corto = x => (x.length > 8 ? `${x.slice(0, 7)}…` : x);
-  box(12, `▲ ${!p.above ? 'libero' : p.above.space ? corto(p.above.what) : 'limite VDS'}`, p.above ? `${num(p.above.clear)} ft` : '—', aLv);
+  box(12, `▲ ${!p.above ? 'libero' : p.above.space ? corto(p.above.what) : 'lim. VDS'}`, p.above ? `${num(p.above.clear)} ft` : '—', aLv);
   box(H - 12, `▼ ${p.below.space ? corto(p.below.what) : p.below.what}`, `${num(p.below.clear)} ft`, bLv);
   cv.setAttribute('aria-label', `Margine verticale: ${t.below}; ${t.above}. Tocca per leggerlo per esteso.`);
   cv.title = `${t.below} · ${t.above}`;
 }
+// Avvisi e caselle si riscrivono a ogni posizione: se succede tra quando il dito si appoggia e quando si alza, il
+// pulsante toccato non c'è più e il tocco va perso (circa uno su dieci). Col dito sopra non si riscrive (0.30.0).
+let premuto = null;
+addEventListener('pointerdown', e => { premuto = e.target.closest?.('#warnings, #instruments, #freqs') || null; }, { capture: true, passive: true });
+for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, () => { const p = premuto; setTimeout(() => { if (premuto === p) premuto = null; }, 60); }, { capture: true, passive: true });
 function renderInstruments(c) {
+  if (premuto === $('instruments')) return;
   const v = instValues(c);
   $('instruments').innerHTML = (state.inst || instDefault()).map((k, i) => { const [l, val, cls] = v[k] || ['', '']; return `<button type="button" class="${cls || ''}${k === 'none' ? ' empty' : ''}" data-slot="${i}" title="${esc(l)}${val ? `: ${esc(val)}` : ''} · tocca per scegliere il dato"><small>${esc(l)}</small><strong>${esc(val)}</strong></button>`; }).join('');
 }
@@ -2146,7 +2177,8 @@ function flyTickBody() {
   const ctx = { now, nw, distNw, ete, xt, terr, vdsLim, airborne, nearField, fuel, vs: vsNow, wind: windHere(f.pos, f.altFt), unc };
   f.wind = ctx.wind;
   if (!f.slowAt || Date.now() - f.slowAt > 3000) { f.slowAt = Date.now(); slowFlightData(); }
-  renderInstruments(ctx);
+  renderInstruments(ctx); renderFlyStrip(); renderRadioBtn(); renderFreqs();
+  if (f.source === 'gps' && now - (f.sessSaved || 0) > 10000) { f.sessSaved = now; salvaSessione(); }
   f.vpic = state.alertSet.vtape !== false && !f.noAlt ? verticalPicture({ altFt: f.altFt, terrFt: terr, obstFt: f.vObstFt, vdsLimFt: vdsLim, spaces: f.vSpaces || [], marginFt: tcfg.warnAglFt, airborne }) : null;
   drawTape(f.vpic);
   checkReminder(now);
@@ -2336,6 +2368,7 @@ function say(text, lvl = 'warn') {
 }
 function renderFlyWarnings() {
   const f = state.fly, box = $('warnings');
+  if (premuto === box) return;
   if (!f.pos) { box.innerHTML = '<div class="warn info"><b>In attesa della posizione</b>Premi «Avvia GPS» per usare il GPS del dispositivo, oppure «Simula» per provare lungo la rotta pianificata.</div>'; return; }
   if (f.lost) {
     box.innerHTML = `<div class="warn crit"><b>Posizione non aggiornata da ${Math.round(fixAgeS())} s</b><span class="wt">Il GPS non manda posizioni: aereo, strumenti e avvisi previsti sono fermi e non vanno usati. Naviga a vista e con gli strumenti di bordo; il programma riprende da solo appena la posizione torna.</span></div>`;
@@ -2394,7 +2427,10 @@ function followCamera() {
   const f = state.fly;
   if (!f.pos || state.view !== 'fly' || state.review || !f.follow || f.hold) return; // in revisione o a carta libera non si muove
   const l = state.proj.toLocal(f.pos.lon, f.pos.lat), y = yOf(f.altFt), t = f.trk * Math.PI / 180, K = f.followK || 1;
-  const target = new THREE.Vector3(l.x + Math.sin(t) * 4 * K, y, l.z - Math.cos(t) * 4 * K);
+  // l'aereo sta nella parte bassa della carta libera; se un pannello ne copre metà si avvicina al centro, altrimenti ci
+  // finirebbe sotto (0.30.0). vp.q = parte libera in altezza
+  const av = 4 * K * Math.max(0.1, Math.min(1, ((vp.q ?? 1) - 0.25) / 0.4));
+  const target = new THREE.Vector3(l.x + Math.sin(t) * av, y, l.z - Math.cos(t) * av);
   // 2D: carta orientata a nord, aereo al centro. 3D: da dietro e un po' sopra, nella direzione della rotta.
   if (state.dim === '2d') { target.set(l.x, y, l.z); }
   const camPos = state.dim === '2d' ? new THREE.Vector3(l.x, y + 600, l.z + 0.06) : new THREE.Vector3(l.x - Math.sin(t) * 9 * K, y + 5 * K, l.z + Math.cos(t) * 9 * K);
@@ -2428,15 +2464,40 @@ function stopFly() {
   $('instruments').classList.remove('stale'); $('vtape').classList.remove('stale', 'lost'); renderIntegrity(); $('alertbig').style.display = 'none';
   setHazard(state.terrPlan, cruise()); setHazardAhead(null); f.gcal = null; syncNotams();
   $('gpsLbl').textContent = 'Avvia GPS'; $('simLbl').textContent = 'Simula';
-  $('gpsBtn').classList.add('primary'); $('simBtn').classList.remove('on');
+  $('gpsBtn').classList.add('primary'); $('simBtn').classList.remove('on'); flyBarUi(); salvaSessione();
 }
+// Col GPS acceso il suo posto nella barra è della radio: spegnerlo sta in «Altro» e in volo chiede un secondo tocco.
+// Fino alla 0.29.0 bastava sfiorare il tasto accanto a «Emergenza» per restare senza carta e senza avvisi (0.30.0).
+function flyBarUi() {
+  const f = state.fly, st = $('gpsStopBtn');
+  document.body.classList.toggle('fly-on', !!f.active);
+  st.hidden = !f.active || f.source === 'sim';
+  $('gpsStopLbl').textContent = f.source === 'ext' ? 'GPS del tablet' : 'Ferma GPS';
+  delete st.dataset.tieni;
+  renderRadioBtn();
+}
+let fermaT = 0;
+function fermaGps() {
+  const f = state.fly, st = $('gpsStopBtn');
+  if (f.active && f.source === 'gps' && f.ph.phase === 'volo' && performance.now() - fermaT > 5000) {
+    fermaT = performance.now(); st.dataset.tieni = '1'; $('gpsStopLbl').textContent = 'Tocca ancora';
+    toast('Sei in volo: tocca ancora entro 5 secondi per spegnere GPS, carta e avvisi.', 5000);
+    setTimeout(() => { if (st.dataset.tieni) flyBarUi(); }, 5000);
+    return;
+  }
+  fermaT = 0; delete st.dataset.tieni;
+  state.gpsFermato = true;   // l'ha spento il pilota: rientrando in «Volo» non si riaccende da solo
+  stopFly();
+}
+$('gpsStopBtn').addEventListener('click', () => { if (state.fly.source === 'ext') startGps(); else fermaGps(); });
 function startGps() {
   const f = state.fly;
+  if (f.active && f.source === 'gps') { fermaGps(); return; }
   if (f.active && f.source !== 'ext') { stopFly(); return; }
   if (f.active) stopFly();
   if (!('geolocation' in navigator)) { showFlyMsg('Questo dispositivo non offre il GPS al programma.'); return; }
   f.active = true; f.source = 'gps'; f.spoken.clear(); f.voiceMem = new Map(); f.sessionT = Date.now(); keepAwake(true); f.nFix = 0; f.fonte = ''; f.gpsAltFt = NaN; f.gpsAltAcc = NaN; f.lastCb = Date.now(); f.gcal = newGroundCal(); syncNotams();
-  $('gpsLbl').textContent = 'Ferma GPS'; $('gpsBtn').classList.remove('primary');
+  $('gpsLbl').textContent = 'Ferma GPS'; $('gpsBtn').classList.remove('primary'); state.gpsFermato = false; flyBarUi();
   const onFix = p => {
     const c = p.coords, pos = { lon: c.longitude, lat: c.latitude };
     // rotta e velocità dal GPS; se mancano, si calcolano dai due ultimi punti
@@ -2455,6 +2516,7 @@ function startGps() {
     f.pos = pos; f.last = { pos, t: p.timestamp }; f.fixT = p.timestamp; f.fixWall = Date.now(); f.gpsErr = 0; f.nFix = (f.nFix || 0) + 1; f.lastCb = Date.now(); f.fonte = p.fonte || 'gps';
     f.gpsAcc = Number.isFinite(c.accuracy) ? c.accuracy : NaN;
     if (Number.isFinite(p.timestamp) && p.timestamp > 1.6e12) f.clockSkewS = (Date.now() - p.timestamp) / 1000;
+    if (!state.gpsOk) { state.gpsOk = true; try { localStorage.setItem(LS_GPSOK, '1'); } catch { /* memoria piena */ } }
     applyAltitude();
     flyTick();
   };
@@ -2657,7 +2719,8 @@ $('integ').addEventListener('click', () => { const d = $('integD'); d.style.disp
 document.addEventListener('pointerdown', e => { const d = $('integD'); if (d.style.display === 'block' && !d.contains(e.target) && !e.target.closest('#integ')) d.style.display = 'none'; });
 function startSim() {
   const f = state.fly;
-  if (f.active && f.source !== 'ext') { stopFly(); return; }
+  if (f.active && f.source === 'sim') { stopFly(); return; }
+  if (f.active && f.source === 'gps' && f.ph.phase === 'volo') { toast('Sei in volo: la simulazione non parte. Per usarla ferma prima il GPS.', 5000); return; }
   if (f.active) stopFly();
   const legs = routeLegs();
   if (!legs.length) { showFlyMsg('Per simulare serve una rotta con almeno due punti (scheda «Pianifica»).'); return; }
@@ -2666,7 +2729,7 @@ function startSim() {
   const pr = state.profile || planProfile(), legStart = legs.map((l, k) => legs.slice(0, k).reduce((q, x) => q + x.d, 0));
   f.altFt = pr ? pr.altAt(0) : legAltFt(state.route, 0, cruise());
   $('simLbl').textContent = 'Ferma sim.'; $('simBtn').classList.add('on');
-  $('gpsLbl').textContent = 'Ferma sim.'; $('gpsBtn').classList.remove('primary');
+  $('gpsLbl').textContent = 'Ferma sim.'; $('gpsBtn').classList.remove('primary'); flyBarUi();
   const tickMs = 1000;
   f.timer = setInterval(() => {
     const speed = Number(ui.simSpeed.value) || 1;
@@ -2743,7 +2806,7 @@ function extTick(now) {
   // posizione da GPS esterno se non c'è il GPS interno attivo; aggiornamento al massimo una volta al secondo
   // solo con una frase valida recente: una RMC «non valida» non deve ripresentare la vecchia posizione come nuova
   if (e.gps && now - (e.seen.gps || 0) < 2000 && (f.source === 'ext' || !f.active) && (!e.lastTick || now - e.lastTick > 900)) {
-    if (!f.active) { f.active = true; f.source = 'ext'; f.spoken.clear(); f.voiceMem = new Map(); f.sessionT = Date.now(); startWatchdog(); }
+    if (!f.active) { f.active = true; f.source = 'ext'; f.spoken.clear(); f.voiceMem = new Map(); f.sessionT = Date.now(); startWatchdog(); flyBarUi(); }
     if (f.fallbackWatch != null) { navigator.geolocation?.clearWatch(f.fallbackWatch); f.fallbackWatch = null; f.extFallback = false; }
     f.pos = { lon: e.gps.lon, lat: e.gps.lat }; f.fixWall = now; f.fonte = 'gps'; f.gpsAcc = Number.isFinite(e.gps.accM) ? e.gps.accM : NaN;
     if (Number.isFinite(e.gps.gsKt)) f.gsKt = e.gps.gsKt;
@@ -2829,7 +2892,7 @@ function buildFeatures() {
       const c = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineDashedMaterial({ color: col, dashSize: 0.6, gapSize: 0.4 }));
       c.computeLineDistances(); groups.feat.add(c);
     }
-    const freq = ap.freqs.find(f => f.mhz);
+    const freq = freqCampo(ap);
     const lab = makeLabel(`${ap.icao || titleCaseIt(ap.name)}${freq && (expert || kind !== 'aeroporto') ? ' ' + freq.mhz : ''}`, col, 0.8);
     lab.position.set(l.x, y + 0.9, l.z); lab.userData.maxKm = kind === 'aeroporto' ? 160 : 60; groups.feat.add(lab);
   }
@@ -3298,7 +3361,7 @@ function refresh() {
   if (Number.isInteger(state.selWp) && state.selWp >= state.route.length) state.selWp = null;
   if (Number.isInteger(state.selAlt) && state.selAlt >= state.route.length - 1) state.selAlt = null;
   if (Number.isInteger(state.profSel) && state.profSel >= state.route.length) state.profSel = null;
-  recordHistory();
+  recordHistory(); salvaSessione();
   renderChips(); renderDay(); renderWaypoints(); renderInfo();
   ensureTerrainForRoute();
   state.analysis = analyseRoute({ route: state.route, cruiseFt: cruise(), pilot: ui.pilot.value, qnh: qnh(), airspaces: checkAirspaces(), terrain, day: day(), profile: state.profile });
@@ -3605,8 +3668,9 @@ function setView(v) {
   document.body.classList.add(`view-${v}`);
   document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === v)));
   if (v !== 'plan' && state.addMode) toggleAdd();
+  if (v === 'fly' && state.auto.gps && state.gpsOk && !state.gpsFermato && !state.fly.active && !state.review) startGps();   // 0.30.0
   if (v === 'fly' && !state.fly.follow) setFollow(true);   // entrando in «Volo» la carta torna sull'aereo
-  setTimeout(() => { resize(); refresh(); if (v === 'fly') flyTick(); buildGlide(); renderNearest(); renderEmergency(); renderTimers(); renderChecks(); renderReview(); buildRoute(); }, 0);
+  setTimeout(() => { resize(); refresh(); if (v === 'fly') flyTick(); buildGlide(); renderNearest(); renderEmergency(); renderTimers(); renderFreqs(); renderRadioBtn(); renderChecks(); renderReview(); buildRoute(); }, 0);
 }
 // Pannelli sopra la carta: larghezza fissa, si chiudono e si riaprono; la carta non cambia dimensione e il suo
 // centro resta nel mezzo dello spazio libero (spostamento della proiezione, come nei navigatori professionali).
@@ -3615,12 +3679,29 @@ function setView(v) {
 // Dalla 0.27.3 anche largo più di 900 px: sotto, il pannello si apre sopra la carta e copriva la striscia del volo
 // (tablet in verticale, collaudo del 17/12/2026).
 const roomy = () => view.clientWidth >= 700 && window.innerWidth > 900 && window.innerHeight >= 500;
-function panels(cls, on) { document.body.classList.toggle(cls, on); state.panels[cls] = on; savePrefs(); resize(); schedule('profile'); }
+function panels(cls, on) { document.body.classList.toggle(cls, on); state.panels[cls] = on; savePrefs(); resize(); followCamera(); schedule('profile'); }
 const openRight = () => { if (document.body.classList.contains('right-closed')) panels('right-closed', false); };
 $('closeLeft').addEventListener('click', () => panels('left-closed', true));
 $('openLeft').addEventListener('click', () => panels('left-closed', false));
-$('closeRight').addEventListener('click', () => panels('right-closed', true));
-$('bubble').addEventListener('click', () => { const closed = document.body.classList.contains('right-closed'); panels('right-closed', !closed); if (closed) selectRTab('warn'); });
+$('closeRight').addEventListener('click', () => { if (!roomy()) riquadro(null); panels('right-closed', true); });
+$('openRight').addEventListener('click', () => { panels('right-closed', false); selectRTab('warn'); });
+// Riquadri del volo (Emergenza, Campi, Radio, Tempi) nel pannello degli avvisi: uno per volta e sempre in vista. Fino alla
+// 0.29.0 col pannello chiuso — telefoni, tablet in verticale — toccando «Emergenza» non compariva nulla (0.30.0).
+const RIQUADRI = { emerg: ['emergBtn', () => renderEmergency()], showFreqs: ['radioBtn', () => renderFreqs()], showNearest: ['nearBtn', () => renderNearest()], showTimers: ['timerBtn', () => renderTimers()] };
+function riquadro(nome) {
+  for (const [k, [btn]] of Object.entries(RIQUADRI)) { state[k] = k === nome; $(btn).classList.toggle('on', state[k]); $(btn).setAttribute('aria-pressed', String(state[k])); }
+  if (nome) {
+    hideWhats(); flyMore(false); $('integD').style.display = 'none';
+    if (nome === 'emerg' && state.showChecks) toggleChecks();
+    mostraPannello();
+  } else if (state.riqAuto) { state.riqAuto = false; panels('right-closed', true); }
+  for (const [, draw] of Object.values(RIQUADRI)) draw();
+}
+function mostraPannello() {
+  if (document.body.classList.contains('right-closed')) { state.riqAuto = true; panels('right-closed', false); }
+  selectRTab('warn'); document.querySelector('.panel.right .pbody').scrollTop = 0;
+}
+$('bubble').addEventListener('click', () => { const closed = document.body.classList.contains('right-closed'); state.riqAuto = false; panels('right-closed', !closed); if (closed) selectRTab('warn'); });
 $('profToggle').addEventListener('click', () => { const c = !document.body.classList.contains('prof-closed'); panels('prof-closed', c); $('profToggle').textContent = c ? 'Profilo ▴' : 'Profilo ▾'; });
 $('settingsBtn').addEventListener('click', () => document.body.classList.toggle('settings-open'));
 $('closeSettings').addEventListener('click', () => document.body.classList.remove('settings-open'));
@@ -3971,6 +4052,7 @@ function closeTop() {
   else if (document.body.classList.contains('settings-open')) document.body.classList.remove('settings-open');
   else if (state.showChecks) toggleChecks();
   else if (Number.isInteger(state.selWp) || Number.isInteger(state.selAlt)) selectRouteItem(null, null);
+  else if (state.view === 'fly' && Object.keys(RIQUADRI).some(k => state[k])) riquadro(null);
   else if (!roomy() && !document.body.classList.contains('right-closed')) panels('right-closed', true);
   else return false;
   return true;
@@ -4079,14 +4161,14 @@ function flyMore(open) {
 }
 function moreDot() { $('moreBtn').classList.toggle('dot', [...$('flyMore').querySelectorAll('.btn.on')].some(b => b.id !== 'trailBtn')); }
 $('moreBtn').addEventListener('click', () => flyMore());
-$('flyMore').addEventListener('click', e => { if (e.target.closest('button')) setTimeout(() => { flyMore(false); moreDot(); }, 0); });
+$('flyMore').addEventListener('click', e => { if (e.target.closest('button') && !e.target.closest('[data-tieni]')) setTimeout(() => { flyMore(false); moreDot(); }, 0); });
 document.addEventListener('pointerdown', e => { if (!$('flyMore').hidden && !e.target.closest('#flyMore, #moreBtn')) flyMore(false); });
 new MutationObserver(moreDot).observe($('flyMore'), { subtree: true, attributes: true, attributeFilter: ['class'] });
 document.querySelectorAll('[data-dim]').forEach(b => b.addEventListener('click', () => setDim(b.dataset.dim)));
+const voiceUi = () => { const b = $('voiceBtn'); b.title = state.voice ? 'Voce accesa: tocca per spegnerla' : 'Voce spenta: tocca per accenderla'; b.setAttribute('aria-pressed', String(state.voice)); b.classList.toggle('on', state.voice); };
+voiceUi();
 $('voiceBtn').addEventListener('click', () => {
-  state.voice = !state.voice;
-  $('voiceBtn').classList.toggle('on', !!state.voice); $('voiceBtn').title = state.voice ? 'Voce accesa: tocca per spegnerla' : 'Voce spenta: tocca per accenderla';
-  $('voiceBtn').setAttribute('aria-pressed', String(state.voice)); $('voiceBtn').classList.toggle('on', state.voice);
+  state.voice = !state.voice; voiceUi(); savePrefs();
   if (state.voice) {
     const nat = nativeVoice();
     if (nat) nat.stato().then(r => { if (r?.stato && r.stato !== 'pronta' && r.stato !== 'avvio') showFlyMsg(`Voce: ${r.stato}. Su Android: Impostazioni → Sintesi vocale → installa la voce italiana.`); }).catch(() => {});
@@ -4399,7 +4481,7 @@ function showWhats(cx, cy) {
       ${plan ? `<div class="wh-row"><span>Quota del tratto</span><b>${plan} ft</b></div>` : ''}
       <div class="wh-s">Spazi aerei, dall'alto in basso${air.length ? '' : ': nessuno nei dati caricati'}</div>
       ${air.map(h => { const r = entryRule(h.a, pilot), c = contactInfo(h.a), col = CAT_COLOR[category(h.a)]; return `<div class="wh-air" style="border-color:${col}"><b><i class="whn" style="background:${col}">${h.n}</i>${esc(h.a.name)}</b><span>${esc(limitText(h.a.lower))} – ${esc(limitText(h.a.upper))}${h.a.doubt ? ' · limite incerto' : ''} · qui ${fmtFt(Math.max(h.lo, terr || 0))}–${h.hi >= 99999 ? 'illimitato' : fmtFt(Math.round(h.hi / 10) * 10) + ' ft'}</span><span>${esc(NEED_IT[r.need] || r.need || '')}${c.freq ? ` · ${esc(c.unit)} ${esc(c.freq)}` : ''}</span></div>`; }).join('')}
-      ${fields.length ? `<div class="wh-s">Campi vicini</div>${fields.map(({ a, d }) => { const f = a.freqs.find(x => x.mhz); return `<div class="wh-row"><span>${esc(a.icao || titleCaseIt(a.name))}${f ? ' · ' + esc(f.mhz) : ''}</span><b>${(d / NM).toFixed(1).replace('.', ',')} NM</b></div>`; }).join('')}` : ''}
+      ${fields.length ? `<div class="wh-s">Campi vicini</div>${fields.map(({ a, d }) => { const f = freqCampo(a); return `<div class="wh-row"><span>${esc(a.icao || titleCaseIt(a.name))}${f ? ' · ' + esc(f.mhz) : ''}</span><b>${(d / NM).toFixed(1).replace('.', ',')} NM</b></div>`; }).join('')}` : ''}
     </div></div>
     <div class="wh-act">
       ${state.view === 'plan' ? `<button class="btn sm primary" data-wh="add">${ic('plus')}In fondo alla rotta</button>${state.route.length ? '<button class="btn sm" data-wh="start">Come partenza</button>' : ''}${state.route.length > 1 ? '<button class="btn sm" data-wh="ins">Inserisci nella rotta</button>' : ''}` : ''}
@@ -4498,6 +4580,7 @@ function resize() {
   renderer.setSize(w, h, false);
   // il centro della carta (bersaglio della camera) va nel mezzo dello spazio non coperto dai pannelli
   const ins = visibleInsets(), sx = (ins.l - ins.r) / 2, sy = -ins.b / 2;
+  vp.q = (h - ins.b) / h;
   Object.assign(vp, { fw: w + 2 * Math.abs(sx), fh: h + 2 * Math.abs(sy), x: sx > 0 ? 0 : 2 * Math.abs(sx), y: sy > 0 ? 0 : 2 * Math.abs(sy) });
   camera.aspect = vp.fw / vp.fh; camera.setViewOffset(vp.fw, vp.fh, vp.x, vp.y, w, h); camera.updateProjectionMatrix();
   setOrthoFrustum(); ortho.setViewOffset(vp.fw, vp.fh, vp.x, vp.y, w, h); ortho.updateProjectionMatrix();
@@ -4659,7 +4742,10 @@ function renderNearest() {
   if (!f.pos) { box.innerHTML = '<b>Campi vicini</b><p class="note">Avvia il GPS o la simulazione.</p>'; return; }
   const ac = currentAircraft(), ratio = ac.glideRatio, dec = declAt(f.pos.lon, f.pos.lat);
   // righe stabili: si aggiorna solo il testo, così un tocco su «Diretto» non si perde durante l'aggiornamento
-  const list = nearestFields(f.pos, 5, state.minRwyM), key = list.map(x => x.a.id).join('|') + (ratio ? 'g' : '') + state.minRwyM;
+  const list = nearestFields(f.pos, 5, state.minRwyM), casa = f.takeoffField?.d < 3 * NM ? f.takeoffField.a : null;
+  // il campo di partenza sta sempre in cima, anche se lontano: «rientro» in due tocchi (0.30.0)
+  if (casa) { const k = list.findIndex(x => x.a === casa), x = k >= 0 ? list.splice(k, 1)[0] : { a: casa, d: distM(f.pos, casa), brg: bearingDeg(f.pos, casa) }; list.unshift(x); }
+  const key = list.map(x => x.a.id).join('|') + (ratio ? 'g' : '') + state.minRwyM + (casa ? 'c' : '');
   if (box.dataset.key !== key) {
     box.dataset.key = key;
     box.innerHTML = `<div class="eh"><b>Campi vicini</b><label class="note">Pista almeno <select data-minrwy aria-label="Pista minima">${[0, 300, 400, 500, 600, 800, 1000].map(v => `<option value="${v}"${v === state.minRwyM ? ' selected' : ''}>${v ? `${v} m` : 'qualsiasi'}</option>`).join('')}</select></label></div>` + list.map(({ a }) => `<div class="row2"><div class="txt" data-f="${esc(a.id)}"></div><button class="btn" type="button" data-direct="${esc(a.id)}">Diretto</button></div>`).join('')
@@ -4669,8 +4755,8 @@ function renderNearest() {
     const ete = f.gsKt > 20 ? d / NM / f.gsKt * 60 : NaN;
     const gl = ratio ? arrivalHeightFt({ ...glideOpts(), altFt: f.altFt, dM: d, brg, fieldElevFt: a.elevM * FT }) : NaN;
     const reach = ratio ? glideReach(f.pos, f.altFt, ratio, brg, d / NM + 0.5) >= d - 250 : false;
-    const freq = a.freqs.find(x => x.mhz);
-    box.querySelector(`.txt[data-f="${CSS.escape(String(a.id))}"]`).innerHTML = `<b>${esc(a.icao || titleCaseIt(a.name))}</b> ${esc(aerodromeKind(a))}${freq ? ' · ' + esc(channelOf(freq.mhz)) : ''}<br>
+    const freq = freqCampo(a);
+    box.querySelector(`.txt[data-f="${CSS.escape(String(a.id))}"]`).innerHTML = `${a === casa ? '<span class="casa">Partenza</span> ' : ''}<b>${esc(a.icao || titleCaseIt(a.name))}</b> ${esc(aerodromeKind(a))}${freq ? ' · ' + esc(channelOf(freq.mhz)) : ''}<br>
       ${(d / NM).toFixed(1).replace('.', ',')} NM · rotta ${String(Math.round((brg - dec + 360) % 360) || 360).padStart(3, '0')}° M${Number.isFinite(ete) ? ` · ${Math.round(ete)} min` : ''} · campo ${Math.round(a.elevM * FT)} ft · ${Number.isFinite(rwyMaxM(a)) ? `pista ${rwyMaxM(a)} m` : 'pista non nota'}
       ${ratio ? `<br>Planata: ${reach && gl > 0 ? `<b class="ok">arrivi a ${Math.round(gl)} ft sul campo</b>` : '<b class="no">non raggiungibile</b>'}` : ''}`;
     const btn = box.querySelector(`[data-direct="${CSS.escape(String(a.id))}"]`), on = state.direct === a;
@@ -4692,9 +4778,14 @@ $('nearest').addEventListener('click', e => {
   if (id === undefined) return;
   const a = state.feats.airports.find(x => String(x.id) === id);
   state.direct = state.direct === a ? null : a;
-  renderNearest(); flyTick();
+  if (!roomy()) {
+    const f = state.fly;
+    if (state.direct && f.pos) toast(`Diretto ${a.icao || titleCaseIt(a.name)}: ${deg3(bearingDeg(f.pos, a) - declAt(f.pos.lon, f.pos.lat))}° M, ${(distM(f.pos, a) / NM).toFixed(1).replace('.', ',')} NM.`, 4500);
+    riquadro(null);
+  }
+  renderNearest(); flyTick(); salvaSessione();
 });
-$('nearBtn').addEventListener('click', () => { state.showNearest = !state.showNearest; $('nearBtn').classList.toggle('on', state.showNearest); $('nearBtn').setAttribute('aria-pressed', String(state.showNearest)); renderNearest(); });
+$('nearBtn').addEventListener('click', () => riquadro(state.showNearest ? null : 'showNearest'));
 // distanza dalla rotta del tratto attivo (positiva = a destra), metodo della sfera
 // distanza dal segmento a-b (non dalla linea infinita): oltre gli estremi conta la distanza dal punto più vicino
 function segDistM(a, b, p) {
@@ -4812,13 +4903,20 @@ function renderEmergency() {
   box.classList.toggle('on', state.emerg && state.view === 'fly');
   $('emergBtn').classList.toggle('on', state.emerg);
   if (!state.emerg || state.view !== 'fly') return;
-  if (!f.pos) { box.innerHTML = '<b>Emergenza</b><p class="note">Serve la posizione: avvia il GPS o la simulazione.</p>'; return; }
+  if (!f.pos) {   // senza posizione restano frequenza, codice, messaggio e lista: prima c'era solo «serve la posizione»
+    const m = maydayText({ profile: { callsign: ui.callsign.value, acType: ui.acType.value, category: ui.pilot.value }, position: '[posizione]', altFt: NaN, hdgM: NaN });
+    delete box.dataset.key;
+    box.innerHTML = `<div class="eh"><b>Emergenza</b><button type="button" class="btn" data-close>Chiudi</button></div><div class="sh">Messaggio di soccorso</div>
+      <div class="mayday"><div><span class="freq">${esc(m.freq)}</span> ${esc(m.unit)} · transponder <b>${m.squawk}</b></div><div class="say">${esc(m.text)}</div></div>
+      <p class="note">Posizione non disponibile: campi raggiungibili non calcolati.</p>${checkLists().lists.some(isEmergency) ? '<button type="button" class="btn" data-elist>Lista di emergenza</button>' : ''}`;
+    return;
+  }
   const ac = currentAircraft(), dec = declAt(f.pos.lon, f.pos.lat), go = glideOpts();
   const list = nearestFields(f.pos, 12).map(x => ({ ...x, h: ac.glideRatio ? arrivalHeightFt({ ...go, altFt: f.altFt, dM: x.d, brg: x.brg, fieldElevFt: x.a.elevM * FT }) : NaN }))
     .map(x => ({ ...x, ok: Number.isFinite(x.h) && x.h >= EMERG_MIN_ARR_FT && glideReach(f.pos, f.altFt, ac.glideRatio, x.brg, x.d / NM + 0.5) >= x.d - 250 }));
   const reach = list.filter(x => x.ok).sort((p, q) => q.h - p.h).slice(0, 3), shown = reach.length ? reach : list.slice(0, 3);
   const inside = (f.inside || []).map(a => contactInfo(a)).find(c => c.freq);
-  const m = maydayText({ profile: { callsign: ui.callsign.value, acType: ui.acType.value, category: ui.pilot.value }, position: positionWords(f.pos), altFt: f.altFt, hdgM: headingMag(),
+  const m = maydayText({ profile: { callsign: ui.callsign.value, acType: ui.acType.value, category: ui.pilot.value }, position: positionWords(f.pos), altFt: f.noAlt ? NaN : f.altFt, hdgM: headingMag(),
     unit: inside ? inside.unit : '', freq: inside ? inside.freq : '' });
   const key = shown.map(x => x.a.id).join('|') + reach.length;
   if (box.dataset.key !== key) {
@@ -4830,17 +4928,17 @@ function renderEmergency() {
       ${checkLists().lists.some(isEmergency) ? '<button type="button" class="btn" data-elist>Lista di emergenza</button>' : '<p class="note">Lista di emergenza: copiala dal manuale nelle «Liste».</p>'}`;
   }
   for (const { a, d, brg, h, ok } of shown) {
-    const freq = a.freqs.find(x => x.mhz);
+    const freq = freqCampo(a);
     box.querySelector(`.txt[data-f="${CSS.escape(String(a.id))}"]`).innerHTML = `<b>${esc(a.icao || titleCaseIt(a.name))}</b> ${esc(aerodromeKind(a))}${freq ? ' · ' + esc(channelOf(freq.mhz)) : ''}<br>
       ${(d / NM).toFixed(1).replace('.', ',')} NM · ${deg3(brg - dec)}° M · ${Number.isFinite(h) ? (ok ? `<b class="ok">arrivi a ${Math.round(h)} ft</b>` : h > 0 ? `<b class="no">al limite: ${Math.round(h)} ft</b>` : '<b class="no">non raggiungibile</b>') : 'planata non calcolata'}`;
     const btn = box.querySelector(`[data-direct="${CSS.escape(String(a.id))}"]`), on = state.direct === a;
     btn.textContent = on ? 'Annulla diretto' : 'Diretto'; btn.classList.toggle('on', on);
   }
   box.querySelector('[data-m]').innerHTML = `<div><span class="freq">${esc(m.freq)}</span> ${esc(m.unit)} · transponder <b>${m.squawk}</b></div><div class="say">${esc(m.text)}</div>`;
-  box.querySelector('[data-gnote]').textContent = glideNote();
+  box.querySelector('[data-gnote]').textContent = (f.lost ? `Posizione ferma da ${Math.round(fixAgeS())} s: distanze e campi sono di allora. ` : '') + (f.noAlt ? 'Quota assente: planata non calcolata. ' : '') + glideNote();
 }
 $('emerg').addEventListener('click', e => {
-  if (e.target.dataset.close !== undefined) { state.emerg = false; renderEmergency(); return; }
+  if (e.target.dataset.close !== undefined) { riquadro(null); return; }
   if (e.target.dataset.elist !== undefined) { openEmergencyChecklist(); return; }
   const id = e.target.dataset.direct; if (id === undefined) return;
   const a = state.feats.airports.find(x => String(x.id) === id);
@@ -4848,14 +4946,15 @@ $('emerg').addEventListener('click', e => {
   renderEmergency(); renderNearest(); flyTick();
 });
 $('emergBtn').addEventListener('click', () => {
-  state.emerg = !state.emerg;
-  if (state.emerg && state.fly.pos) { // il campo migliore diventa subito «diretto», se raggiungibile
+  if (state.emerg) { riquadro(null); return; }
+  delete $('emerg').dataset.key; riquadro('emerg');
+  if (state.fly.pos && !state.fly.noAlt) { // il campo migliore diventa subito «diretto», se raggiungibile
     const ac = currentAircraft(), f = state.fly, go = glideOpts();
     const best = nearestFields(f.pos, 12).map(x => ({ ...x, h: ac.glideRatio ? arrivalHeightFt({ ...go, altFt: f.altFt, dM: x.d, brg: x.brg, fieldElevFt: x.a.elevM * FT }) : NaN }))
       .filter(x => x.h >= EMERG_MIN_ARR_FT && glideReach(f.pos, f.altFt, ac.glideRatio, x.brg, x.d / NM + 0.5) >= x.d - 250).sort((p, q) => q.h - p.h)[0];
     if (best) state.direct = best.a;
   }
-  delete $('emerg').dataset.key; renderEmergency(); if (state.fly.pos) flyTick();
+  renderEmergency(); if (state.fly.pos) flyTick();
 });
 
 // ---------------------------------------------------------------- tempi: volo, cronometro, promemoria, carburante, diario
@@ -4871,6 +4970,9 @@ function onTakeoff(t) {
   f.takeoffField = nearestFields(f.pos, 1)[0];
   f.remindMsg = null;
   for (const r of state.ptRem) r.st = {};
+  if (f.source === 'sim') return;
+  if (state.route.length > 1 && !state.routeDemo) salvaRotte(aggiungiRotta(state.rotte, { route: state.route, cruiseFt: cruise(), t: Date.now() }));
+  if (state.auto.vista && state.view === 'plan') { setTimeout(() => { setView('fly'); toast('Decollo: passo a «Volo».', 3500); }, 0); }
 }
 function onLanding(t) {
   const f = state.fly, to = nearestFields(f.pos, 1)[0], from = f.takeoffField;
@@ -4920,7 +5022,7 @@ function logHtml() {
 $('timers').addEventListener('click', e => {
   const k = e.target.dataset.t, tm = state.timers, now = flyNow();
   if (!k) return;
-  if (k === 'close') state.showTimers = false;
+  if (k === 'close') { riquadro(null); return; }
   else if (k === 'chrono') { const c = tm.chrono || { acc: 0, run: false }; if (c.run) { c.acc += now - c.startAt; c.run = false; } else { c.startAt = now; c.run = true; } tm.chrono = c; }
   else if (k === 'chrono0') tm.chrono = null;
   else if (k === 'ptadd') {
@@ -4947,7 +5049,7 @@ $('timers').addEventListener('change', e => {
   else if (k === 'fuel') { const v = Number(e.target.value); tm.fuelL = v > 0 ? v : NaN; e.target.blur(); }
   renderTimers();
 });
-$('timerBtn').addEventListener('click', () => { state.showTimers = !state.showTimers; $('timerBtn').classList.toggle('on', state.showTimers); renderTimers(); });
+$('timerBtn').addEventListener('click', () => riquadro(state.showTimers ? null : 'showTimers'));
 
 // ---------------------------------------------------------------- promemoria legati ai punti della rotta
 const PT_MODE = { prima: 'prima di', sopra: 'sopra', traverso: 'al traverso di' };
@@ -5306,6 +5408,7 @@ function startReview() {
   state.review = { ...res, idx: 0, log: state.flightLog.filter(v => v.t >= t0 - 1000 && v.t <= t1 + 1000), gaps: trackGaps(res.samples), play: null, volte: 30 };
   state.showTimers = false; state.showChecks = false; $('timerBtn').classList.remove('on'); $('checkBtn').classList.remove('on'); renderTimers(); renderChecks();
   state.fly.camGoal = null;
+  riquadro(null); mostraPannello();
   buildReview(); renderReview(); fitRoute(res.samples);
 }
 function buildReview() {
@@ -5539,8 +5642,9 @@ window.__airplanning = {
   setWeather(json, now) { state.wxErr = ''; state.wx = { stations: parseMetarsFor(json.metar, now), sigmets: [], fetched: now ?? Date.now() }; buildWeather(); refresh(); },
   tick(n = 1) { for (let i = 0; i < n; i++) flyTick(); },
   // posizione «come dal GPS» per le prove (fasi del volo, diario, emergenza): t in ms
-  fix({ lon, lat, altFt, gsKt, trk, t }) { const f = state.fly; Object.assign(f, { active: true, source: 'prova', pos: { lon, lat }, altFt, gsKt, trk, fixT: t, fixWall: Date.now(), altLabel: 'Quota di prova', noAlt: false }); if (!f.dog) startWatchdog(); flyTick(); },
+  fix({ lon, lat, altFt, gsKt, trk, t }) { const f = state.fly; Object.assign(f, { active: true, source: 'prova', pos: { lon, lat }, altFt, gsKt, trk, fixT: t, fixWall: Date.now(), altLabel: 'Quota di prova', noAlt: false }); if (!document.body.classList.contains('fly-on')) flyBarUi(); if (!f.dog) startWatchdog(); flyTick(); },
   timers: () => state.timers, logLoad, ptRem: () => state.ptRem, reviewObjs: () => groups.review.children.length, traffic: () => state.traffic, review: () => state.review, startReview, onExtLine, positionWords, hazard: () => hazU.uHaz.value.toArray(), setGlideMargin(v) { state.glideMargin = v; },
+  planeScreen() { const f = state.fly, l = f.pos && state.proj.toLocal(f.pos.lon, f.pos.lat); if (!l) return null; const [x, y] = toScreen(new THREE.Vector3(l.x, yOf(f.altFt), l.z)); return { x, y }; },
   // posizione sullo schermo (pixel) del nodo i della rotta o della maniglia della quota
   screenOf(i, handle = false) {
     const o = groups.route.children.find(c => c.isSprite && (handle ? c.userData.altHandle === i : c.userData.wp === i));
@@ -5563,6 +5667,144 @@ window.__airplanning = {
     return [r.left + g.L + (g.W - g.L - g.R) * d / g.total, r.top + g.T + (g.H - g.T - g.B) * (1 - Math.max(0, Math.min(g.yMax, a)) / g.yMax)];
   },
 };
+
+// ---------------------------------------------------------------- radio e QNH a portata di mano (radioora.js, 0.30.0)
+function radioNow() {
+  const f = state.fly; if (!f.pos) return [];
+  const campi = nearestFields(f.pos, 3).map(x => ({ a: x.a, dNm: x.d / NM, sopraFt: f.noAlt ? 0 : f.altFt - x.a.elevM * FT }));
+  const R = state.route, fa = state.direct?.freqs ? state.direct : R.length > 1 ? fieldAt(state.feats, R.at(-1)) : null;
+  const k = `${f.pos.lon.toFixed(2)}|${f.pos.lat.toFixed(2)}|${state.airspaces.length}`;   // la regione cambia di rado
+  if (radioNow.k !== k) { radioNow.k = k; radioNow.fir = state.airspaces.filter(a => FIR_TYPES.has(a.type) && a.freqs?.length && a.clipped?.length && airspacesAt(f.pos.lon, f.pos.lat, 0, [a], qnh()).length); }
+  return chiChiamare({ campi, dentro: (f.inside || []).filter(a => !FIR_TYPES.has(a.type)), regioni: radioNow.fir, arrivo: fa ? { a: fa, dNm: distM(f.pos, fa) / NM } : null });
+}
+const qnhVicino = () => (state.wx && state.fly.pos ? propostaQnh(qnh(), nearestQnh(state.wx.stations, state.fly.pos)) : null);
+function renderRadioBtn() {
+  if (state.view !== 'fly' || !state.fly.active) return;
+  const r = radioNow()[0], p = qnhVicino(), t = `${r ? channelOf(r.mhz) : 'Radio'}|${r ? titleCaseIt(r.ente) : 'QNH'}|${!!p}`;
+  if ($('radioBtn').dataset.t === t) return;
+  $('radioBtn').dataset.t = t;
+  $('radioLbl').innerHTML = `<b>${esc(r ? channelOf(r.mhz) : 'Radio')}</b><small>${esc(r ? titleCaseIt(r.ente) : 'e QNH')}</small>`;
+  $('radioBtn').classList.toggle('dot', !!p);
+  $('radioBtn').title = `Radio e QNH${r ? `: ${r.ente} ${channelOf(r.mhz)}, ${r.perche}` : ''}${p ? `. ${p.id} dà QNH ${p.qnh}` : ''}`;
+}
+function renderFreqs() {
+  const box = $('freqs'), f = state.fly;
+  box.classList.toggle('on', !!state.showFreqs && state.view === 'fly');
+  if (!state.showFreqs || state.view !== 'fly' || premuto === box) return;
+  const L = radioNow(), p = qnhVicino();
+  const html = `<div class="eh"><b>Radio e QNH</b><button type="button" class="btn" data-fq="close">Chiudi</button></div>
+    ${f.pos ? '' : '<p class="note">Serve la posizione per sapere chi chiamare: avvia il GPS.</p>'}
+    ${L.map((x, i) => `<div class="fq${i ? '' : ' ora'} ${x.tipo}"><b>${esc(channelOf(x.mhz))}</b><span>${esc(titleCaseIt(x.ente))}<small>${esc(x.perche)}</small></span></div>`).join('')}
+    <button type="button" class="btn wide" data-fq="frasi">Frasi per le chiamate</button>
+    <div class="sh">QNH impostato</div>
+    <div class="qnhbar"><button type="button" class="btn" data-fq="-1" aria-label="QNH meno 1">−</button><output>${Math.round(qnh())}</output><button type="button" class="btn" data-fq="1" aria-label="QNH più 1">+</button></div>
+    ${p ? `<button type="button" class="btn primary wide" data-fq="usa" data-q="${p.qnh}">Usa ${p.qnh}: ${esc(p.id)}, a ${p.km} km${Number.isFinite(p.etaMin) ? `, ${p.etaMin} min fa` : ''}</button><p class="note">Circa ${p.scartoFt} ft di differenza sull’altimetro.</p>` : state.wx?.stations?.length ? '' : '<p class="note">Nessun METAR recente: usa il QNH che ti dà l’ente.</p>'}
+    <p class="note">Frequenze da openAIP, non ufficiali: verifica sulla carta o sull’AIP.</p>`;
+  if (box.dataset.h !== html) { box.dataset.h = html; box.innerHTML = html; }
+}
+function setQnh(v) { ui.qnh.value = String(Math.min(1060, Math.max(940, Math.round(v)))); ui.qnh.dispatchEvent(new Event('change', { bubbles: true })); applyAltitude2(); }
+// con lo strumento barometrico la quota cambia subito, senza aspettare la prossima posizione
+const applyAltitude2 = () => { if (state.fly.active && state.fly.source !== 'sim' && state.fly.pos) { applyAltitude(); flyTick(); } else renderFreqs(); };
+$('radioBtn').addEventListener('click', () => riquadro(state.showFreqs ? null : 'showFreqs'));
+$('freqs').addEventListener('click', e => {
+  const b = e.target.closest('[data-fq]'), k = b?.dataset.fq; if (!k) return;
+  premuto = null;
+  if (k === 'close') riquadro(null);
+  else if (k === 'frasi') { riquadro(null); setView('radio'); }
+  else if (k === 'usa') { setQnh(Number(b.dataset.q)); toast(`QNH ${Math.round(qnh())}.`); }
+  else setQnh(qnh() + Number(k));
+});
+
+// ---------------------------------------------------------------- rotte salvate e ripresa dopo una chiusura (rotte.js, 0.30.0)
+const LS_ROTTE = 'airplanning.rotte', LS_SESS = 'airplanning.sessione', LS_GPSOK = 'airplanning.gpsok';
+state.rotte = pulisciElenco(lsJSON(LS_ROTTE, []));
+state.gpsOk = (() => { try { return localStorage.getItem(LS_GPSOK) === '1'; } catch { return false; } })();
+const sess = { pronta: false, qnhT: 0 };
+ui.qnh.addEventListener('change', () => { sess.qnhT = Date.now(); salvaSessione(); });
+function salvaSessione() {
+  if (!sess.pronta || state.auto.riprendi === false) return;
+  const f = state.fly, gps = f.active && f.source === 'gps', d = state.direct;
+  const v = { t: gps && f.pos ? f.fixWall : Date.now(), route: state.routeDemo ? [] : state.route, cruiseFt: cruise(), qnh: qnh(), qnhT: sess.qnhT, gps };
+  if (gps) Object.assign(v, { inVolo: f.ph.phase === 'volo', takeoffAt: f.ph.takeoffAt, fuelL: state.timers.fuelL, leg: f.pass?.leg ?? null, ato: f.pass?.ato || null,
+    direct: d ? { id: d.id ?? null, lon: d.lon, lat: d.lat, elevM: d.elevM, name: d.name } : null });
+  try { localStorage.setItem(LS_SESS, JSON.stringify(v)); } catch { /* memoria piena: lo dicono già traccia e diario */ }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') salvaSessione(); });
+function riprendiSessione() {
+  const r = state.auto.riprendi === false ? null : daRiprendere(lsJSON(LS_SESS, null), Date.now());
+  sess.pronta = true;
+  if (!r || state.route.length) return;
+  if (r.cruiseFt !== null) ui.cruise.value = String(r.cruiseFt);
+  if (r.qnh !== null) { ui.qnh.value = String(r.qnh); sess.qnhT = r.qnhT; }
+  state.route = r.route; state.routeDemo = false;
+  buildRoute(); buildForecast(); refresh();
+  if (r.volo) {
+    setView('fly');
+    if (!state.fly.active) startGps();
+    const f = state.fly;
+    if (r.inVolo && f.active) {
+      f.ph.phase = 'volo'; f.ph.takeoffAt = r.takeoffAt; state.timers.fuelL = r.fuelL;
+      if (r.ato) f.pass = { sig: state.route.map(p => `${p.lon.toFixed(5)},${p.lat.toFixed(5)}`).join(';'), leg: r.leg, takeoffAt: r.takeoffAt, ato: r.ato };
+    }
+    if (r.direct) state.direct = state.feats?.airports.find(a => a.id === r.direct.id) || r.direct;
+    toast(r.inVolo ? 'Volo ripreso da dove era: rotta, tempi e GPS.' : 'Ripreso da dove era: rotta e GPS.', 5000);
+  } else if (r.route.length > 1) { setTimeout(() => fitRoute(), 0); toast(`Ultima rotta: ${nomeRotta(r.route)}.`, 3500); }
+}
+function salvaRotte(l) { state.rotte = l; try { localStorage.setItem(LS_ROTTE, JSON.stringify(l)); } catch { storageFull('Le rotte'); } renderRotte(); }
+function mettiRotta(route, cruiseFt) {
+  state.route = route; state.routeDemo = false; state.selWp = state.selAlt = state.profSel = null;
+  if (Number.isFinite(cruiseFt)) ui.cruise.value = String(cruiseFt);
+  buildRoute(); buildForecast(); refresh(); setTimeout(() => fitRoute(), 0);
+}
+function renderRotte() {
+  const L = state.rotte;
+  $('rotteSum').textContent = L.length ? String(L.length) : 'nessuna';
+  if (editing($('rotteList'))) return;
+  const nm = r => (r.slice(1).reduce((q, p, i) => q + distM(r[i], p), 0) / NM).toFixed(0);
+  $('rotteList').innerHTML = L.map(x => `<div class="rottarow" data-id="${esc(x.id)}">${x.fissa ? `<input type="text" data-r="nome" value="${esc(x.nome)}" maxlength="60" aria-label="Nome della rotta" autocomplete="off">` : `<b>${esc(x.nome)}</b>`}
+    <small>${x.fissa ? '' : 'volata di recente · '}${x.route.length} punti · ${nm(x.route)} NM${x.cruiseFt ? ` · ${fmtFt(x.cruiseFt)} ft` : ''}</small>
+    <button type="button" class="btn primary" data-r="apri">Apri</button><button type="button" class="btn icon danger" data-r="via" aria-label="Togli ${esc(x.nome)}" title="Togli dall’elenco">${ic('bin')}</button></div>`).join('')
+    || '<p class="note">Salva una rotta per riaprirla con un tocco. Quelle che voli si aggiungono da sole.</p>';
+}
+$('rotteList').addEventListener('click', e => {
+  const k = e.target.closest('[data-r]')?.dataset.r, id = e.target.closest('[data-id]')?.dataset.id, x = state.rotte.find(r => r.id === id);
+  if (!x) return;
+  if (k === 'apri') { mettiRotta(pulisciRotta(x.route), x.cruiseFt ?? undefined); toast(`${x.nome}. «Annulla» torna alla rotta di prima.`, 4000); if (!roomy()) panels('left-closed', true); }
+  else if (k === 'via') { const prima = state.rotte; salvaRotte(prima.filter(r => r !== x)); }
+});
+$('rotteList').addEventListener('change', e => {
+  if (e.target.dataset.r !== 'nome') return;
+  const id = e.target.closest('[data-id]').dataset.id, nome = e.target.value.trim().slice(0, 60);
+  if (nome) salvaRotte(state.rotte.map(r => (r.id === id ? { ...r, nome } : r))); else renderRotte();
+});
+$('rottaSalva').addEventListener('click', () => {
+  if (state.route.length < 2) { toast('Servono almeno due punti per salvare la rotta.'); return; }
+  salvaRotte(aggiungiRotta(state.rotte, { route: state.route, cruiseFt: cruise(), t: Date.now(), fissa: true }));
+  $('rotteSec').open = true; toast('Rotta salvata in «Le mie rotte».');
+});
+$('rottaInverti').addEventListener('click', () => {
+  if (state.route.length < 2) { toast('Servono almeno due punti.'); return; }
+  mettiRotta(invertiRotta(state.route)); toast(`Rotta al contrario: ${nomeRotta(state.route)}.`);
+});
+renderRotte();
+
+// ---------------------------------------------------------------- automatismi (0.30.0)
+for (const [id, k] of [['auGps', 'gps'], ['auVista', 'vista'], ['auMeteo', 'meteo'], ['auRiprendi', 'riprendi']]) {
+  $(id).checked = state.auto[k] !== false;
+  $(id).addEventListener('change', e => {
+    state.auto[k] = e.target.checked; savePrefs();
+    if (k === 'riprendi') { if (e.target.checked) salvaSessione(); else try { localStorage.removeItem(LS_SESS); } catch { /* niente */ } }
+  });
+}
+// meteo fresco senza toccarlo: ogni 30 minuti con la rete, mai mentre l'app è in secondo piano. Se non arriva resta
+// quello di prima, con la sua età
+const METEO_MIN = 30;
+let meteoT = Date.now();
+setInterval(() => {
+  if (state.auto.meteo === false || navigator.onLine === false || document.visibilityState !== 'visible' || state.wxBusy || editing(document.body)) return;
+  if (Date.now() - Math.max(meteoT, state.wx?.fetched || 0) < METEO_MIN * 60000) return;
+  meteoT = Date.now(); loadWeather();
+}, 60000);
 
 // ---------------------------------------------------------------- avvio
 $('guideBtn').addEventListener('click', () => { const f = $('guideFrame'); f.src = './guida.html'; $('guide').classList.add('on'); });
@@ -5657,4 +5899,4 @@ function renderOffline() {
   $('profToggle').textContent = state.panels['prof-closed'] ? 'Profilo ▴' : 'Profilo ▾'; }
 setMode(prefs.mode === 'expert' ? 'expert' : 'beginner');
 setTheme(['night', 'cockpit', 'vintage'].includes(prefs.theme) ? prefs.theme : 'day');
-loadBestPack().catch(() => loadDemo()).then(() => { if (prefs.dim === '2d') setDim('2d'); renderDevices(); loadWeather(); renderOffline(); setTimeout(() => checkUpdates(false), 8000); });
+loadBestPack().catch(() => loadDemo()).then(() => { if (prefs.dim === '2d') setDim('2d'); renderDevices(); loadWeather(); renderOffline(); setTimeout(() => checkUpdates(false), 8000); riprendiSessione(); });

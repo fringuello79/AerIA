@@ -140,9 +140,22 @@ ancora nel calcolo della salita e della discesa: con vento forte in quota i temp
 
 <h2 id="volo">In volo</h2>
 <ul>
-  <li><b>Barra di volo</b>: quattro azioni grandi (Emergenza, Avvia GPS, Campi, Voce); il resto (Simula, Tempi, Liste,
-    Scia, Rivedi, GPX) è in <b>«Altro»</b>. Un pallino su «Altro» dice che dentro c’è qualcosa di acceso. Emergenza ha
-    il bordo rosso e diventa piena solo quando è attiva. Durante la simulazione il pulsante principale dice «Ferma sim.».</li>
+  <li><b>Barra di volo</b>: quattro azioni grandi (Emergenza, Avvia GPS, Campi, Voce); il resto (Ferma GPS, Simula, Tempi, Liste,
+    Scia, Rivedi, GPX) è in <b>«Altro»</b>. Ogni azione apre il suo riquadro con un tocco, su tablet e telefono, e chiude
+    quello di prima; la carta resta visibile. Un pallino su «Altro» dice che dentro c’è qualcosa di acceso. Emergenza ha
+    il bordo rosso e diventa piena solo quando è attiva. </li>
+  <li><b>Radio e QNH</b>: col GPS acceso, al posto di «Avvia GPS» c’è la frequenza da usare adesso (il campo entro 8 NM,
+    quello d’arrivo o le informazioni di volo). Un tocco apre l’elenco, con 121.5 sempre in fondo, e il QNH da correggere
+    con − e +. Se l’aeroporto più vicino dà un QNH diverso di almeno 2 hPa il tasto ha un bordo arancio e trovi «Usa…»: il
+    programma lo propone, non lo cambia da solo. Le frequenze vengono da openAIP: verificale sulla carta o sull’AIP.</li>
+  <li><b>Barra in alto</b>: in volo mostra le miglia che restano, l’ora d’arrivo e il numero degli avvisi di adesso (non
+    quelli del piano). Su telefono e tablet in verticale l’elenco si apre dalla linguetta <b>«Avvisi»</b>.</li>
+  <li><b>Automatismi</b> (Impostazioni → Automatismi, tutti si possono spegnere): dopo la prima volta il GPS parte da solo
+    entrando in «Volo»; al decollo il programma passa da «Pianifica» a «Volo»; il meteo si aggiorna ogni 30 minuti con la
+    rete; se l’app si chiude in volo, riaprendola entro 20 minuti tornano rotta, GPS, tempi, «Diretto» e QNH. La voce resta
+    accesa o spenta come l’hai lasciata.</li>
+  <li><b>Fermare il GPS</b>: «Altro» → «Ferma GPS». In volo serve un secondo tocco entro 5 secondi, perché un dito fuori
+    posto non spenga carta e avvisi.</li>
   <li><b>Rilievo colorato dove serve</b>: in volo rosso e giallo (a righe) compaiono in un settore davanti all’aereo,
     lungo circa 5 minuti di volo, e in un disco di 3 km tutto attorno (lo spazio di una virata). Più lontano, dietro e
     ai lati, la carta resta con i colori normali. Gli avvisi di terreno a testo e a voce valgono sempre.</li>
@@ -234,7 +247,8 @@ ancora nel calcolo della salita e della discesa: con vento forte in quota i temp
     500, 1000 ft), anticipo dell’avviso (60, 90 o 120 s), «solo gravi», e gli annunci a voce («Cinquecento», spazi
     vicini, inizio discesa).</li>
   <li><b>Campi</b>: i campi vicini con distanza, rotta, tempo, quota e lunghezza della pista; «Pista almeno» nasconde
-    quelli con la pista più corta (restano quelli di cui i dati non dicono la lunghezza).</li>
+    quelli con la pista più corta (restano quelli di cui i dati non dicono la lunghezza). Il campo di <b>partenza</b> è
+    sempre in cima, qualunque sia la pista: rientrare costa due tocchi.</li>
   <li>Il rilievo si colora rispetto alla quota dell’aereo: <b>rosso</b> a meno di 100 ft sotto (o sopra), <b>giallo</b>
     tra 100 e 1000 ft sotto. A terra e vicino ai campi sotto 1000 ft resta spento, per non dare falsi allarmi.</li>
   <li><b>Tempi</b>: tempo di volo, cronometro, promemoria periodici e promemoria su un punto della rotta («minuti prima»,
@@ -260,7 +274,8 @@ ancora nel calcolo della salita e della discesa: con vento forte in quota i temp
 
 <h2 id="emerg">Emergenza</h2>
 <p>Il pulsante rosso <b>Emergenza</b> mostra i campi raggiungibili in planata (con il vento e il margine scelto), il
-«diretto» al migliore con un tocco, il messaggio MAYDAY già compilato nell’ordine del regolamento e il codice 7700. Se
+«diretto» al migliore con un tocco, il messaggio MAYDAY già compilato nell’ordine del regolamento e il codice 7700. Senza
+posizione restano frequenza, codice e messaggio da completare. Se
 hai una lista di emergenza personale, si apre da lì.</p>
 
 <h2 id="radio">Radio</h2>
@@ -272,6 +287,9 @@ scheda: chiamate all’aria sul 130.005, avaria radio, MAYDAY e PAN PAN, pronunc
   <li>In «Pianifica», <b>Passa rotta</b> mostra la rotta in un codice QR (fino a 40 punti, con quote e crociera). Sull’altro
     tablet <b>Ricevi rotta</b> accende la fotocamera: inquadra il codice a 20–40 cm. Va anche una foto del codice.
     Senza rete. La rotta ricevuta si usa solo dopo la conferma, mai in volo, e si annulla con «Annulla».</li>
+  <li><b>Le mie rotte</b>: «Salva rotta» la mette in elenco, «Apri» la riporta sulla carta con un tocco; le ultime otto
+    rotte volate si aggiungono da sole. <b>Inverti rotta</b> prepara il ritorno e tiene la quota di ogni tratto. Riaprendo
+    il programma trovi l’ultima rotta. Tutto resta sul dispositivo; «Annulla» torna a prima.</li>
 </ul>
 
 <h2 id="dopo">Dopo il volo</h2>

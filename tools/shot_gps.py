@@ -55,7 +55,7 @@ async def main():
         await pg.evaluate("document.getElementById('integD').style.display = 'none'")
         await pg.wait_for_timeout(10500)
         check("solo approssimativa" in await pg.evaluate(big), "avviso grande dopo 10 s con il motivo")
-        await pg.click("#gpsBtn"); await pg.wait_for_timeout(400)
+        await pg.click("#moreBtn"); await pg.click("#gpsStopBtn"); await pg.wait_for_timeout(400)
         check(await pg.evaluate(big) == "", "fermando il GPS l'avviso sparisce")
         # attesa dei satelliti, poi posizioni
         await pg.evaluate("__mock.set({ precisa: true })"); await pg.click("#gpsBtn")

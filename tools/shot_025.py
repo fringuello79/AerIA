@@ -120,9 +120,9 @@ async def main():
         check("Esc chiude il menu", await pg.evaluate("document.querySelector('#flyMore').hidden"))
         await pg.click("#moreBtn"); await pg.click("#simBtn"); await pg.wait_for_timeout(600)
         check("Simula dal menu: il menu si chiude", await pg.evaluate("document.querySelector('#flyMore').hidden"))
-        check("in simulazione il pulsante principale dice «Ferma sim.»", (await pg.inner_text("#gpsBtn")).strip() == "Ferma sim.")
+        check("in simulazione la barra mostra la radio e il menu dice «Ferma sim.» (0.30.0)", await pg.evaluate("document.querySelector('#radioBtn').offsetWidth > 0 && document.querySelector('#simLbl').textContent === 'Ferma sim.'"))
         check("pallino su «Altro» con la simulazione accesa", await pg.evaluate("document.querySelector('#moreBtn').classList.contains('dot')"))
-        await pg.click("#gpsBtn"); await pg.wait_for_timeout(400)
+        await pg.click("#moreBtn"); await pg.click("#simBtn"); await pg.wait_for_timeout(400)
         check("«Ferma sim.» ferma la simulazione", not await pg.evaluate(f"{A}.state.fly.active"))
         # in volo tra i monti: colore solo nel cono davanti
         T0 = 1764835200000
@@ -207,9 +207,9 @@ async def main():
         check("telefono: 5 pulsanti dentro lo schermo, larghi almeno 48 px", len(bx) == 5 and all(x[1] >= 0 and x[2] <= 412 and x[3] >= 48 for x in bx), bx)
         check("telefono: nessuna scritta tagliata (Emergenza, Avvia GPS)", not any(x[4] for x in bx), bx)
         await pg.click("#moreBtn"); await pg.click("#simBtn"); await pg.wait_for_timeout(500)
-        cut = await pg.evaluate("(() => { const b = document.querySelector('#gpsBtn'); return [b.textContent.trim(), b.scrollWidth > b.clientWidth + 1] })()")
+        cut = await pg.evaluate("(() => { const b = document.querySelector('#simBtn'); return [b.textContent.trim(), b.scrollWidth > b.clientWidth + 1] })()")
         check("telefono: «Ferma sim.» intero", cut[0] == "Ferma sim." and not cut[1], cut)
-        await pg.click("#gpsBtn"); await pg.click("#moreBtn"); await pg.wait_for_timeout(300)
+        await pg.click("#moreBtn"); await pg.click("#simBtn"); await pg.click("#moreBtn"); await pg.wait_for_timeout(300)
         mb = await pg.evaluate("(() => { const r = document.querySelector('#flyMore').getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right), Math.round(r.top)] })()")
         check("telefono: menu «Altro» dentro lo schermo", mb[0] >= 0 and mb[1] <= 412 and mb[2] >= 0, mb)
         await pg.screenshot(path=str(HERE / "v025-telefono.png"))

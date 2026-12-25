@@ -8,7 +8,38 @@ Ogni versione indica il commit da cui è stata creata. Il repository pubblico `f
 0.20.0 (8/11/2026) da un solo commit: le versioni precedenti restano descritte qui, senza commit né pagina di rilascio. Il workflow «App Android» crea in automatico l'etichetta
 (tag) `vX.Y.Z` su quel commit e, per la versione più recente, la pagina di rilascio su GitHub con l'APK.
 
-## [0.29.0] - 2026-12-24
+## [0.30.0] - 2026-12-25
+
+Volo a portata di dito: comandi che rispondono con un tocco su ogni schermo, radio e QNH nella barra, automatismi, rotte
+salvate e ripresa del volo se l'app si chiude. Corretti il pulsante Emergenza sui telefoni e le frequenze dei campi.
+
+### Corretto
+- **Emergenza, Campi, Tempi e Rivedi** su telefoni e tablet in verticale: il tocco non mostrava nulla, perché il pannello
+  restava chiuso. Ora il riquadro si apre da solo e la carta con l'aereo resta visibile sopra.
+- **Frequenze dei campi**: con più frequenze si mostrava la prima dell'elenco, a volte quella di un centro di controllo o
+  della terra (per esempio a Pescara, Firenze, Roma Urbe). Ora prima la torre, poi radio o informazioni del campo; mai
+  ATIS o centri di controllo. Vale per Emergenza, Campi, Radio, avvisi e carta.
+- **Rotta persa alla chiusura**: rotta, «Diretto» e volo in corso non si salvavano. Ora tornano riaprendo l'app.
+- **GPS spento per sbaglio**: bastava un tocco accanto a Emergenza. Ora sta in «Altro» e in volo chiede conferma.
+- Contatore degli avvisi: in volo contava i problemi del piano, sempre accesi; ora conta gli avvisi di adesso.
+- Tocchi persi sui pulsanti degli avvisi e sulle caselle quando arrivava una posizione nello stesso istante.
+- Emergenza senza posizione: mancavano 121.5, 7700 e messaggio. Senza quota il messaggio non riporta più quella del suolo.
+- Elenco degli avvisi non raggiungibile sui telefoni stretti: ora c'è la linguetta «Avvisi».
+- Casella «QNH più vicino» senza il nome dell'aeroporto; numeri sovrapposti in cima alla striscia del margine verticale.
+
+### Aggiunto
+- **Radio e QNH** nella barra di volo: la frequenza da usare adesso; con un tocco l'elenco e il QNH, da correggere con − e
+  + o da prendere dall'aeroporto più vicino.
+- **Barra in alto in volo**: miglia che restano, ora d'arrivo, tempo di volo.
+- **Rientro**: il campo di partenza sempre in cima a «Campi».
+- **Le mie rotte**, con le ultime volate aggiunte da sole, e **Inverti rotta**.
+- **Automatismi** (Impostazioni): GPS acceso entrando in «Volo», passaggio a «Volo» al decollo, meteo ogni 30 minuti,
+  ripresa dopo una chiusura; voce ricordata.
+
+### Prove
+- Nuova prova in Chrome `tools/shot_030.py` (45 verifiche, cinque misure di schermo) e test di `radioora.js` e `rotte.js`.
+
+## [0.29.0] - 2026-12-24 · commit 2e1ba6fcb22c73947a0d67636d8f3bf44f515b29
 
 Aspetto «Vintage», orari veri dei passaggi in volo, scadenze del pilota, controllo delle creste con il vento e uso dei
 tablet senza GPS. Corretta la quota mostrata quando la posizione arriva senza quota.

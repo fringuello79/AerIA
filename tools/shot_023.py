@@ -159,7 +159,7 @@ async def main():
         await fix(pg, *at(0.5), 6500)
         await pg.click("#nearBtn"); await pg.wait_for_timeout(500)
         await pg.select_option("#nearest select[data-minrwy]", "1000"); await pg.wait_for_timeout(500)
-        rows = await pg.evaluate("[...document.querySelectorAll('#nearest .txt')].map(e => e.innerText)")
+        rows = await pg.evaluate("[...document.querySelectorAll('#nearest .txt')].map(e => e.innerText).filter(t => !t.startsWith('Partenza'))")   # il campo di partenza resta sempre (0.30.0)
         ok = all(("pista non nota" in t) or int(t.split("pista ")[1].split(" m")[0]) >= 1000 for t in rows)
         check(rows and ok, f"campi vicini: solo piste da 1000 m o non note ({len(rows)} campi)")
 

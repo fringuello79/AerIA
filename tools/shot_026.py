@@ -133,7 +133,7 @@ async def main():
         await pg.set_input_files("#pibFile", str(PIB_TXT)); await pg.wait_for_function(f"{A}.pib()")
         await pg.evaluate(f"{A}.setRoute([[13.20, 42.05], [13.62, 42.05]])"); await pg.evaluate(f"{A}.setView('fly')"); await pg.wait_for_timeout(500)
         ic = await pg.evaluate("[...document.querySelectorAll('.flybar > .btn, #flyMore > button.btn')].map(b => [b.id, !!b.querySelector('svg.ic'), b.textContent.trim()])")
-        check("barra di volo e menu «Altro»: ogni pulsante ha la sua icona", len(ic) == 11 and all(x[1] for x in ic), [x[0] for x in ic if not x[1]])
+        check("barra di volo e menu «Altro»: ogni pulsante ha la sua icona", len(ic) == 13 and all(x[1] or x[0] == "radioBtn" for x in ic), [x[0] for x in ic if not x[1]])   # la radio mostra la frequenza (0.30.0)
         await pg.evaluate(f"{A}.state.voice = true")
         T0 = 1764835200000
         for k in range(8):

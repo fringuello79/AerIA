@@ -5,6 +5,7 @@ import { FT, distM } from './geo.js';
 import { distToRouteKm } from './weather.js';
 import { legAltFt } from './rules.js';
 import { channelOf } from './radio.js';
+import { freqCampo } from './radioora.js';
 import { legGeom } from './navseq.js';
 
 // Aeroporto ai fini del limite dei 5 km per il VDS non avanzato: ha un codice ICAO oppure è di un tipo
@@ -37,7 +38,7 @@ export function featureWarnings({ route, cruiseFt, pilot, feats }) {
   const W = [];
   if (!feats || route.length < 2) return W;
   for (const a of feats.airports) {
-    const kind = aerodromeKind(a), d = distToRouteKm(a, route), freq = a.freqs.find(f => f.mhz);
+    const kind = aerodromeKind(a), d = distToRouteKm(a, route), freq = freqCampo(a);
     if (kind === 'aeroporto' && pilot === 'basico' && d < VDS_AIRPORT_KM) {
       W.push({ lvl: 'crit', kind: 'aeroporto', title: `Entro 5 km da ${a.icao ? a.icao + ' ' : ''}${a.name}`,
         text: `La rotta passa a ${fmtKm(d)} km dall'aeroporto. Il VDS non avanzato deve restarne ad almeno 5 km, salvo autorizzazione ENAC (DPR 133/2010, art. 9).`,

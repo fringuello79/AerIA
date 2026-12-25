@@ -38,7 +38,8 @@ questa mappa citi ogni file.
 | Meteo: METAR/TAF/SIGMET, previsione 3D, radar, minimi personali | `web-prototype/src/weather.js`, `web-prototype/src/forecast.js`, `web-prototype/src/radar.js`, `web-prototype/src/minima.js` |
 | Sottovento: creste della rotta contro il vento previsto, aria discendente stimata dal terreno | `web-prototype/src/sottovento.js` |
 | NOTAM dal bollettino ENAV, età dei dati | `web-prototype/src/notam.js`, `web-prototype/src/freshness.js` |
-| Radio | `web-prototype/src/radio.js` |
+| Radio, frequenza giusta di un campo e chi chiamare adesso, proposta del QNH | `web-prototype/src/radio.js`, `web-prototype/src/radioora.js` |
+| Rotte salvate, rotta al contrario, ripresa dopo una chiusura | `web-prototype/src/rotte.js` |
 | GPS: diagnosi, traccia, prova del tablet | `web-prototype/src/gpsdiag.js`, `web-prototype/src/gpstraccia.js`, `web-prototype/src/gpsprova.js` |
 | Strumenti esterni, traffico FLARM/ADS-B | `web-prototype/src/devices.js`, `web-prototype/src/traffic.js` |
 | Liste di controllo (`checklists-acm.js` è generato: non modificarlo a mano) | `web-prototype/src/checklist.js`, `web-prototype/src/checklists-acm.js`, `web-prototype/src/checklists-note.js` |
