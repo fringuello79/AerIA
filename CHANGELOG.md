@@ -8,7 +8,7 @@ Ogni versione indica il commit da cui è stata creata. Il repository pubblico `f
 0.20.0 (8/11/2026) da un solo commit: le versioni precedenti restano descritte qui, senza commit né pagina di rilascio. Il workflow «App Android» crea in automatico l'etichetta
 (tag) `vX.Y.Z` su quel commit e, per la versione più recente, la pagina di rilascio su GitHub con l'APK.
 
-## [0.30.0] - 2026-12-25
+## [0.30.0] - 2026-12-26
 
 Volo a portata di dito: comandi che rispondono con un tocco su ogni schermo, radio e QNH nella barra, automatismi, rotte
 salvate e ripresa del volo se l'app si chiude. Corretti il pulsante Emergenza sui telefoni e le frequenze dei campi.
