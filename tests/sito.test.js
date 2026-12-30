@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { sceltaRilascio, impronta, novita, dataItaliana, pesoMB, esc, APK_RAMO, avanzamento } from '../sito/sito.js';
+import { sceltaRilascio, impronta, novita, dataItaliana, pesoMB, esc, APK_RAMO, avanzamento, soloBrowser } from '../sito/sito.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SITO = join(ROOT, 'sito');
@@ -88,12 +88,25 @@ test('la pagina dice in ogni parte che AerIA è in fase di studio e che valgono 
   assert.ok((html.match(/fase di studio/g) || []).length >= 6);
   assert.ok((html.match(/strumenti (e alla documentazione )?ufficiali/g) || []).length >= 6);
   // apertura, sicurezza, dati, installazione e piede hanno ciascuno il suo avviso
-  for (const id of ['funzioni', 'sicurezza', 'dati', 'scarica']) {
+  for (const id of ['funzioni', 'sicurezza', 'dati', 'scarica', 'web']) {
     const parte = html.split(`id="${id}"`)[1].split('</section>')[0];
     assert.match(parte, /fase di studio|fanno fede|strumenti ufficiali/, `sezione ${id} senza avviso`);
   }
   assert.match(html.split('<footer>')[1], /fase di studio/);
   assert.match(html.split('class="hero"')[1].split('</section>')[0], /non va considerato uno strumento affidabile/);
+});
+
+test('la versione nel browser è proposta con i suoi limiti, e in primo piano fuori da Android', () => {
+  assert.ok((html.match(/data-web href="app\/"/g) || []).length >= 2, 'collegamenti alla versione web');
+  const web = html.split('id="web"')[1].split('</section>')[0];
+  assert.match(web, /schermo acceso/);
+  assert.match(web, /Aggiungi alla schermata Home/);
+  assert.match(html, /href="#web"/);
+  assert.ok(existsSync(join(ROOT, 'tools/sito_app.mjs')) && readFileSync(join(ROOT, '.github/workflows/sito.yml'), 'utf8').includes('sito_app.mjs sito/app'), 'la versione web si pubblica in app/');
+  const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1';
+  assert.equal(soloBrowser(iphone), true);
+  assert.equal(soloBrowser('Mozilla/5.0 (Linux; Android 13; Tablet) AppleWebKit/537.36 Chrome/140.0 Safari/537.36'), false);
+  assert.equal((html.match(/data-testa/g) || []).length, 1);
 });
 
 test('i tratti di rotta si disegnano scorrendo, senza uscire da 0…1', () => {

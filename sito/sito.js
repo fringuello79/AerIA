@@ -136,8 +136,17 @@ function rotte() {
   disegna();
 }
 
+/** L'APK serve solo su Android: altrove va in primo piano la versione nel browser. */
+export const soloBrowser = (ua) => !/Android/i.test(String(ua || ''));
+
 async function avvia() {
   rotte();
+  if (soloBrowser(navigator.userAgent)) {
+    for (const a of document.querySelectorAll('.cta [data-apk]')) a.classList.replace('btn-primary', 'btn-ghost');
+    for (const a of document.querySelectorAll('.cta [data-web]')) a.classList.replace('btn-ghost', 'btn-primary');
+    const t = document.querySelector('[data-testa]');
+    if (t) { t.removeAttribute('data-apk'); t.setAttribute('href', 'app/'); t.textContent = 'Apri'; }
+  }
   // anteprima del prodotto: schede
   const schede = [...document.querySelectorAll('.tour-tab')];
   const scegli = (t) => {

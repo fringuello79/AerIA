@@ -52,7 +52,7 @@ import { ACM_CHECKLISTS } from './checklists-acm.js';
 import { noteFor } from './checklists-note.js';
 import { backlogPoints, mergeTrack, gapSummary } from './gpstraccia.js';
 import { nuovoFiltro, valuta, quotaGiaSulMare, quotaMareM, MOTIVI } from './filtrogps.js';
-import { leggiTraccia, tracciaDaRiprendere, salvaTraccia, gpxTraccia, annota, csvRegistro, LS_REGISTRO } from './tracciagpx.js';
+import { leggiTraccia, tracciaDaRiprendere, salvaTraccia, gpxTraccia, annota, csvRegistro, vero, LS_REGISTRO } from './tracciagpx.js';
 import { decodeCentri, congestedMinFt, legCongested, SERA_RADIUS_M } from './centri.js';
 import { forecastGrid, forecastUrl, parseOpenMeteo, fromCompact, columnAt, windAtAlt, windComponents, forecastWarnings, nearestPoint, windAtPoint } from './forecast.js';
 
@@ -2528,6 +2528,7 @@ function startGps() {
     if (!g.usa) { f.scarto = { motivo: g.motivo, t: Date.now(), prec: c.accuracy }; regGps('scarto', { motivo: g.motivo, p: grezza }); return; }
     if (g.superata) regGps('scarto', { motivo: 'non-confermata', p: g.superata });
     if (g.stato === 'spostata') regGps('spostata', { p: grezza });
+    if (g.nota === 'velocita') regGps('nota', { nota: 'velocità e rotta del GPS non coerenti con le posizioni: da qui non si usano nel controllo' });
     if (!g.quota && Number.isFinite(altM)) { regGps('quota', { motivo: 'quota', p: grezza }); c.altitude = null; }
     f.scarto = null;
     // rotta e velocità dal GPS; se mancano, si calcolano dai due ultimi punti
@@ -4921,7 +4922,9 @@ function recordTrack(now = Date.now()) {
   const nuovi = f.source === 'gps' ? (f.daSegnare || []).splice(0) : [puntoTraccia(now, f.source, { speed: f.gsKt * KT, heading: f.trk, accuracy: f.gpsAcc })];
   let n = 0;
   for (const p of nuovi) {
-    const last = state.track.at(-1);
+    let last = state.track.at(-1);
+    if (last && vero(p) && !vero(last)) { state.track = []; last = null; }   // posizioni vere dopo una simulazione: traccia nuova
+    if (last && f.source === 'gps' && p.t <= last.t) continue;               // già nella traccia (punti recuperati)
     if (last && !p.nuovo && p.t - last.t < 5000 && distM(last, p) < 100) continue;
     state.track.push(p); n++;
   }

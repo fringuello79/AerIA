@@ -94,6 +94,8 @@ async def main():
             await pg.evaluate(f"Date.now = () => __ora() + {(k - 3) * 5000}; __fix({{ lat: 42.0517 + {k} * 0.002, lon: 13.5578 - {k} * 0.0025, alt: 1100 }})"); await pg.wait_for_timeout(250)
         check("decollo riconosciuto, rotta tra le recenti", await pg.evaluate(f"{A}.state.fly.ph.phase === 'volo' && {A}.state.rotte.length === 1"))
         await pg.evaluate("window.__giro = setInterval(() => __fix({}), 1000); __fix({})"); await pg.wait_for_timeout(1300)
+        # il ricevitore finto salta di colpo a un altro punto: il controllo lo accetta dopo la conferma (0.30.1)
+        await pg.wait_for_function(f"Math.abs({A}.state.fly.pos.lat - 42.08) < 1e-6", timeout=20000)
         v = await pg.evaluate("[...document.querySelectorAll('.flybar .btn')].filter(b => b.offsetWidth).map(b => b.id)")
         check("GPS acceso: al suo posto la radio", v == ["emergBtn", "radioBtn", "nearBtn", "voiceBtn", "moreBtn"], v)
         await pg.tap("#moreBtn"); await pg.tap("#gpsStopBtn"); await pg.wait_for_timeout(200)

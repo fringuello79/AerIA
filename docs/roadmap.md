@@ -1,13 +1,14 @@
 <!-- AerIA VFR · © 2026 fringuello79 (Avezzano). Tutti i diritti riservati. -->
 # Registro e piano di lavoro
 
-Aggiornato l'11 dicembre 2026. Dettaglio delle versioni: [../CHANGELOG.md](../CHANGELOG.md). Ordine deciso per rischio: prima ciò che può portare a un errore
+Aggiornato il 31 dicembre 2026. Dettaglio delle versioni: [../CHANGELOG.md](../CHANGELOG.md). Ordine deciso per rischio: prima ciò che può portare a un errore
 pericoloso, poi le funzioni mancanti, poi la comodità.
 
 ## Fatto
 
 | Data | Versione | Che cosa |
 | --- | --- | --- |
+| 31/12/2026 | 0.30.1 | Versione nel browser per iPhone, iPad e computer (schermata Home, uso senza rete); quota corretta su iPhone e iPad (era circa 160 ft bassa); posizioni vecchie, imprecise o impossibili scartate senza smussare; traccia salvata a ogni punto, GPX a tratti, registro del GPS |
 | 11/12/2026 | 0.27.0 | Valutazione complessiva: GPS attivo anche a schermo spento (servizio Android) con recupero della traccia e diagnosi delle interruzioni; voce degli avvisi che si riarma (un secondo avviso grave di terreno nello stesso volo restava muto); centri abitati (SERA.5005 f)1)); dati openAIP per categoria con versione di soli dati; banco di prova degli avvisi; volo calmo a 15 disegni al secondo; comandi da 52 px |
 | 8/12/2026 | 0.26.0 | Volumi 3D degli spazi aerei verificati con misure, tetti AGL leggibili, niente tetti finti; correzioni del riesame |
 | 6/12/2026 | 0.25.0 | NOTAM dal bollettino ENAV, taratura della quota a terra, rotta con QR, barra di volo a 4 azioni |
@@ -43,6 +44,12 @@ pericoloso, poi le funzioni mancanti, poi la comodità.
 | 6/11/2026 | 0.1.0 | Vista 3D di terreno e spazi aerei, rotta, profilo, limiti VDS, festivi |
 
 ## Prossimi passi
+
+### Dopo la 0.30.1: da fare
+- Versione nel browser: testi che parlano ancora di «tablet» e «app Android»; METAR e TAF (da verificare se raggiungibili
+  dal browser); su iPhone a schermo spento il GPS si ferma (limite delle pagine web).
+- Controllo delle posizioni anche per il GPS esterno (Bluetooth, USB, Wi-Fi) e per i punti recuperati dal modulo Android.
+- Prova in auto di 15 minuti (tablet: schermo spento e altra app; iPhone: schermo acceso) con traccia e registro del GPS.
 
 ### 0.30.0: contenuto
 - Fatto: riquadri del volo con un tocco su ogni schermo; radio e QNH nella barra; rotte salvate, rotta al contrario,

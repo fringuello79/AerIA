@@ -1,6 +1,7 @@
 // AerIA VFR · © 2026 fringuello79 (Avezzano). Tutti i diritti riservati.
 // Versione web di AerIA (iPhone, iPad, computer): installazione sulla schermata Home, uso senza rete, versioni nuove.
 // Nell'app Android questo file non c'è. Codice originale di fringuello79 di Avezzano.
+import { VERSION } from './src/version.js';
 
 const ios = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 const installata = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
@@ -88,6 +89,25 @@ async function avvia() {
     n?.addEventListener('statechange', () => { if (n.state === 'installed') versioneNuova(reg); });
   });
   versioneNuova(reg);
+  // «Controlla ora» (Impostazioni): qui la versione nuova è quella di questa pagina, non il pacchetto per Android
+  document.addEventListener('click', async e => {
+    if (!e.target.closest?.('#updCheck')) return;
+    e.stopPropagation();
+    const dici = (testo, opz) => { const s = document.getElementById('updStatus'); if (s) s.textContent = testo; mostra(testo, opz); };
+    if (inVolo()) { dici('In volo non controllo gli aggiornamenti.', { ms: 5000 }); return; }
+    if (navigator.onLine === false) { dici('Nessuna connessione: riprova quando c’è rete.', { ms: 5000 }); return; }
+    dici('Controllo in corso…');
+    try {
+      await reg.update();
+      const n = reg.installing;
+      if (n) {
+        dici('Scarico la versione nuova…');
+        await new Promise(r => { const t = setTimeout(r, 120000); n.addEventListener('statechange', () => { if (n.state !== 'installing') { clearTimeout(t); r(); } }); });
+      }
+      if (reg.waiting) { dici('È pronta una versione aggiornata di AerIA.'); versioneNuova(reg); }
+      else dici(`Hai l’ultima versione (${VERSION}).`, { ms: 6000 });
+    } catch { dici('Controllo non riuscito: riprova tra poco.', { ms: 6000 }); }
+  }, true);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !inVolo()) { reg.update().catch(() => {}); versioneNuova(reg); } });
   await navigator.serviceWorker.ready;
   // iOS tiene separati i dati di Safari e quelli dell'icona sulla Home: prima si installa, poi si scarica

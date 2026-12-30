@@ -14,7 +14,14 @@ export function leggiTraccia(ls) {
   const T = leggi(ls, LS_TRACCIA), fine = T.length ? T.at(-1).t : -Infinity;
   return [...T, ...leggi(ls, LS_CODA).filter(p => p.t > fine)];
 }
-export const tracciaDaRiprendere = (T, adesso) => (T.length && Math.abs(adesso - T.at(-1).t) <= RIPRENDI_MS ? T : []);
+export const vero = p => p.src !== 'sim' && p.src !== 'prova';   // posizione vera, non simulata
+// si riprendono solo le posizioni vere in fondo alla traccia: una simulazione non si mescola con un volo
+export function tracciaDaRiprendere(T, adesso) {
+  if (!T.length || Math.abs(adesso - T.at(-1).t) > RIPRENDI_MS) return [];
+  let i = T.length;
+  while (i > 0 && vero(T[i - 1])) i--;
+  return T.slice(i);
+}
 
 // Salva subito l'ultimo punto riscrivendo solo la «coda»; ogni 60 punti (o con tutto = true) l'intera traccia.
 // Lancia l'errore del dispositivo se la memoria è piena: lo dice chi chiama.
@@ -58,7 +65,7 @@ export function annota(R, e) { R.push(e); if (R.length > MAX_REGISTRO) R.splice(
 export const EVENTI = {
   avvio: 'GPS avviato', fermo: 'GPS fermato', perso: 'GPS perso', ripreso: 'GPS ripreso', secondo: 'app in secondo piano o schermo spento',
   primo: 'app di nuovo davanti', scarto: 'posizione scartata', quota: 'quota scartata', spostata: 'salto confermato: nuovo tratto',
-  recuperati: 'punti recuperati dal ricevitore', ripresa: 'traccia ripresa dopo la chiusura dell’app',
+  recuperati: 'punti recuperati dal ricevitore', nota: 'nota', ripresa: 'traccia ripresa dopo la chiusura dell’app',
 };
 export function csvRegistro(R, versione, ua = '') {
   const c = v => (v === null || v === undefined || (typeof v === 'number' && !Number.isFinite(v)) ? '' : /[";\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));

@@ -40,7 +40,8 @@ async def main():
         await pg.goto(URL); await pg.wait_for_selector("#webmsg:not([hidden])", timeout=60000)
         ok("in Safari propone la schermata Home", "schermata Home" in await pg.inner_text("#webmsg")); await foto(pg, "1-safari")
         await pg.wait_for_timeout(5000)
-        ok("in Safari non scarica le carte", not any("/terrain/" in u for u in await pg.evaluate(CONTA)))
+        # la carta che si guarda può restare conservata; lo scarico di tutto il pacchetto parte solo dalla schermata Home
+        ok("in Safari non scarica tutto il pacchetto", "Scarico" not in await pg.inner_text("#webmsg") and len(await pg.evaluate(CONTA)) < 100)
         await cx.close()
         # dalla schermata Home
         cx = await b.new_context(**opz); await cx.add_init_script("Object.defineProperty(navigator,'standalone',{get:()=>true})")
@@ -53,6 +54,10 @@ async def main():
         await pg.click("#webmsg button")
         await pg.wait_for_function("document.querySelector('#webmsg')?.innerText.includes('anche senza rete')", timeout=60000)
         n = len(await pg.evaluate(CONTA)); ok("tutti i file conservati", n > 100, str(n))
+        # «Controlla ora» sul web: guarda questa pagina, non il pacchetto per Android
+        await pg.evaluate("document.querySelector('#updCheck').click()")
+        await pg.wait_for_function("document.querySelector('#updStatus').textContent.includes('ultima versione')", timeout=20000)
+        ok("«Controlla ora» risponde per la versione web", "Hai" in await pg.inner_text("#webmsg"))
         # senza rete: server spento e rete tolta
         srv.shutdown(); srv.server_close(); await cx.set_offline(True)
         await pg.reload(); await pg.wait_for_function("window.__airplanning?.state?.packInfo?.name", timeout=90000)

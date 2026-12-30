@@ -22,8 +22,14 @@ Quota corretta su iPhone e iPad, posizioni controllate prima di usarle, traccia 
   riaprendo entro 3 ore la traccia continua.
 - **Punti senza quota**: nel GPX comparivano a quota zero o con la quota del suolo. Ora restano senza quota.
 - Tornando ad AerIA da un'altra app, sul web il GPS riparte subito e il programma dice per quanto è mancato.
+- Velocità o rotta sbagliate date dal ricevitore non fermano più la posizione: dopo tre posizioni non si usano nel controllo.
+- Una simulazione non si mescola più con la traccia di un volo vero.
+- «Controlla ora» nella versione nel browser cercava il pacchetto per Android: ora controlla la versione della pagina.
 
 ### Aggiunto
+- **Versione nel browser** per iPhone, iPad e computer (dalla pagina di presentazione): lo stesso navigatore, che dalla
+  schermata Home si apre a tutto schermo e funziona senza rete. La posizione arriva solo con AerIA davanti e lo schermo
+  acceso.
 - **GPX a tratti**: dopo un'interruzione oltre 15 secondi si apre un nuovo tratto, senza linee inventate. Ogni punto porta
   anche velocità, rotta e precisione.
 - **Registro del GPS** (Impostazioni → Diagnosi): file con GPS perso e ripreso, app in secondo piano, posizioni scartate

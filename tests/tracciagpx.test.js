@@ -29,6 +29,12 @@ test('riaprendo la traccia continua invece di cancellare quella salvata', () => 
   salvaTraccia(piena, { base: NaN }, a); assert.equal(leggiTraccia(piena).length, a.length, 'memoria quasi piena: resta la coda');
   assert.throws(() => salvaTraccia({ setItem() { throw new Error('pieno'); } }, { base: NaN }, a));
 });
+test('una simulazione non si riprende e non si mescola con un volo', () => {
+  const sim = T.slice(0, 5).map(p => ({ ...p, src: 'sim' })), veri = T.slice(5, 9).map(p => ({ ...p, src: 'gps' }));
+  assert.equal(tracciaDaRiprendere(sim, sim.at(-1).t + 1000).length, 0);
+  assert.deepEqual(tracciaDaRiprendere([...sim, ...veri], veri.at(-1).t + 1000), veri);
+  assert.equal(tracciaDaRiprendere([...veri, ...sim], sim.at(-1).t + 1000).length, 0);
+});
 test('traccia vera: un nuovo tratto dopo ogni interruzione', () => {
   assert.equal(tratti(T).length, 5);
   const g = gpxTraccia(T, { versione: '0', autore: 'a' });

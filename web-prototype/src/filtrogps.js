@@ -39,12 +39,17 @@ const vett = p => {
 };
 const pos = n => (Number.isFinite(n) && n > 0 ? n : 0);
 
+// b è raggiungibile da a alla velocità massima?
+export function possibile(a, b) {
+  const dt = (b.t - a.t) / 1000;
+  return dt > 0 && distM(a, b) <= F.velMaxMs * dt + (pos(a.prec) + pos(b.prec)) / 2;
+}
 // b può venire dopo a? Con velocità e rotta del GPS si confronta col punto previsto, altrimenti con la velocità massima
-export function coerente(a, b) {
+export function coerente(a, b, senzaVel = false) {
   const dt = (b.t - a.t) / 1000;
   if (!(dt > 0)) return false;
   const va = vett(a), vb = vett(b), prec = (pos(a.prec) + pos(b.prec)) / 2;
-  if (!va || !vb) return distM(a, b) <= F.velMaxMs * dt + prec;
+  if (senzaVel || !va || !vb) return possibile(a, b);
   const est = distM(a, { lat: a.lat, lon: b.lon }) * Math.sign(b.lon - a.lon), nord = distM(a, { lat: b.lat, lon: a.lon }) * Math.sign(b.lat - a.lat);
   return Math.hypot(est - (va[0] + vb[0]) / 2 * dt, nord - (va[1] + vb[1]) / 2 * dt) <= F.margineM + prec + F.accMs2 * dt * dt / 2;
 }
@@ -53,54 +58,67 @@ export function quotaCoerente(a, b) {
   return Math.abs(b.altM - a.altM) <= F.salitaMs * Math.max(0, (b.t - a.t) / 1000) + F.margineQuotaM + Math.max(pos(a.precAlt), pos(b.precAlt));
 }
 
-export const nuovoFiltro = () => ({ buona: null, attesa: null, rade: 0, cand: [], ritardo: null, scarti: [], quota: null, quote: [] });
+export const nuovoFiltro = () => ({ buona: null, attesa: null, rade: 0, cand: [], ritardo: null, scarti: [], quota: null, quote: [], dubbi: 0, senzaVel: false });
 
 // p: { t (ora della posizione, ms), lat, lon, altM, prec, precAlt, v (m/s), rot (gradi), rete }; adesso: ora del dispositivo.
-// Restituisce { usa, quota, stato, motivo, superata }:
+// Restituisce { usa, quota, stato, motivo, superata, nota }:
 //  usa: la posizione si può usare per navigare; quota: si può usare la sua quota;
 //  stato: 'rete' | 'attesa' (nella traccia solo se la prossima la conferma) | 'confermata' | 'normale' | 'spostata'
-//         (salto confermato: la traccia apre un nuovo tratto); superata: posizione in attesa che non è stata confermata.
+//         (salto confermato: la traccia apre un nuovo tratto); superata: posizione in attesa che non è stata confermata;
+//  nota: 'velocita' quando velocità e rotta del GPS risultano inattendibili e da lì in poi non si usano più.
 export function valuta(S, p, adesso) {
   const no = motivo => ({ usa: false, quota: false, motivo });
   if (!p || !Number.isFinite(p.t) || !Number.isFinite(p.lat) || !Number.isFinite(p.lon) || Math.abs(p.lat) > 90 || Math.abs(p.lon) > 180) return no('non-valida');
   if (p.rete) return { usa: true, quota: true, stato: 'rete' };   // posizione dalla rete: già segnalata a parte, mai nella traccia
   const rit = adesso - p.t, prima = S.buona || S.attesa;
   if ((prima && p.t <= prima.t) || rit - (S.ritardo ?? 0) > F.etaMaxMs) {
-    // l'orologio del dispositivo può essere sbagliato: tre scarti di fila che avanzano al suo passo sono posizioni fresche
-    const u = S.scarti.at(-1);
-    if (u && !(p.t > u.t && Math.abs((p.t - u.t) - (adesso - u.adesso)) < 1500)) S.scarti = [];
+    // l'orologio del dispositivo può essere sbagliato: scarti che per almeno 2 s avanzano al suo passo sono posizioni
+    // fresche. Posizioni vecchie consegnate tutte insieme (programma rimasto fermo) non avanzano con l'orologio: restano fuori.
+    const s0 = S.scarti[0];
+    if (s0 && !(p.t > S.scarti.at(-1).t && Math.abs((p.t - s0.t) - (adesso - s0.adesso)) < 1500)) S.scarti = [];
     S.scarti.push({ t: p.t, adesso });
-    if (S.scarti.length < F.conferme) return no('vecchia');
-    Object.assign(S, nuovoFiltro(), { ritardo: rit });
+    if (S.scarti.length < F.conferme || adesso - S.scarti[0].adesso < 2000) return no('vecchia');
+    Object.assign(S, nuovoFiltro(), { ritardo: rit, senzaVel: S.senzaVel });
   }
   S.scarti = [];
   if (p.prec > F.precMaxM) return no('imprecisa');
   S.ritardo = S.ritardo === null ? rit : Math.min(S.ritardo, rit);
-  if (S.buona && p.t - S.buona.t > F.pausaMs) Object.assign(S, { buona: null, attesa: null, rade: 0, cand: [], quota: null, quote: [] });
+  if (S.buona && p.t - S.buona.t > F.pausaMs) Object.assign(S, { buona: null, attesa: null, rade: 0, cand: [], quota: null, quote: [], dubbi: 0 });
+
+  const va = (a, b) => coerente(a, b, S.senzaVel);
+  // Velocità e rotta del GPS sbagliate non devono fermare il programma: se tre posizioni di fila sono raggiungibili ma
+  // lontane dal punto previsto, e nemmeno in fila tra loro, da lì in poi si controlla solo con la velocità massima.
+  let nota;
+  const dubbio = (a, b) => {
+    if (S.senzaVel || !possibile(a, b) || ++S.dubbi < F.conferme) return;
+    S.senzaVel = true; S.dubbi = 0; nota = 'velocita';
+  };
 
   if (!S.buona) {
     const a = S.attesa;
-    if (a && coerente(a, p) && quotaCoerente(a, p)) {
+    if (a && !va(a, p)) dubbio(a, p); else S.dubbi = 0;
+    if (a && va(a, p) && quotaCoerente(a, p)) {
       S.rade++;
       if (p.t - a.t <= F.confermaMs || S.rade >= F.conferme) {   // un ricevitore lento (una posizione ogni tanto) si accetta alla terza
         Object.assign(S, { buona: p, attesa: null, rade: 0, quota: Number.isFinite(p.altM) ? p : a, quote: [] });
-        return { usa: true, quota: true, stato: 'confermata' };
+        return { usa: true, quota: true, stato: 'confermata', nota };
       }
     } else S.rade = 0;
     S.attesa = p;
-    return { usa: true, quota: true, stato: 'attesa', superata: a };
+    return { usa: true, quota: true, stato: 'attesa', superata: a, nota };
   }
 
   let stato = 'normale';
-  if (coerente(S.buona, p)) S.cand = [];
+  if (!va(S.buona, p)) { const c = S.cand.at(-1); if (!(c && va(c, p))) dubbio(c || S.buona, p); }
+  if (va(S.buona, p)) { S.cand = []; if (!nota) S.dubbi = 0; }
   else {
     const c = S.cand.at(-1);
-    S.cand = c && coerente(c, p) ? [...S.cand, p] : [p];
+    S.cand = c && va(c, p) ? [...S.cand, p] : [p];
     if (S.cand.length < F.conferme) return no('salto');
-    stato = 'spostata'; S.cand = []; S.quota = null; S.quote = [];
+    stato = 'spostata'; S.cand = []; S.dubbi = 0; S.quota = null; S.quote = [];
   }
   S.buona = p;
-  return { usa: true, quota: quotaBuona(S, p), stato };
+  return { usa: true, quota: quotaBuona(S, p), stato, nota };
 }
 // la quota ha la sua storia: può essere sbagliata anche con la posizione giusta
 function quotaBuona(S, p) {

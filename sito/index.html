@@ -222,8 +222,9 @@ footer a{color:var(--muted)}
       <a href="#sicurezza">Sicurezza</a>
       <a href="#dati">Dati</a>
       <a href="#scarica">Installazione</a>
+      <a href="#web">Nel browser</a>
     </nav>
-    <a class="btn btn-primary btn-sm" data-apk href="https://raw.githubusercontent.com/fringuello79/AerIA/apk/AerIA-VFR-prova.apk">Scarica</a>
+    <a class="btn btn-primary btn-sm" data-apk data-testa href="https://raw.githubusercontent.com/fringuello79/AerIA/apk/AerIA-VFR-prova.apk">Scarica</a>
   </div>
   <div class="progress" aria-hidden="true"><i></i></div>
 </header>
@@ -246,15 +247,18 @@ footer a{color:var(--muted)}
     <span class="tag"><i></i><b>In fase di studio</b><span class="hide-sm">&nbsp;·&nbsp;<span data-info>ultima versione</span></span></span>
     <h1><span>Il volo VFR,<br>visto in tre dimensioni.</span></h1>
     <p class="lead">AerIA VFR è il navigatore per VDS, VDS avanzato e PPL. Spazi aerei in vero 3D, regole calcolate
-      in automatico, pianificazione e piano di volo. Tutto nel tablet, anche senza rete.</p>
+      in automatico, pianificazione e piano di volo. Sul tablet Android o nel browser di iPhone, iPad e computer, anche senza rete.</p>
     <div class="cta">
       <a class="btn btn-primary" data-apk href="https://raw.githubusercontent.com/fringuello79/AerIA/apk/AerIA-VFR-prova.apk">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
         Scarica l'APK
       </a>
-      <a class="btn btn-ghost" href="#funzioni">Scopri le funzioni</a>
+      <a class="btn btn-ghost" data-web href="app/">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18"/></svg>
+        Apri nel browser
+      </a>
     </div>
-    <p class="meta">Download gratuito · Android 7.0 o successivo · Italia centrale</p>
+    <p class="meta">Gratuito · App per Android 7.0 o successivo · Nel browser su iPhone, iPad e computer · Italia centrale · <a href="#funzioni">Scopri le funzioni</a></p>
     <p class="avviso"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 2.4 17.5A2 2 0 0 0 4.1 20.5h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg><span><b>Versione di studio.</b> AerIA VFR è in sviluppo e non va considerato uno strumento affidabile: per navigare fai sempre riferimento agli strumenti e alla documentazione ufficiali (AIP, NOTAM, carte aeronautiche, strumenti di bordo).</span></p>
   </div>
 
@@ -435,6 +439,37 @@ footer a{color:var(--muted)}
             Impronta della chiave di firma (SHA-256)
             <code>AD:03:21:85:33:35:F8:67:AF:EF:D0:B4:84:B3:DD:E6:A6:BD:61:DB:69:79:F6:03:BC:5A:7A:F8:86:6B:D3:6C</code>
             <span hidden>Impronta dell'APK di questa versione (SHA-256)<code id="sha-apk"></code></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<svg class="leg" viewBox="0 0 1200 180" aria-hidden="true" data-leg><path class="ombra" d="M 40 24 C 400 24, 800 156, 1160 156"/><path class="r" d="M 40 24 C 400 24, 800 156, 1160 156"/><circle class="wp" cx="40" cy="24" r="7"/><circle class="wp fine" cx="1160" cy="156" r="7"/><g class="aereo"><path transform="rotate(90) scale(1.4)" d="M0-8 1.6-2.5 8 .8V2.8L1.6 1.2 1 5.6 3 7.2V8.6L0 7.7-3 8.6V7.2L-1 5.6-1.6 1.2-8 2.8V.8L-1.6-2.5Z"/></g></svg>
+<section id="web" style="padding-top:48px">
+  <div class="wrap">
+    <div class="dl reveal">
+      <div class="dl-grid">
+        <div>
+          <p class="eyebrow wpt"><b>05</b>Nel browser</p>
+          <h2>Anche su iPhone, iPad e computer.</h2>
+          <p style="color:var(--muted);margin:18px 0 26px">Lo stesso navigatore, senza installare nulla: carta in 3D, spazi aerei, pianificazione e GPS del dispositivo. Aggiunto alla schermata Home si apre a tutto schermo e funziona anche senza rete.</p>
+          <a class="btn btn-primary" data-web href="app/">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18"/></svg>
+            Apri AerIA nel browser
+          </a>
+          <p class="avviso" style="margin:18px 0 0"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 2.4 17.5A2 2 0 0 0 4.1 20.5h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg><span>Anche nel browser AerIA VFR è <b>in fase di studio</b> e non affidabile: si usa solo insieme agli strumenti ufficiali di navigazione, mai al loro posto.</span></p>
+        </div>
+        <div>
+          <ol class="steps">
+            <li><div><b>Apri la pagina</b><span>Su iPhone e iPad con Safari, sul computer con il browser che preferisci.</span></div></li>
+            <li><div><b>Aggiungi alla schermata Home</b><span>Su iPhone e iPad: «Condividi», poi «Aggiungi alla schermata Home». Da lì AerIA si apre come un'app.</span></div></li>
+            <li><div><b>Lascia scaricare carte e dati</b><span>La prima volta, con il Wi-Fi: circa 40 MB. Poi funziona anche senza rete e propone da sola le versioni nuove.</span></div></li>
+          </ol>
+          <div class="hash">
+            Limiti rispetto all'app per Android
+            <span style="display:block;margin-top:6px;color:var(--text);opacity:.85">La posizione arriva solo con AerIA davanti e lo schermo acceso: a schermo spento, o passando a un'altra app, GPS, avvisi e traccia si fermano. Nel browser possono mancare METAR e TAF e non si collegano strumenti esterni.</span>
           </div>
         </div>
       </div>

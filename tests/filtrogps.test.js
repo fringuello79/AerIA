@@ -104,3 +104,27 @@ test('dopo una pausa si ricomincia dalla conferma; ricevitore lento accettato; p
   assert.ok(filtra(L).T.length >= 3);
   assert.equal(filtra(volo(5).map(p => ({ ...p, rete: true }))).T.length, 0);
 });
+
+test('velocità del GPS sbagliata: il programma non resta fermo, e lo annota una volta', () => {
+  const P = volo(30).map(p => ({ ...p, v: 0, rot: NaN }));   // il ricevitore dice «fermo» ma l'aereo avanza
+  const S = nuovoFiltro(), note = []; let usate = 0, ultima = null;
+  for (const p of P) { const g = valuta(S, p, p.t); if (g.usa) { usate++; ultima = p; } if (g.nota) note.push(g.nota); }
+  assert.deepEqual(note, ['velocita']);
+  assert.ok(usate >= 26, String(usate));
+  assert.equal(ultima, P.at(-1));
+  // da lì in poi vale ancora la velocità massima: un salto di 2 km resta fuori
+  assert.equal(valuta(S, { ...P.at(-1), t: P.at(-1).t + 1000, lat: 42.02 }, P.at(-1).t + 1000).motivo, 'salto');
+  // un solo punto fuori posto non fa perdere la fiducia nella velocità
+  const Q = volo(20); Q[10] = { ...Q[10], lat: 42 - 45 / 111195 };
+  const R = nuovoFiltro(); for (const p of Q) valuta(R, p, p.t);
+  assert.equal(R.senzaVel, false);
+});
+
+test('posizioni vecchie consegnate tutte insieme restano fuori, anche se sono tante', () => {
+  const S = nuovoFiltro(), P = volo(40);
+  for (const p of P.slice(0, 10)) valuta(S, p, p.t + 200);
+  const adesso = P[39].t + 200;   // il programma è rimasto fermo 30 s: arrivano insieme le posizioni da 10 a 39
+  const esiti = P.slice(10).map(p => valuta(S, p, adesso));
+  assert.ok(esiti.slice(0, 20).every(g => g.motivo === 'vecchia'), JSON.stringify(esiti.slice(0, 20).map(g => g.motivo || g.stato)));
+  assert.ok(esiti.at(-1).usa);
+});
