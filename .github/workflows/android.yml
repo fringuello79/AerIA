@@ -8,6 +8,7 @@ on:
     # una modifica della sola pagina di presentazione non ricompila l'APK
     paths-ignore:
       - sito/**
+      - sito-app/**
       - .github/workflows/sito.yml
   workflow_dispatch:
   workflow_run:

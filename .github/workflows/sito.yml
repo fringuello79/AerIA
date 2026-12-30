@@ -1,5 +1,6 @@
 # AerIA VFR · © 2026 fringuello79 (Avezzano). Tutti i diritti riservati.
-# Pagina di presentazione (cartella sito/) pubblicata su GitHub Pages a ogni sua modifica su main.
+# Pagina di presentazione (cartella sito/) pubblicata su GitHub Pages a ogni modifica su main.
+# Con la pagina si pubblica la versione web di AerIA (cartella /app/, per iPhone, iPad e computer): vedi sito-app/.
 # Versione, data, peso e novità dell'APK la pagina li legge da sola dai rilasci: a ogni versione nuova non serve ripubblicarla.
 name: Sito
 
@@ -8,8 +9,15 @@ on:
     branches: [main]
     paths:
       - sito/**
+      - sito-app/**
+      - web-prototype/**
+      - tools/sito_app.mjs
       - .github/workflows/sito.yml
   workflow_dispatch:
+  workflow_run:
+    # carte o dati aeronautici nuovi: i push dei workflow non fanno partire altri workflow
+    workflows: ["Pacchetto dati", "Accetta i dati aeronautici"]
+    types: [completed]
 
 permissions:
   contents: read
@@ -22,6 +30,7 @@ concurrency:
 
 jobs:
   pubblica:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -31,8 +40,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Prove della pagina
-        run: node --test tests/sito.test.js
+      - name: Prove della pagina e della versione web
+        run: node --test tests/sito.test.js tests/sitoapp.test.js
+      - name: Pacchetto Italia centrale (ramo «pacchetti»)
+        run: |
+          git fetch --depth 1 origin +pacchetti
+          git archive FETCH_HEAD terrain region.json basemap.json $(git ls-tree --name-only FETCH_HEAD centri.json) | tar -x -C web-prototype/data/centro
+      - name: Versione web
+        run: node tools/sito_app.mjs sito/app
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

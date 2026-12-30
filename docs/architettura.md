@@ -75,6 +75,7 @@ Dati inclusi nell'app: `web-prototype/data/marsica/` (ripiego), `web-prototype/d
 | Prove dell'interfaccia in Chrome (Playwright) | `tools/shot.py`, `tools/shot_centro.py`, `tools/shot_tocchi.py`, `tools/shot_telefono.py`, `tools/shot*.py` (una per versione) |
 | Banco di prova degli avvisi, prestazioni | `tools/banco_avvisi.py`, `tools/prestazioni.py` |
 | Dati di prova, radar per le prove, fonti NOTAM | `tools/make_test_data.py`, `tools/make_radar_fixture.py`, `tools/prova_notam.py` |
+| Versione web (iPhone, iPad, computer) per GitHub Pages, sua prova in Chrome | `tools/sito_app.mjs`, `tools/shot_web.py` |
 | Icona e immagini di avvio | `tools/make_icon.py` |
 | Impatto di una modifica e controllo di questa mappa | `tools/impatto.mjs` |
 
@@ -85,4 +86,9 @@ Dati inclusi nell'app: `web-prototype/data/marsica/` (ripiego), `web-prototype/d
   (pacchetti di dati), `accetta-dati.yml`, `prova-notam.yml`, `prove.yml` (prove su ogni ramo), `sito.yml` (pagina di presentazione su GitHub Pages).
 - `sito/`: pagina di presentazione con il download dell'APK: `sito/index.html`, `sito/sito.js` (legge l'ultimo
   rilascio), immagini in sito/img (schermate dell'app e rilievo della Marsica); prova: `tests/sito.test.js`.
+- `sito-app/`: ciò che si aggiunge all'app per la versione web, pubblicata sotto app (`sito.yml` la prepara con `tools/sito_app.mjs`):
+  `sito-app/web.js` (schermata Home, avvisi, versioni nuove), `sito-app/sw.js` (uso senza rete, file controllati con
+  l'impronta), `sito-app/manifest.webmanifest`, `sito-app/icona-home.png`; prove: `tests/sitoapp.test.js` e, in Chrome,
+  `tools/shot_web.py`. Limiti rispetto ad Android: GPS e avvisi fermi a schermo spento, METAR/TAF non raggiungibili,
+  niente GPS via Wi-Fi né Bluetooth su iPhone.
 - `docs/`: documenti di progetto; il piano di lavoro è `docs/roadmap.md`, la procedura di rilascio `docs/rilasci.md`.

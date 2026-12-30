@@ -1,0 +1,13 @@
+{
+  "name": "AerIA VFR",
+  "short_name": "AerIA VFR",
+  "description": "Navigatore VFR in fase di studio: non è uno strumento affidabile, valgono gli strumenti ufficiali.",
+  "lang": "it",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1d2833",
+  "theme_color": "#1d2833",
+  "icons": [{ "src": "./icona.png", "sizes": "MISURA", "type": "image/png" }]
+}
