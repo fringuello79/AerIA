@@ -41,6 +41,7 @@ questa mappa citi ogni file.
 | Radio, frequenza giusta di un campo e chi chiamare adesso, proposta del QNH | `web-prototype/src/radio.js`, `web-prototype/src/radioora.js` |
 | Rotte salvate, rotta al contrario, ripresa dopo una chiusura | `web-prototype/src/rotte.js` |
 | GPS: diagnosi, traccia, prova del tablet | `web-prototype/src/gpsdiag.js`, `web-prototype/src/gpstraccia.js`, `web-prototype/src/gpsprova.js` |
+| Controllo delle posizioni e della quota; traccia salvata, GPX a tratti, registro del GPS | `web-prototype/src/filtrogps.js`, `web-prototype/src/tracciagpx.js` |
 | Strumenti esterni, traffico FLARM/ADS-B | `web-prototype/src/devices.js`, `web-prototype/src/traffic.js` |
 | Liste di controllo (`checklists-acm.js` è generato: non modificarlo a mano) | `web-prototype/src/checklist.js`, `web-prototype/src/checklists-acm.js`, `web-prototype/src/checklists-note.js` |
 | Dopo il volo: revisione, diario | `web-prototype/src/debrief.js`, `web-prototype/src/diario.js` |
@@ -72,7 +73,7 @@ Dati inclusi nell'app: `web-prototype/data/marsica/` (ripiego), `web-prototype/d
 | Controllo e accettazione dei dati nuovi, versione di soli dati | `tools/confronta_dati.py`, `tools/accetta_dati.py`, `tools/versione_dati.mjs` |
 | Liste di controllo dai file Word dell'aeroclub | `tools/make_checklists.py` |
 | Rilascio (etichette e pagina, da GitHub Actions) | `tools/rilascio.mjs` |
-| Prove dell'interfaccia in Chrome (Playwright) | `tools/shot.py`, `tools/shot_centro.py`, `tools/shot_tocchi.py`, `tools/shot_telefono.py`, `tools/shot*.py` (una per versione) |
+| Prove dell'interfaccia in Chrome (Playwright) | `tools/shot.py`, `tools/shot_centro.py`, `tools/shot_tocchi.py`, `tools/shot_telefono.py`, `tools/shot_traccia.py`, `tools/shot*.py` (una per versione) |
 | Banco di prova degli avvisi, prestazioni | `tools/banco_avvisi.py`, `tools/prestazioni.py` |
 | Dati di prova, radar per le prove, fonti NOTAM | `tools/make_test_data.py`, `tools/make_radar_fixture.py`, `tools/prova_notam.py` |
 | Versione web (iPhone, iPad, computer) per GitHub Pages, sua prova in Chrome | `tools/sito_app.mjs`, `tools/shot_web.py` |

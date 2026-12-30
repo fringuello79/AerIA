@@ -8,6 +8,7 @@
 // satelliti prima e durante, se l'app era in primo piano e lo stato termico; qui la si spiega al pilota.
 
 export const TRACK_MIN_S = 5, TRACK_MIN_M = 100;   // stessa regola della traccia in app.js: un punto ogni 5 s o 100 m
+export const PREC_MAX_M = 100;                      // oltre 100 m di incertezza la posizione non entra nella traccia
 export const SAT_MIN = 4;                           // sotto 4 satelliti usati il GPS non calcola una posizione 3D
 export const THERMAL_SEVERE = 3;                    // PowerManager: 3 = SEVERE, il sistema rallenta per il calore
 
@@ -29,6 +30,7 @@ export function backlogPoints(last, rows, altFt = () => NaN) {
     if (!Array.isArray(r) || r.length < 3) continue;
     const [t, lat, lon, alt] = r;
     if (!Number.isFinite(t) || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
+    if (Number.isFinite(r[4]) && r[4] > PREC_MAX_M) continue;   // imprecisa: come nel controllo dal vivo (0.30.1)
     if (prev && t <= prev.t) continue;
     const p = { lon, lat, t };
     if (prev && t - prev.t < TRACK_MIN_S * 1000 && distM(prev, p) < TRACK_MIN_M) continue;

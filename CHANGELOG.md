@@ -8,7 +8,31 @@ Ogni versione indica il commit da cui è stata creata. Il repository pubblico `f
 0.20.0 (8/11/2026) da un solo commit: le versioni precedenti restano descritte qui, senza commit né pagina di rilascio. Il workflow «App Android» crea in automatico l'etichetta
 (tag) `vX.Y.Z` su quel commit e, per la versione più recente, la pagina di rilascio su GitHub con l'APK.
 
-## [0.30.0] - 2026-12-26
+## [0.30.1] - 2026-12-30
+
+Quota corretta su iPhone e iPad, posizioni controllate prima di usarle, traccia che non si perde.
+
+### Corretto
+- **Quota su iPhone e iPad** (versione web): era circa 50 m (160 ft) più bassa del vero, perché questi apparecchi danno
+  già la quota sul mare e il programma toglieva di nuovo l'ondulazione del geoide. Su Android era giusta e non cambia.
+- **Posizioni sbagliate all'avvio e dopo una pausa del GPS**: una posizione vecchia, imprecisa o con un salto impossibile
+  non si usa più per la carta, gli avvisi e la traccia. Se le successive confermano il salto, si accetta. Nessun dato
+  viene smussato o corretto.
+- **Traccia persa riaprendo l'app**: la traccia nuova cancellava quella salvata. Ora ogni punto si salva subito e
+  riaprendo entro 3 ore la traccia continua.
+- **Punti senza quota**: nel GPX comparivano a quota zero o con la quota del suolo. Ora restano senza quota.
+- Tornando ad AerIA da un'altra app, sul web il GPS riparte subito e il programma dice per quanto è mancato.
+
+### Aggiunto
+- **GPX a tratti**: dopo un'interruzione oltre 15 secondi si apre un nuovo tratto, senza linee inventate. Ogni punto porta
+  anche velocità, rotta e precisione.
+- **Registro del GPS** (Impostazioni → Diagnosi): file con GPS perso e ripreso, app in secondo piano, posizioni scartate
+  e motivo.
+
+### Prove
+- Traccia vera ripetuta nei test (`filtrogps.js`, `tracciagpx.js`) e in Chrome (`tools/shot_traccia.py`).
+
+## [0.30.0] - 2026-12-26 · commit b0dd2ccaaa3a0506e9dd83213f249182d1eacedc
 
 Volo a portata di dito: comandi che rispondono con un tocco su ogni schermo, radio e QNH nella barra, automatismi, rotte
 salvate e ripresa del volo se l'app si chiude. Corretti il pulsante Emergenza sui telefoni e le frequenze dei campi.

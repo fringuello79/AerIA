@@ -88,9 +88,10 @@ async def main():
         await pg.evaluate(f"{A}.setView('fly')"); await pg.wait_for_timeout(400)
         check("prima volta: il GPS non parte senza che lo chieda il pilota", not await pg.evaluate(f"{A}.state.fly.active"))
         await pg.tap("#gpsBtn"); await pg.wait_for_timeout(300)
-        t0 = "Date.now() - 15000"
+        # posizioni ogni 5 s: avanza anche l'ora del dispositivo, altrimenti sarebbero posizioni vecchie
+        await pg.evaluate("window.__ora = Date.now")
         for k in range(4):
-            await pg.evaluate(f"__fix({{ lat: 42.0517 + {k} * 0.002, lon: 13.5578 - {k} * 0.0025, alt: 1100, tempo: {t0} + {k} * 5000 }})"); await pg.wait_for_timeout(250)
+            await pg.evaluate(f"Date.now = () => __ora() + {(k - 3) * 5000}; __fix({{ lat: 42.0517 + {k} * 0.002, lon: 13.5578 - {k} * 0.0025, alt: 1100 }})"); await pg.wait_for_timeout(250)
         check("decollo riconosciuto, rotta tra le recenti", await pg.evaluate(f"{A}.state.fly.ph.phase === 'volo' && {A}.state.rotte.length === 1"))
         await pg.evaluate("window.__giro = setInterval(() => __fix({}), 1000); __fix({})"); await pg.wait_for_timeout(1300)
         v = await pg.evaluate("[...document.querySelectorAll('.flybar .btn')].filter(b => b.offsetWidth).map(b => b.id)")

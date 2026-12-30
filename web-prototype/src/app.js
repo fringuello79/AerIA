@@ -51,6 +51,8 @@ import { UPDATE_CHANNELS, pickUpdate, shouldCheck, compareVersions } from './upd
 import { ACM_CHECKLISTS } from './checklists-acm.js';
 import { noteFor } from './checklists-note.js';
 import { backlogPoints, mergeTrack, gapSummary } from './gpstraccia.js';
+import { nuovoFiltro, valuta, quotaGiaSulMare, quotaMareM, MOTIVI } from './filtrogps.js';
+import { leggiTraccia, tracciaDaRiprendere, salvaTraccia, gpxTraccia, annota, csvRegistro, LS_REGISTRO } from './tracciagpx.js';
 import { decodeCentri, congestedMinFt, legCongested, SERA_RADIUS_M } from './centri.js';
 import { forecastGrid, forecastUrl, parseOpenMeteo, fromCompact, columnAt, windAtAlt, windComponents, forecastWarnings, nearestPoint, windAtPoint } from './forecast.js';
 
@@ -2440,10 +2442,25 @@ function followCamera() {
   if (!f.camGoal || f.camGoal.pos.distanceTo(camPos) > 30 * K) { controls.target.copy(target); cam().position.copy(camPos); }
   f.camGoal = { pos: camPos, target };
 }
+// Quota sul livello del mare in metri dalla posizione del browser o del modulo nativo; NaN se manca o non è valida
+const APPLE = quotaGiaSulMare(navigator.userAgent);
+function quotaWeb(c, nativo) {
+  if (!Number.isFinite(c.altitude) || (!nativo && APPLE && Number.isFinite(c.altitudeAccuracy) && c.altitudeAccuracy <= 0)) return NaN;
+  return quotaMareM(c.altitude, geoidN(state.geoid, c.longitude, c.latitude), !nativo && APPLE);
+}
+// Registro del GPS (tracciagpx.js): eventi e posizioni scartate, salvato nel dispositivo; si esporta da «Diagnosi»
+const registro = { R: lsJSON(LS_REGISTRO, []).filter(e => e && Number.isFinite(e.t)), t: 0 };
+function salvaRegistro() { registro.t = Date.now(); try { localStorage.setItem(LS_REGISTRO, JSON.stringify(registro.R)); } catch { /* memoria piena: lo dice già la traccia */ } }
+function regGps(tipo, extra = {}) {
+  annota(registro.R, { t: Date.now(), tipo, ...extra });
+  if ((tipo !== 'scarto' && tipo !== 'quota') || Date.now() - registro.t > 5000) salvaRegistro();
+}
 // Posizione dal ricevitore GPS nativo (PosizionePlugin.java, dalla 0.23.1): satelliti, permessi, presenza del GPS
 const nativePos = () => (globalThis.Capacitor?.isNativePlatform?.() && globalThis.Capacitor?.Plugins?.Posizione) || null;
 function stopFly() {
   const f = state.fly;
+  if (f.active && f.source === 'gps') regGps('fermo');
+  f.filtro = nuovoFiltro(); f.inAttesa = null; f.daSegnare = []; f.scarto = null;
   if (f.watch !== null) navigator.geolocation?.clearWatch(f.watch);
   if (f.native) {
     const n = f.native, np = nativePos(), lungo = Date.now() - (f.watchAt || Date.now()) > 180000; f.native = null;
@@ -2498,19 +2515,32 @@ function startGps() {
   if (!('geolocation' in navigator)) { showFlyMsg('Questo dispositivo non offre il GPS al programma.'); return; }
   f.active = true; f.source = 'gps'; f.spoken.clear(); f.voiceMem = new Map(); f.sessionT = Date.now(); keepAwake(true); f.nFix = 0; f.fonte = ''; f.gpsAltFt = NaN; f.gpsAltAcc = NaN; f.lastCb = Date.now(); f.gcal = newGroundCal(); syncNotams();
   $('gpsLbl').textContent = 'Ferma GPS'; $('gpsBtn').classList.remove('primary'); state.gpsFermato = false; flyBarUi();
+  f.filtro = nuovoFiltro(); f.inAttesa = null; f.daSegnare = []; f.scarto = null; regGps('avvio');
   const onFix = p => {
-    const c = p.coords, pos = { lon: c.longitude, lat: c.latitude };
+    // controllo della posizione (filtrogps.js, 0.30.1): si usa com'è o si scarta, e lo scarto va nel registro
+    const c = { latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy, altitude: p.coords.altitude,
+      altitudeAccuracy: p.coords.altitudeAccuracy, speed: p.coords.speed, heading: p.coords.heading };
+    const pos = { lon: c.longitude, lat: c.latitude }, num = v => (Number.isFinite(v) ? v : NaN);
+    const altM = quotaWeb(c, !!f.native);
+    const grezza = { t: p.timestamp, lat: c.latitude, lon: c.longitude, altM, prec: num(c.accuracy), precAlt: num(c.altitudeAccuracy), v: num(c.speed), rot: num(c.heading), rete: soloRete(p.fonte) };
+    const g = valuta(f.filtro, grezza, Date.now());
+    f.lastCb = Date.now();
+    if (!g.usa) { f.scarto = { motivo: g.motivo, t: Date.now(), prec: c.accuracy }; regGps('scarto', { motivo: g.motivo, p: grezza }); return; }
+    if (g.superata) regGps('scarto', { motivo: 'non-confermata', p: g.superata });
+    if (g.stato === 'spostata') regGps('spostata', { p: grezza });
+    if (!g.quota && Number.isFinite(altM)) { regGps('quota', { motivo: 'quota', p: grezza }); c.altitude = null; }
+    f.scarto = null;
     // rotta e velocità dal GPS; se mancano, si calcolano dai due ultimi punti
     if (f.last && (!Number.isFinite(c.speed) || !Number.isFinite(c.heading))) {
       const dt = (p.timestamp - f.last.t) / 1000, d = distM(f.last.pos, pos);
       const v = velocitaDaPunti({ distM: d, dtS: dt, fonte: p.fonte || 'gps', precM: c.accuracy, precPrimaM: f.gpsAcc });
       if (v !== null) { f.gsKt = v / KT; if (v > 0) f.trk = bearingDeg(f.last.pos, pos); }
     } else if (Number.isFinite(c.speed)) { f.gsKt = c.speed / KT; if (Number.isFinite(c.heading)) f.trk = c.heading; }
-    // La Geolocation API e Android danno la quota sull'ellissoide WGS84: si toglie l'ondulazione del geoide (EGM96).
-    if (Number.isFinite(c.altitude)) {
-      const N = geoidN(state.geoid, pos.lon, pos.lat);
-      f.gpsAltFt = (c.altitude - (Number.isFinite(N) ? N : 0)) * FT;
-      f.gpsAltOk = Number.isFinite(N);
+    // Un solo riferimento, il livello del mare: Android dà la quota sull'ellissoide WGS84 e si toglie l'ondulazione del
+    // geoide (EGM96); gli apparecchi Apple la danno già sul mare (quotaWeb).
+    if (Number.isFinite(c.altitude) && Number.isFinite(altM)) {
+      f.gpsAltFt = altM * FT;
+      f.gpsAltOk = (!f.native && APPLE) || Number.isFinite(geoidN(state.geoid, pos.lon, pos.lat));
       f.gpsAltAcc = Number.isFinite(c.altitudeAccuracy) ? c.altitudeAccuracy * FT : NaN; f.gpsAltT = Date.now();
     } else if (!quotaAncoraBuona(f.gpsAltT, Date.now())) { f.gpsAltFt = NaN; f.gpsAltAcc = NaN; }   // mai una quota vecchia con una posizione nuova
     f.pos = pos; f.last = { pos, t: p.timestamp }; f.fixT = p.timestamp; f.fixWall = Date.now(); f.gpsErr = 0; f.nFix = (f.nFix || 0) + 1; f.lastCb = Date.now(); f.fonte = p.fonte || 'gps';
@@ -2518,6 +2548,13 @@ function startGps() {
     if (Number.isFinite(p.timestamp) && p.timestamp > 1.6e12) f.clockSkewS = (Date.now() - p.timestamp) / 1000;
     if (!state.gpsOk) { state.gpsOk = true; try { localStorage.setItem(LS_GPSOK, '1'); } catch { /* memoria piena */ } }
     applyAltitude();
+    // per la traccia: la prima posizione dopo l'avvio o una pausa aspetta la conferma della seconda
+    if (g.stato !== 'rete') {
+      const punto = puntoTraccia(p.timestamp, 'gps', c);
+      if (g.stato === 'spostata') punto.nuovo = true;
+      if (g.stato === 'attesa') f.inAttesa = punto;
+      else { f.daSegnare.push(...(g.stato === 'confermata' && f.inAttesa ? [f.inAttesa, punto] : [punto])); f.inAttesa = null; }
+    }
     flyTick();
   };
   // Errori: solo il permesso negato ferma il GPS. Per «posizione non disponibile» e «timeout» la sorveglianza continua
@@ -2587,7 +2624,7 @@ function watchdogTick() {
       if (f.source !== 'ext' || Date.now() - (state.ext.seen.gps || 0) < 3000) return;
       const c = p.coords; f.pos = { lon: c.longitude, lat: c.latitude }; f.fixWall = Date.now(); f.fixT = p.timestamp; f.extFallback = true;
       if (Number.isFinite(c.speed)) f.gsKt = c.speed / KT; if (Number.isFinite(c.heading)) f.trk = c.heading;
-      if (Number.isFinite(c.altitude)) { const N = geoidN(state.geoid, c.longitude, c.latitude); f.gpsAltFt = (c.altitude - (Number.isFinite(N) ? N : 0)) * FT; f.gpsAltAcc = Number.isFinite(c.altitudeAccuracy) ? c.altitudeAccuracy * FT : NaN; f.gpsAltT = Date.now(); }
+      if (Number.isFinite(quotaWeb(c, false))) { f.gpsAltFt = quotaWeb(c, false) * FT; f.gpsAltAcc = Number.isFinite(c.altitudeAccuracy) ? c.altitudeAccuracy * FT : NaN; f.gpsAltT = Date.now(); }
       else if (!quotaAncoraBuona(f.gpsAltT, Date.now())) { f.gpsAltFt = NaN; f.gpsAltAcc = NaN; }
       applyAltitude(); flyTick();
     }, () => {}, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
@@ -2601,6 +2638,8 @@ function watchdogTick() {
   if (f.native && Date.now() - (f.native.stAt || 0) > 5000) { const n = f.native; n.stAt = Date.now(); nativePos()?.stato().then(st => { if (f.native === n) n.st = st; }).catch(() => {}); }
   if (lost !== !!f.lost) {
     f.lost = lost;
+    if (lost) f.persoDa = Date.now() - age * 1000;
+    if (f.nFix) regGps(lost ? 'perso' : 'ripreso', lost ? {} : { durataS: (Date.now() - (f.persoDa || Date.now())) / 1000 });
     $('vtape').classList.toggle('lost', lost);   // posizione persa: numeri vecchi, meglio non mostrarli
     // la voce dice «persa» solo se una posizione c'era (prima della prima posizione è attesa, non perdita)
     if (f.nFix) logFlight([{ t: Date.now(), kind: 'gps', lvl: lost ? 'crit' : 'info', text: lost ? 'Posizione GPS persa' : 'Posizione GPS di nuovo disponibile' }]);
@@ -2617,7 +2656,7 @@ function watchdogTick() {
     if (performance.now() < (f.lostAckUntil || 0)) big.style.display = 'none';
     else {
       const dg = gpsDiag(), first = f.source === 'gps' && !f.nFix;
-      const head = dg && dg.lvl !== 'ok' ? (first ? `Nessuna posizione: ${dg.short}` : `Posizione persa: ${dg.short}`) : first ? 'In attesa della prima posizione GPS' : `Posizione non aggiornata da ${Math.round(age)} s: avvisi sospesi`;
+      const head = dg && dg.lvl !== 'ok' ? (first ? `Nessuna posizione: ${dg.short}` : `Posizione persa: ${dg.short}`) : f.scarto && Date.now() - f.scarto.t < 5000 ? `Posizioni scartate: ${MOTIVI[f.scarto.motivo]}${f.scarto.motivo === 'imprecisa' ? ` (±${Math.round(f.scarto.prec)} m)` : ''}` : first ? 'In attesa della prima posizione GPS' : `Posizione non aggiornata da ${Math.round(age)} s: avvisi sospesi`;
       big.style.display = 'block'; big.dataset.key = ''; big.innerHTML = `${esc(head)}<small>Tocca il semaforo in alto per i dettagli · tocca qui per nascondere 1 minuto</small>`;
     }
     if (planeObj.q) { planeObj.q.visible = !planeObj.q.visible; dirty = true; }   // «?» lampeggiante sull'aereo
@@ -4839,33 +4878,63 @@ async function recoverBacklog() {
   const toFt = (lon, lat, altM) => { if (!Number.isFinite(altM)) return NaN; const N = geoidN(state.geoid, lon, lat); return (altM - (Number.isFinite(N) ? N : 0)) * FT; };
   const pts = backlogPoints(state.track.at(-1), res?.fix, toFt);
   if (!pts.length) return;
-  state.track = mergeTrack(state.track, pts);
+  state.track = mergeTrack(state.track, pts); regGps('recuperati', { nota: `${pts.length} punti` });
   f.recovered = (f.recovered || 0) + pts.length;
-  try { localStorage.setItem('airplanning.traccia', JSON.stringify(state.track.slice(-20000))); } catch { storageFull('La traccia del volo'); }
+  salvaPunti(true);
   if (state.showTrail) buildTrail();
   dirty = true;
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) recoverBacklog(); });
-// traccia del volo: un punto ogni 5 s o 100 m, salvata anche nel dispositivo (ultimo volo)
-function recordTrack(now = Date.now()) {
-  const f = state.fly, last = state.track.at(-1);
-  if (!f.pos) return;
-  if (last && now - last.t < 5000 && distM(last, f.pos) < 100) return;
-  state.track.push({ lon: f.pos.lon, lat: f.pos.lat, altFt: Math.round(f.altFt), t: now, src: f.source });
-  if (state.track.length % 12 === 0) try { localStorage.setItem('airplanning.traccia', JSON.stringify(state.track.slice(-20000))); } catch { storageFull('La traccia del volo'); }
+// Fuori vista la pagina web viene sospesa (iPhone) e il GPS si ferma: al ritorno si riavvia subito la richiesta e si dice
+// per quanto è mancata la posizione. Nell'app Android il servizio «GPS attivo» continua e i punti si recuperano.
+let nascostaDa = 0;
+document.addEventListener('visibilitychange', () => {
+  const f = state.fly, gps = f.active && f.source === 'gps';
+  if (document.hidden) { nascostaDa = Date.now(); if (gps) regGps('secondo'); if (state.track.length) salvaPunti(true); salvaRegistro(); return; }
+  if (gps && nascostaDa) {
+    const s = (Date.now() - nascostaDa) / 1000;
+    regGps('primo', { durataS: s });
+    if (!f.native && f.watchCb && fixAgeS() > 3) {
+      navigator.geolocation.clearWatch(f.watch);
+      f.watch = navigator.geolocation.watchPosition(...f.watchCb, f.watchOpts); f.watchAt = Date.now(); f.lastCb = Date.now();
+      toast(`AerIA è rimasta ferma ${s < 90 ? `${Math.round(s)} s` : `${Math.round(s / 60)} min`}: in quel tempo niente GPS, avvisi e traccia.`, 7000);
+    }
+  }
+  nascostaDa = 0;
+  recoverBacklog();
+});
+// traccia del volo: un punto ogni 5 s o 100 m, salvato subito nel dispositivo (tracciagpx.js)
+const salvata = { base: NaN };
+function salvaPunti(tutto = false) { try { salvaTraccia(localStorage, salvata, state.track, tutto); } catch { storageFull('La traccia del volo'); } }
+state.track = tracciaDaRiprendere(leggiTraccia(localStorage), Date.now());
+if (state.track.length) regGps('ripresa', { nota: `${state.track.length} punti` });
+addEventListener('pagehide', () => { if (state.track.length) salvaPunti(true); salvaRegistro(); });
+// quota assente: il punto resta senza quota, mai con quella del suolo
+function puntoTraccia(t, src, c = {}) {
+  const f = state.fly, p = { lon: f.pos.lon, lat: f.pos.lat, altFt: f.noAlt ? null : Math.round(f.altFt), t, src };
+  for (const [k, v] of [['v', c.speed], ['rot', c.heading], ['prec', c.accuracy], ['precAlt', c.altitudeAccuracy]]) if (Number.isFinite(v)) p[k] = Math.round(v * 10) / 10;
+  return p;
 }
-function trackGpx(track) {
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="AerIA VFR ${VERSION}" xmlns="http://www.topografix.com/GPX/1/1">\n<metadata><author><name>${AUTHOR}</name></author></metadata>\n<trk><name>Volo ${new Date(track[0].t).toISOString().slice(0, 16).replace('T', ' ')} UTC</name><trkseg>\n`
-    + track.map(p => `<trkpt lat="${p.lat.toFixed(6)}" lon="${p.lon.toFixed(6)}"><ele>${(p.altFt / FT).toFixed(1)}</ele><time>${new Date(p.t).toISOString()}</time></trkpt>`).join('\n') + '\n</trkseg></trk>\n</gpx>\n';
+function recordTrack(now = Date.now()) {
+  const f = state.fly;
+  if (!f.pos) return;
+  // dal GPS del dispositivo solo le posizioni passate dal controllo, con l'ora del GPS
+  const nuovi = f.source === 'gps' ? (f.daSegnare || []).splice(0) : [puntoTraccia(now, f.source, { speed: f.gsKt * KT, heading: f.trk, accuracy: f.gpsAcc })];
+  let n = 0;
+  for (const p of nuovi) {
+    const last = state.track.at(-1);
+    if (last && !p.nuovo && p.t - last.t < 5000 && distM(last, p) < 100) continue;
+    state.track.push(p); n++;
+  }
+  if (n) salvaPunti();
 }
 const trailUi = () => { $('trailBtn').title = `Scia dell'aereo ${state.showTrail ? 'accesa: tocca per spegnerla' : 'spenta: tocca per accenderla'}`; $('trailBtn').setAttribute('aria-pressed', String(!!state.showTrail)); $('trailBtn').classList.toggle('on', !!state.showTrail); };
 $('trailBtn').addEventListener('click', () => { state.showTrail = !state.showTrail; savePrefs(); trailUi(); buildTrail(); dirty = true; });
 trailUi();
 $('trackBtn').addEventListener('click', () => {
   let tr = state.track;
-  if (!tr.length) tr = lsJSON('airplanning.traccia', []);
+  if (!tr.length) tr = leggiTraccia(localStorage);
   if (!tr.length) { showFlyMsg('Nessuna traccia registrata: la traccia si registra quando il GPS, lo strumento esterno o la simulazione sono attivi.'); return; }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([trackGpx(tr)], { type: 'application/gpx+xml' }));
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([gpxTraccia(tr, { versione: VERSION, autore: AUTHOR })], { type: 'application/gpx+xml' }));
   a.download = `traccia-${localDate(tr[0].t)}.gpx`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 });
 
@@ -5224,6 +5293,11 @@ $('diagBtn').addEventListener('click', async () => {
   try { out.value = await diagReport(); } catch (e) { out.value = `Rapporto non riuscito: ${e.message}`; }
   $('diagCopy').disabled = false;
 });
+$('regGpsBtn').addEventListener('click', () => {
+  if (!registro.R.length) { toast('Registro vuoto: si riempie usando il GPS in «Volo».'); return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csvRegistro(registro.R, VERSION, navigator.userAgent)], { type: 'text/csv' }));
+  a.download = `registro-gps-${localDate(Date.now())}.csv`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+});
 $('diagCopy').addEventListener('click', async () => {
   const out = $('diagOut');
   try { await navigator.clipboard.writeText(out.value); $('diagCopy').textContent = 'Copiato'; }
@@ -5386,8 +5460,7 @@ function openEmergencyChecklist() {
 
 // ---------------------------------------------------------------- rivedere il volo (dopo l'atterraggio)
 function lastTrack() {
-  if (state.track.length) return state.track;
-  return lsJSON('airplanning.traccia', []);
+  return state.track.length ? state.track : leggiTraccia(localStorage);
 }
 function startReview() {
   const tr = lastTrack();

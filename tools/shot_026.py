@@ -145,7 +145,7 @@ async def main():
         check("voce: «NOTAM, zona temporanea, tra …» senza il codice", said and said[0].startswith("NOTAM, zona temporanea, tra ") and not any("X99" in v or "/26" in v for v in voce), voce[:3])
         check("sullo schermo il codice resta", "NOTAM X9901/26 zona temporanea" in await pg.inner_text("#warnings"))
         # memoria piena: la traccia non si salva → un solo avviso
-        await pg.evaluate("(() => { const o = Storage.prototype.setItem; window.__tent = 0; Storage.prototype.setItem = function (k, v) { if (k === 'airplanning.traccia') { window.__tent++; throw new DOMException('pieno', 'QuotaExceededError'); } return o.call(this, k, v); }; })()")
+        await pg.evaluate("(() => { const o = Storage.prototype.setItem; window.__tent = 0; Storage.prototype.setItem = function (k, v) { if (k.startsWith('airplanning.traccia')) { window.__tent++; throw new DOMException('pieno', 'QuotaExceededError'); } return o.call(this, k, v); }; })()")
         await pg.evaluate("window.__toasts = []; new MutationObserver(() => { const t = document.querySelector('#toast').textContent; if (t && window.__toasts.at(-1) !== t) window.__toasts.push(t); }).observe(document.querySelector('#toast'), { childList: true, characterData: true, subtree: true })")
         for k in range(8, 40):
             await pg.evaluate(f"{A}.fix({{ lon: {13.27 + (k - 7) * 0.004}, lat: 42.05, altFt: 5000, gsKt: 95, trk: 90, t: {T0 + k * 6000} }})")

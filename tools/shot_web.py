@@ -61,6 +61,8 @@ async def main():
         await pg.wait_for_timeout(4000); await foto(pg, "3-senza-rete")
         ok("niente scorrimento orizzontale", await pg.evaluate("document.documentElement.scrollWidth <= innerWidth"))
         await pg.evaluate("document.querySelector('#gpsBtn').click()")
+        # la posizione finta di Chrome porta l'ora in cui è stata impostata: se ne dà una fresca
+        await cx.set_geolocation({"latitude": 42.05, "longitude": 13.52, "accuracy": 8})
         await pg.wait_for_function("window.__airplanning.state.fly.pos", timeout=30000)
         pos = await pg.evaluate("window.__airplanning.state.fly.pos"); ok("GPS del dispositivo", abs(pos["lat"] - 42.05) < 1e-6)
         ok("in volo avvisa dello schermo spento", "schermo spento" in await pg.inner_text("#webmsg"))
