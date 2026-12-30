@@ -8,7 +8,7 @@ Ogni versione indica il commit da cui è stata creata. Il repository pubblico `f
 0.20.0 (8/11/2026) da un solo commit: le versioni precedenti restano descritte qui, senza commit né pagina di rilascio. Il workflow «App Android» crea in automatico l'etichetta
 (tag) `vX.Y.Z` su quel commit e, per la versione più recente, la pagina di rilascio su GitHub con l'APK.
 
-## [0.30.1] - 2026-12-30
+## [0.30.1] - 2026-12-31
 
 Quota corretta su iPhone e iPad, posizioni controllate prima di usarle, traccia che non si perde.
 
