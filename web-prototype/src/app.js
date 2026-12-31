@@ -42,6 +42,7 @@ import { descentGuide, descentCues } from './descent.js';
 import { gpsDiagnosis, velocitaDaPunti, quotaAncoraBuona, soloRete, dispositivo } from './gpsdiag.js';
 import { newPassages, passStep, passTable, passWarnings } from './passaggi.js';
 import { freqCampo, chiChiamare, propostaQnh } from './radioora.js';
+import { creaGuida } from './guidataui.js';
 import { aggiungiRotta, pulisciElenco, pulisciRotta, invertiRotta, nomeRotta, daRiprendere } from './rotte.js';
 import { PROPOSTE, statoScadenza, riepilogoScadenze, pulisciScadenze } from './scadenze.js';
 import { gpsTestVerdict, gpsTestCompare, PROVA_S } from './gpsprova.js';
@@ -59,6 +60,7 @@ import { forecastGrid, forecastUrl, parseOpenMeteo, fromCompact, columnAt, windA
 
 // ---------------------------------------------------------------- stato
 const terrain = new Terrain();
+let guida = null, guidaProva = null;   // { route, cruise, pilot, date, demo }: ciò che c'era prima della rotta di prova (pianificazione guidata)
 const state = {
   airspaces: [], airSource: '', airDemo: true, attribution: [],
   proj: null, area: null,
@@ -1671,7 +1673,7 @@ function renderWaypoints() {
     const m = last || R.length < 2 ? null : nodeMin(i);
     const li = last ? null : legInfo(i);
     return `<div class="wp${end ? ' end' : ''}"><span class="no">${i + 1}</span><input aria-label="Nome del punto ${i + 1}" data-wp="${i}" value="${esc(p.name || `P${i + 1}`)}">${alt}<button class="x" type="button" data-del="${i}" aria-label="Togli il punto ${i + 1}">${ic('close')}</button>
-      <div class="meta">${i === 0 && R.length > 1 ? `${onGround ? `a terra ${gIn}<span class="u">ft</span> · ` : ''}<label class="air"><input type="checkbox" data-air ${p.airborne ? 'checked' : ''}> già in volo</label> · ` : ''}${last && R.length > 1 ? 'arrivo a terra (quota a destra) · ' : ''}${i > 0 && !last ? `<label class="air"><input type="checkbox" data-land="${i}" ${p.land ? 'checked' : ''}> atterro qui</label>${p.land ? ` · sosta <input class="alt gnd" aria-label="Minuti di sosta a ${esc(p.name || `P${i + 1}`)}" data-stop="${i}" inputmode="numeric" placeholder="${STOP_MIN}" value="${Number.isFinite(Number(p.stopMin)) && p.stopMin !== '' && p.stopMin != null ? p.stopMin : ''}"><span class="u">min</span> · casella: quota dopo il decollo` : ''} · ` : ''}terreno ${Number.isFinite(g) ? Math.round(g) + ' ft' : '—'}${fld ? ` · campo ${Math.round(fld.elevM * FT)} ft` : ''}${i === 0 && onGround ? ' · casella: quota dopo il decollo' : ''}${m ? ` · <b title="${LEG_CLEAR_FT} ft sopra il rilievo più alto entro ${LEG_CORRIDOR_M} m dai tratti del punto (${m.terrFt} ft)">min ${m.minFt} ft</b>` : ''}</div>${mv}
+      <div class="meta">${i === 0 && R.length > 1 ? `${onGround ? `a terra ${gIn}<span class="u">ft</span> · ` : ''}<label class="air"><input type="checkbox" data-air ${p.airborne ? 'checked' : ''}> già in volo</label> · ` : ''}${last && R.length > 1 ? 'arrivo a terra (quota a destra) · ' : ''}${i > 0 && !last ? `<label class="air"><input type="checkbox" data-land="${i}" ${p.land ? 'checked' : ''}> atterro qui</label>${p.land ? ` · sosta <input class="alt gnd" aria-label="Minuti di sosta a ${esc(p.name || `P${i + 1}`)}" data-stop="${i}" inputmode="numeric" placeholder="${STOP_MIN}" value="${Number.isFinite(Number(p.stopMin)) && p.stopMin !== '' && p.stopMin != null ? p.stopMin : ''}"><span class="u">min${p.stopMin === 0 ? ' (tocca e riparti)' : ''}</span> · casella: quota dopo il decollo` : ''} · ` : ''}terreno ${Number.isFinite(g) ? Math.round(g) + ' ft' : '—'}${fld ? ` · campo ${Math.round(fld.elevM * FT)} ft` : ''}${i === 0 && onGround ? ' · casella: quota dopo il decollo' : ''}${m ? ` · <b title="${LEG_CLEAR_FT} ft sopra il rilievo più alto entro ${LEG_CORRIDOR_M} m dai tratti del punto (${m.terrFt} ft)">min ${m.minFt} ft</b>` : ''}</div>${mv}
       ${li ? `<div class="leg">↓ ${String(li.trkM).padStart(3, '0')}° M · ${(li.d / NM).toFixed(1).replace('.', ',')} NM${li.min ? ` · ${li.min} min` : ''}</div>` : ''}</div>`;
   }).join('') + (R.length > 1 ? `<p class="note beginner-only" style="margin-top:8px">Sulla carta trascina il cerchio di un punto per spostarlo e la maniglia blu per cambiarne la quota (3D); nel profilo in basso tocca un punto e trascinalo su o giù. La quota di un punto si raggiunge sul punto; la rotta tra due punti è dritta e resta almeno ${LEG_CLEAR_FT} ft sopra il rilievo più alto che incontra.</p>
     ${state.profile ? `<p class="note" style="margin-top:4px">Salite e discese con ${esc(state.profile.climb.src)}, discesa ${state.profile.descent.fpm} ft/min${state.profile.arrGround ? `, sull'arrivo circuito a ${state.profile.circuitFt} ft e atterraggio` : ''}. Tempi senza vento a ${Math.round(currentAircraft().iasKt) || '—'} kt. Aereo: ${esc(currentAircraft().name)} (si cambia nel «Piano di volo»).</p>` : ''}` : '') || '<p class="note" style="margin-top:8px">Nessun punto.</p>';
@@ -1889,13 +1891,8 @@ function renderRadio() {
 // ---------------------------------------------------------------- consigliere di quota (advisor.js)
 // Confronta le quote di crociera per la rotta pianificata: un tocco applica la quota scelta. Le quote scritte a mano sui
 // singoli punti restano (sono del pilota); il confronto vale per la crociera.
-function renderAdvisor() {
-  const box = $('advisor');
-  if (!state.showAdv) { box.classList.remove('on'); return; }
-  box.classList.add('on');
-  const an = state.analysis, R = state.route;
-  if (R.length < 2 || !an?.samples?.length) { box.innerHTML = `<div class="eh"><b>Quota di crociera</b><button type="button" class="btn" data-a="close">Chiudi</button></div><p class="note">Disegna prima una rotta con almeno due punti.</p>`; return; }
-  const mins = legMins().filter(Boolean), minFt = mins.length ? Math.max(...mins.map(m => m.minFt)) : NaN;
+function opzioniQuota() {
+  const an = state.analysis, mins = legMins().filter(Boolean), minFt = mins.length ? Math.max(...mins.map(m => m.minFt)) : NaN;
   const ctx = navCtx(), ac = currentAircraft(), route = ctx.route(), year = decimalYear(new Date((ui.date.value || localDate()) + 'T12:00:00Z'));
   const env = { decl: (lon, lat) => declOf(state.decl, lon, lat, year), windAt: ctx.windAt, oatAt: ctx.oatAt };
   const navAt = alt => {
@@ -1907,6 +1904,15 @@ function renderAdvisor() {
   };
   const nav = state.nav, longest = nav?.legs?.length ? nav.legs.reduce((a, b) => (b.distKm > a.distKm ? b : a)) : null;
   const res = altitudeOptions({ samples: an.samples, minFt, pilot: ui.pilot.value, rule: entryRule, magTrackDeg: longest ? longest.tcM : NaN, navAt });
+  return { res, minFt, ctx };
+}
+function renderAdvisor() {
+  const box = $('advisor');
+  if (!state.showAdv) { box.classList.remove('on'); return; }
+  box.classList.add('on');
+  const an = state.analysis, R = state.route;
+  if (R.length < 2 || !an?.samples?.length) { box.innerHTML = `<div class="eh"><b>Quota di crociera</b><button type="button" class="btn" data-a="close">Chiudi</button></div><p class="note">Disegna prima una rotta con almeno due punti.</p>`; return; }
+  const { res, minFt, ctx } = opzioniQuota();
   const NEED_SHORT = { vietato: 'vietato', verifica: 'da verificare', autorizzazione: 'autorizzazione', transponder: 'transponder', radio: 'radio', evitare: 'da evitare' };
   const cur = cruise();
   const row = r => {
@@ -3421,6 +3427,7 @@ function rebuildAll(resetCam) {
 const hist = { stack: [], cur: null };
 const routeSig = () => JSON.stringify(state.route);
 function recordHistory() {
+  if (guidaProva) return;   // rotta di prova della pianificazione guidata: non è ancora una modifica
   if (drag.wp !== null || drag.alt !== null || state.profDrag || editing($('wpList'))) return;
   const sig = routeSig();
   if (hist.cur === null) { hist.cur = sig; return; }
@@ -3433,7 +3440,7 @@ function updateUndo() {
   for (const id of ['undoWp', 'mapUndo']) { const b = $(id); if (b) { b.disabled = !n; b.title = n ? `Annulla l'ultima modifica della rotta (${n})` : 'Niente da annullare'; } }
 }
 function undoRoute() {
-  if (!hist.stack.length) return;
+  if (!hist.stack.length || guidaProva) return;
   const prev = hist.stack.pop();
   state.route = JSON.parse(prev); hist.cur = prev; state.routeDemo = false;
   state.selWp = state.selAlt = state.profSel = null;
@@ -3484,6 +3491,8 @@ function refresh() {
     state.analysis.warnings.unshift(...state.planRes.checks.filter(c => /carburante/i.test(c.title)).map(c => ({ ...c, kind: 'piano' })));
   }
   renderSummary(state.analysis); renderWarnings(state.analysis); renderWeather(); renderIntegrity(); if (state.showAdv) renderAdvisor();
+  $('pianoInizio').hidden = state.route.length > 0 || state.view !== 'plan';
+  guida?.aggiorna();
   drawProfileNow();
   if (state.view === 'radio') renderRadio();
   if (!(state.view === 'fly' && state.fly.pos)) setHazard(state.terrPlan && state.view !== 'fly', cruise());
@@ -3757,6 +3766,7 @@ function setView(v) {
   document.body.classList.add(`view-${v}`);
   document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === v)));
   if (v !== 'plan' && state.addMode) toggleAdd();
+  if (v !== 'plan' && guida?.aperta()) guida.chiudi();   // la bozza resta: riaprendo si riprende da lì
   if (v === 'fly' && state.auto.gps && state.gpsOk && !state.gpsFermato && !state.fly.active && !state.review) startGps();   // 0.30.0
   if (v === 'fly' && !state.fly.follow) setFollow(true);   // entrando in «Volo» la carta torna sull'aereo
   setTimeout(() => { resize(); refresh(); if (v === 'fly') flyTick(); buildGlide(); renderNearest(); renderEmergency(); renderTimers(); renderFreqs(); renderRadioBtn(); renderChecks(); renderReview(); buildRoute(); }, 0);
@@ -4152,6 +4162,7 @@ $('supportDlg').addEventListener('click', e => {
 function closeTop() {
   const integD = $('integD');
   if (!$('qrDlg').hidden) qrClose();
+  else if (guida?.aperta()) guida.indietro();
   else if (!$('flyMore').hidden) flyMore(false);
   else if ($('guide').classList.contains('on')) $('guide').classList.remove('on');
   else if (!$('supportDlg').hidden) supportDlg(false);
@@ -4470,6 +4481,7 @@ renderer.domElement.addEventListener('pointerup', endDrag, { capture: true });
 renderer.domElement.addEventListener('pointercancel', endDrag, { capture: true });
 renderer.domElement.addEventListener('pointerup', e => {
   if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 8) return;
+  if (guida?.sceglie()) { const ll = groundAt(e); if (ll) guida.toccato(puntoGuida(ll)); return; }
   if (state.addMode) {
     const ll = groundAt(e);
     if (ll) { const sn = snapPoint(ll); state.route.push(sn || { ...ll, name: newPName() }); state.routeDemo = false; buildRoute(); refresh(); }
@@ -5893,6 +5905,68 @@ $('freqs').addEventListener('click', e => {
   else setQnh(qnh() + Number(k));
 });
 
+// ---------------------------------------------------------------- pianificazione guidata (guidata.js, guidataui.js, 0.31.0)
+// Le domande riempiono una bozza; al riepilogo la bozza diventa una rotta DI PROVA, così quote, tempi e avvisi sono
+// quelli veri del programma. Senza «usa questa rotta» torna tutto com'era; con la conferma è una modifica sola, annullabile.
+const nomeCampo = a => { const n = titleCaseIt(a.name); return a.icao && norm(n) !== norm(a.icao) ? `${a.icao} ${n}` : n; };
+const puntoCampo = a => ({ lon: a.lon, lat: a.lat, name: a.icao || a.name, che: `${nomeCampo(a)}, ${aerodromeKind(a)}, ${Math.round(a.elevM * FT)} ft`, campo: true });
+function puntoGuida(ll) {
+  const sn = snapPoint(ll), a = sn && fieldAt(state.feats, sn);
+  if (a) return puntoCampo(a);
+  if (sn) return { ...sn, che: 'punto di riporto' };
+  let best = null;
+  for (const p of state.basemap?.places || []) { const d = distM(p, ll); if (!best || d < best.d) best = { p, d }; }
+  const v = best && best.d < 15000 ? best.p.n : '';
+  return { ...ll, name: v ? (best.d < 1500 ? v : `Vicino a ${v}`) : 'Punto sulla carta', che: 'punto toccato sulla carta' };
+}
+const guidaT = { quota: false, da: 0, t: 0, tq: 0 };   // t: nuovo controllo del terreno; tq: quota consigliata da applicare
+const conCambio = (el, v) => { if (el.value === String(v)) return; el.value = String(v); for (const e of ['input', 'change']) el.dispatchEvent(new Event(e)); };
+guida = creaGuida({
+  $, esc, ic, toast, avvisoHtml: w => warnHtml({ ...w, text: w.plain || w.text }), piedi: fmtFt, durata: m => fmtDurIt(m, 'round'),
+  impedito: () => (state.fly.active ? 'Il GPS o la simulazione sono accesi: fermali prima. La guida cambierebbe la rotta che stai seguendo.' : !state.feats ? 'I dati della carta si stanno ancora caricando: riprova tra un momento.' : ''),
+  cerca: (q, campiPrima) => {
+    const L = searchAll(q).map(h => { const a = /ft$/.test(h.what) ? fieldAt(state.feats, h) : null; return { name: h.name, che: h.what, p: a && FIELD_KINDS.concat('eliporto').includes(aerodromeKind(a)) ? puntoCampo(a) : { lon: h.lon, lat: h.lat, name: h.wpName, che: h.what } }; });
+    return (campiPrima ? [...L.filter(x => x.p.campo), ...L.filter(x => !x.p.campo)] : L).slice(0, 8);
+  },
+  campoVicino: p => { const n = nearestFields(p, 1)[0]; return n && n.d < 60000 ? { name: nomeCampo(n.a), km: Math.max(1, Math.round(n.d / 1000)), p: puntoCampo(n.a) } : null; },
+  liberaCarta: () => { if (state.addMode) toggleAdd(); if (!roomy()) { panels('left-closed', true); panels('right-closed', true); } },
+  prova: route => {
+    guidaProva = { route: state.route, demo: state.routeDemo, cruise: ui.cruise.value, pilot: ui.pilot.value, date: ui.date.value };
+    guidaT.quota = false; guidaT.da = performance.now();
+    state.route = route; state.routeDemo = false; state.selWp = state.selAlt = state.profSel = null;
+    buildRoute(); buildForecast(); refresh();
+  },
+  fineProva: usata => {
+    clearTimeout(guidaT.t); clearTimeout(guidaT.tq); guidaT.tq = 0;
+    const p = guidaProva; guidaProva = null; if (!p) return;
+    if (!usata) { state.route = p.route; state.routeDemo = p.demo; conCambio(ui.cruise, p.cruise); conCambio(ui.pilot, p.pilot); conCambio(ui.date, p.date); }
+    state.selWp = state.selAlt = state.profSel = null;
+    buildRoute(); buildForecast(); refresh();
+    if (usata) { liberaDopoGuida(); toast('Rotta pronta. La vedi sulla carta; quando sei in aereo apri «Volo». «Annulla» torna alla rotta di prima.', 7000); }
+  },
+  imposta: (che, v) => { if (che === 'quota') { guidaT.quota = true; clearTimeout(guidaT.tq); guidaT.tq = 0; conCambio(ui.cruise, v); } else { guidaT.quota = false; guidaT.da = performance.now(); conCambio(che === 'pilota' ? ui.pilot : ui.date, v); } refresh(); },
+  riepilogo: () => {
+    const R = state.route, an = state.analysis, mins = legMins(), pronto = terrain.demo || (mins.length > 0 && mins.every(Boolean));
+    const attesa = !pronto && performance.now() - guidaT.da < 20000;
+    clearTimeout(guidaT.t);
+    if (attesa) guidaT.t = setTimeout(() => { if (guidaProva) refresh(); }, 700);
+    const { res } = attesa || !an?.samples?.length ? { res: { rows: [] } } : opzioniQuota(), best = pronto ? res.rows.find(x => x.best) : null;
+    // la quota consigliata si applica una volta sola, quando il terreno è controllato; poi decide chi pianifica
+    if (pronto && !guidaT.quota) { guidaT.quota = true; clearTimeout(guidaT.tq); guidaT.tq = 0; if (best && best.alt !== cruise()) guidaT.tq = setTimeout(() => { guidaT.tq = 0; if (guidaProva) { conCambio(ui.cruise, best.alt); refresh(); } }, 0); }
+    const quote = res.rows.map(x => ({ alt: x.alt, nota: x.best ? 'consigliata' : !x.terrOk ? 'troppo bassa' : !x.vdsOk ? 'oltre il limite VDS' : x.air.vietato ? 'zona vietata' : '' }));
+    if (!quote.some(x => x.alt === cruise())) quote.push({ alt: cruise(), nota: '' });
+    const n = R.length - 1, W = an?.warnings || [], pl = state.planRes, L = pl?.fuel?.min?.L, t = routeElapsedMin();
+    const cima = Math.max(0, ...(an?.samples || []).map(s => s.alt).filter(Number.isFinite));
+    return { attesa: attesa || !!guidaT.tq, sale: cima > cruise() + 50 ? Math.ceil(cima / 100) * 100 : 0, senzaTerreno: !pronto, nessuna: pronto && res.rows.length > 0 && res.rows.every(x => x.blocked), crociera: cruise(), quote: quote.sort((a, b) => a.alt - b.alt),
+      punti: R.map((p, i) => ({ name: p.name, fa: i === 0 ? (p.airborne ? 'già in volo' : 'decollo') : i === n ? 'atterraggio finale' : p.land ? (p.stopMin === 0 ? 'tocchi e riparti' : `atterri e ti fermi ${fmtDurIt(p.stopMin ?? STOP_MIN, 'round')}`) : 'ci passi sopra' })),
+      piloti: [...ui.pilot.options].map(o => ({ v: o.value, t: o.textContent, on: o.value === ui.pilot.value })), giorno: ui.date.value,
+      distanza: `${((an?.total || 0) / NM).toFixed(0)} miglia (${((an?.total || 0) / 1000).toFixed(0)} km)`, tempo: t ? fmtDurIt(t, 'round') : '', soste: R.some(p => p.land && p.stopMin !== 0),
+      aereo: currentAircraft().name, litri: Number.isFinite(L) ? `almeno ${Math.ceil(L)} litri, riserva compresa` : '', gravi: W.filter(w => w.lvl === 'crit'), altri: W.filter(w => w.lvl === 'warn') };
+  },
+});
+function liberaDopoGuida() { if (!roomy()) { panels('left-closed', true); panels('right-closed', true); } setTimeout(() => fitRoute(), 0); }
+for (const id of ['pianoApri', 'pianoInizio']) $(id).addEventListener('click', () => guida.apri());
+
 // ---------------------------------------------------------------- rotte salvate e ripresa dopo una chiusura (rotte.js, 0.30.0)
 const LS_ROTTE = 'airplanning.rotte', LS_SESS = 'airplanning.sessione', LS_GPSOK = 'airplanning.gpsok';
 state.rotte = pulisciElenco(lsJSON(LS_ROTTE, []));
@@ -5902,7 +5976,7 @@ ui.qnh.addEventListener('change', () => { sess.qnhT = Date.now(); salvaSessione(
 function salvaSessione() {
   if (!sess.pronta || state.auto.riprendi === false) return;
   const f = state.fly, gps = f.active && f.source === 'gps', d = state.direct;
-  const v = { t: gps && f.pos ? f.fixWall : Date.now(), route: state.routeDemo ? [] : state.route, cruiseFt: cruise(), qnh: qnh(), qnhT: sess.qnhT, gps };
+  const v = { t: gps && f.pos ? f.fixWall : Date.now(), route: guidaProva ? (guidaProva.demo ? [] : guidaProva.route) : state.routeDemo ? [] : state.route, cruiseFt: guidaProva ? Number(guidaProva.cruise) : cruise(), qnh: qnh(), qnhT: sess.qnhT, gps };
   if (gps) Object.assign(v, { inVolo: f.ph.phase === 'volo', takeoffAt: f.ph.takeoffAt, fuelL: state.timers.fuelL, leg: f.pass?.leg ?? null, ato: f.pass?.ato || null,
     direct: d ? { id: d.id ?? null, lon: d.lon, lat: d.lat, elevM: d.elevM, name: d.name } : null });
   try { localStorage.setItem(LS_SESS, JSON.stringify(v)); } catch { /* memoria piena: lo dicono già traccia e diario */ }

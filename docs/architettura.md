@@ -40,6 +40,7 @@ questa mappa citi ogni file.
 | NOTAM dal bollettino ENAV, età dei dati | `web-prototype/src/notam.js`, `web-prototype/src/freshness.js` |
 | Radio, frequenza giusta di un campo e chi chiamare adesso, proposta del QNH | `web-prototype/src/radio.js`, `web-prototype/src/radioora.js` |
 | Chiamate radio da stampare: foglietti da cosciale ed elenco A4 | `web-prototype/src/cosciale.js` |
+| Pianificazione guidata: regole della bozza, finestra con le domande | `web-prototype/src/guidata.js`, `web-prototype/src/guidataui.js` |
 | Rotte salvate, rotta al contrario, ripresa dopo una chiusura | `web-prototype/src/rotte.js` |
 | GPS: diagnosi, traccia, prova del tablet | `web-prototype/src/gpsdiag.js`, `web-prototype/src/gpstraccia.js`, `web-prototype/src/gpsprova.js` |
 | Controllo delle posizioni e della quota; traccia salvata, GPX a tratti, registro del GPS | `web-prototype/src/filtrogps.js`, `web-prototype/src/tracciagpx.js` |

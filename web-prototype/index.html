@@ -564,6 +564,31 @@ body.theme-night .checks .c-g { border-left-color: #7fe07a; } body.theme-night .
 .supportdlg .shead h2 { margin: 0; font-size: var(--fs-l); }
 .supportdlg .shead > .ic { color: #ff6b81; fill: rgba(255, 107, 129, .22); }
 .supportdlg p { margin: 0 0 10px; }
+/* pianificazione guidata (0.31.0): testo grande, tasti larghi da dito, una domanda per schermata */
+.gwide { width: 100%; margin: 6px 0; min-height: 48px; }
+.pianoinizio { left: calc(var(--vl, 0px) + (100% - var(--vl, 0px) - var(--vr, 0px)) / 2); transform: translateX(-50%); bottom: calc(var(--vb, 0px) + 56px); min-height: 52px; padding: 0 20px; white-space: nowrap; font-size: 1.05em; z-index: 9; }
+.pianoinizio[hidden] { display: none; }
+.guidata .gtit { flex: 1; min-width: 0; } .guidata .gtit h2 { font-size: 1.05em; white-space: nowrap; } .guidata .shead .btn { white-space: nowrap; }
+.guidata h3 { margin: 4px 0 10px; font-size: 1.35em; }
+.guidata .gmsg { background: var(--panel-2, rgba(127,127,127,.15)); border-left: 4px solid var(--warn); padding: 10px 12px; font-weight: 600; }
+.guidata .gcerca, .guidata .gsosta { display: block; margin: 6px 0; }
+.guidata .gcerca input { display: block; width: 100%; box-sizing: border-box; min-height: 50px; margin-top: 6px; font-size: 16px; padding: 0 12px; }
+.guidata .gsosta { display: flex; align-items: center; gap: 10px; }
+.guidata .gsosta select, .guidata .gsosta input { flex: 1; min-width: 0; min-height: 44px; font-size: 16px; }
+.guidata .ghit { width: 100%; min-height: 54px; margin: 4px 0; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; white-space: normal; padding: 6px 12px; }
+.guidata small { color: var(--muted); font-weight: 400; }
+.guidata .gsel { display: flex; align-items: center; gap: 10px; border: 2px solid var(--accent); border-radius: var(--r); padding: 10px 12px; }
+.guidata .gsel > div { flex: 1; min-width: 0; } .guidata .gsel b { font-size: 1.15em; } .guidata .gsel small { display: block; }
+.guidata .gtick { display: flex; align-items: center; gap: 12px; min-height: 52px; font-weight: 600; font-size: 1.1em; cursor: pointer; }
+.guidata .gtick input { width: 28px; height: 28px; flex: none; }
+.guidata .gtappe { list-style: none; margin: 0 0 8px; padding: 0; }
+.guidata .gtappe li { border-left: 3px solid var(--accent); padding: 6px 0 8px 12px; margin-left: 6px; }
+.guidata .gtappe .gcapo small { margin-left: 8px; }
+.guidata .gt1 { display: flex; align-items: center; gap: 6px; } .guidata .gt1 b { flex: none; max-width: 45%; overflow-wrap: anywhere; } .guidata .gt1 small { flex: 1; min-width: 0; }
+.guidata .gtipi { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; } .guidata .gtipi .btn { flex: 1 1 140px; min-height: 46px; }
+.guidata .gtot { margin: 10px 0; font-size: 1.1em; } .guidata .galtri summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+.guidata .gfoot { display: flex; gap: 8px; position: sticky; bottom: -14px; background: var(--panel); padding: 10px 0 14px; margin-top: 8px; }
+.guidata .gfoot .btn { min-height: 52px; flex: 1; white-space: normal; } .guidata .gfoot .primary { flex: 2; }
 .supportdlg .fine { color: var(--muted); font-size: var(--fs-m); }
 .supportdlg .srow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; }
 .supportdlg .srow .btn { text-decoration: none; }
@@ -929,6 +954,8 @@ input[type="checkbox"], #wpList input[type="checkbox"], #wpList .meta label.air 
       <div class="overlay whats" id="whats" role="dialog" aria-label="Colonna d'aria"></div>
       <div class="overlay legend" id="legend"></div>
       <div class="overlay scalebar" id="scalebar" aria-hidden="true"><i></i><span></span></div>
+      <button type="button" class="overlay btn primary pianoinizio" id="pianoInizio" hidden><svg class="ic"><use href="#i-pin"/></svg>Pianificazione guidata</button>
+      <div class="overlay tracciaq" id="pianoTap" role="status" hidden><p><b id="pianoTapTxt"></b></p><div><button type="button" class="btn" id="pianoTapNo">Torna alla guida</button></div></div>
       <div class="overlay hint" id="hint">Trascina per ruotare · pizzica per lo zoom · tocca uno spazio aereo per i dettagli</div>
       <div class="overlay trash" id="trash"><svg class="ic"><use href="#i-bin"/></svg>Lascia qui per togliere il punto</div>
       <div class="overlay mapctl" aria-label="Comandi della carta">
@@ -998,8 +1025,9 @@ input[type="checkbox"], #wpList input[type="checkbox"], #wpList .meta label.air 
 
         <section class="sec">
           <div class="sh">Rotta</div>
+          <button class="btn primary gwide" id="pianoApri" type="button"><svg class="ic"><use href="#i-pin"/></svg>Pianificazione guidata</button>
           <div class="rbar">
-            <button class="btn primary" id="addMode" type="button" aria-pressed="false"></button>
+            <button class="btn" id="addMode" type="button" aria-pressed="false"></button>
             <button class="btn icon" id="undoWp" type="button" aria-label="Annulla l'ultima modifica della rotta" title="Niente da annullare" disabled><svg class="ic"><use href="#i-back"/></svg></button>
             <button class="btn icon danger" id="clearWp" type="button" aria-label="Cancella la rotta" title="Cancella la rotta"><svg class="ic"><use href="#i-bin"/></svg></button>
           </div>
@@ -1271,6 +1299,10 @@ input[type="checkbox"], #wpList input[type="checkbox"], #wpList .meta label.air 
   <p><b>AerIA VFR è gratuito e completo, per tutti.</b><br>È un progetto in continua evoluzione, sviluppato nel tempo libero da fringuello79. Se ti è utile, puoi contribuire allo sviluppo con una donazione volontaria, di qualsiasi importo. Non sblocca niente e non è richiesta: è solo un grazie.</p>
   <p class="fine" id="supportHow"></p>
   <div class="srow"><a class="btn" id="supportProject" href="#" target="_blank" rel="noopener noreferrer">Pagina del progetto</a><span class="spacer"></span><a class="btn" id="supportPaypal" href="#" target="_blank" rel="noopener noreferrer">PayPal</a><a class="btn primary" id="supportSponsor" href="#" target="_blank" rel="noopener noreferrer" hidden><svg class="ic"><use href="#i-heart"/></svg>Diventa sponsor</a><button class="btn" type="button" data-s="close">Chiudi</button></div>
+</div></div>
+<div id="pianoDlg" class="supportdlg guidata" hidden><div class="sbox" role="dialog" aria-modal="true" aria-labelledby="pianoTitle">
+  <div class="shead"><div class="gtit"><h2 id="pianoTitle">Pianificazione guidata</h2><span id="pianoPasso" class="fine"></span></div><button class="btn" type="button" data-g="dacapo" id="pianoDaCapo">Da capo</button><button class="xbtn" type="button" data-g="chiudi" aria-label="Chiudi"><svg class="ic"><use href="#i-close"/></svg></button></div>
+  <div id="pianoBody"></div>
 </div></div>
 <div id="qrDlg" class="supportdlg" hidden><div class="sbox qrbox" role="dialog" aria-modal="true" aria-labelledby="qrTitle">
   <div class="shead"><svg class="ic"><use href="#i-qr"/></svg><h2 id="qrTitle">Rotta con codice QR</h2><div class="spacer"></div><button class="xbtn" type="button" data-q="close" aria-label="Chiudi"><svg class="ic"><use href="#i-close"/></svg></button></div>

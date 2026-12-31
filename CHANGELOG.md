@@ -32,6 +32,10 @@ In più la rotta da mandare con un link, le chiamate radio da stampare e il cont
   piano» non si ripete due volte di fila.
 
 ### Aggiunto
+- **Pianificazione guidata**: un tasto apre quattro schermate con una domanda per volta (da dove parti, dove atterri, dove
+  passi, controllo finale). «Decollo da qui» e «Atterro qui» sono già spuntati; per ogni tappa si sceglie tra «Ci passo
+  sopra», «Atterro e mi fermo» e «Tocco e riparto». Propone la quota, elenca i problemi con parole semplici e non cambia
+  la rotta di prima finché non si conferma. Chiusa a metà, riprende da lì.
 - **Continua o nuova traccia**: riavviando il GPS più di 10 minuti dopo l'ultimo punto, il programma chiede se
   continuare la traccia o cominciarne una nuova, con «Salva GPX» a portata di mano. Intanto continua a registrare;
   senza risposta prosegue. Entro 10 minuti (app chiusa e riaperta in volo) continua senza chiedere.

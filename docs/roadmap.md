@@ -56,7 +56,7 @@ pericoloso, poi le funzioni mancanti, poi la comodità.
 - Fatto: meteo nella versione nel browser (copia dei bollettini), avviso dello schermo, testi e area sicura per iPhone,
   aggiornamento da sola; rotta con un link; chiamate radio da stampare; controllo delle posizioni del GPS esterno;
   accettazione automatica dei dati che aggiungono soltanto ostacoli; prova col motore di Safari; scelta «continua o
-  nuova traccia» al riavvio del GPS; quota dell'iPhone verificata a terra.
+  nuova traccia» al riavvio del GPS; quota dell'iPhone verificata a terra; pianificazione guidata.
 
 ### 0.30.0: contenuto
 - Fatto: riquadri del volo con un tocco su ogni schermo; radio e QNH nella barra; rotte salvate, rotta al contrario,
