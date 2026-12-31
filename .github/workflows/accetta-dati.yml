@@ -77,9 +77,10 @@ jobs:
           for f in airspaces.json features.json pack.json; do
             git show "origin/dati-openaip:web-prototype/data/centro/$f" > "web-prototype/data/centro/$f"
           done
-          npm test
           node tools/versione_dati.mjs --data "$DATA" --riepilogo /tmp/rapporto.md --commit "$(git rev-parse HEAD)"
           node tools/rilascio.mjs --controlla
+          # dopo la voce del registro: su «main» arriva solo una versione che si può pubblicare
+          npm test
           V=$(node -p "require('./package.json').version")
           echo "V=$V" >> "$GITHUB_ENV"
           git config user.name "AerIA VFR CI"

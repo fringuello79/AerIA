@@ -10,9 +10,10 @@ Ogni versione indica il commit da cui è stata creata. Il repository pubblico `f
 
 ## [0.31.1] - 2026-12-31
 
-Solo dati aeronautici: export openAIP del 25/12/2026, accettato con il workflow «Accetta i dati
-aeronautici» (scheda di revisione nella segnalazione della proposta). Il programma è quello della 0.31.0.
+Solo dati aeronautici, accettati con il workflow «Accetta i dati aeronautici» (scheda di revisione nella segnalazione
+della proposta). Il programma è quello della 0.31.0.
 
+- **Dati aeronautici aggiornati**: export openAIP del 25/12/2026.
 - Spazi aerei: prima 702, dopo 702: 0 nuovi, 0 tolti, 0 modificati.
 - Campi: prima 277, dopo 277 · 0 nuovi, 0 tolti, 0 modificati
 - Radioassistenze: prima 53, dopo 53 · 0 nuovi, 0 tolti, 0 modificati

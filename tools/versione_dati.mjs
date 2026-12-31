@@ -44,8 +44,10 @@ export function apply({ root = '.', date, report, today, commit }) {
   const i = log.indexOf(head);
   const lines = summary(report);
   const entry = [`## [${to}] - ${today}`, '',
-    `Solo dati aeronautici: export openAIP del ${date.split('-').reverse().join('/')}, accettato con il workflow «Accetta i dati`,
-    `aeronautici» (scheda di revisione nella segnalazione della proposta). Il programma è quello della ${from}.`, '', ...lines, '', ''].join('\n');
+    `Solo dati aeronautici, accettati con il workflow «Accetta i dati aeronautici» (scheda di revisione nella segnalazione`,
+    `della proposta). Il programma è quello della ${from}.`, '',
+    // la riga «- **Titolo**» serve alle novità della pagina e dell'app: senza, la versione non si pubblica
+    `- **Dati aeronautici aggiornati**: export openAIP del ${date.split('-').reverse().join('/')}.`, ...lines, '', ''].join('\n');
   const old = top.commit ? head : `${head}${commit ? ` · commit ${commit}` : ''}`;
   const rest = log.slice(i).replace(new RegExp(`^## \\[${from.replace(/\./g, '\\.')}\\] - ${top.date}(?: · commit [0-9a-f]{40})?`), top.commit ? `${head} · commit ${top.commit}` : old);
   writeFileSync(logP, log.slice(0, i) + entry + rest);
