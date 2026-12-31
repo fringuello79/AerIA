@@ -2,7 +2,7 @@
 // Rotta nel codice QR. Punti di prova INVENTATI (non sono punti aeronautici reali), solo per i test.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { encodeRoute, decodeRoute, crc32, cleanName, MAX_POINTS, HEAD } from '../web-prototype/src/routeqr.js';
+import { encodeRoute, decodeRoute, crc32, cleanName, MAX_POINTS, HEAD, linkRotta, codiceDaLink, LINK_BASE } from '../web-prototype/src/routeqr.js';
 
 const R = [{ lon: 13.4261, lat: 42.0305, name: 'Prova Partenza', airborne: true }, { lon: 13.5, lat: 42.1, name: 'Città d’Arrivo', altFt: 4500 }, { lon: 13.6, lat: 42.2, name: 'P|3,x' }];
 
@@ -61,4 +61,17 @@ test('scali (0.27.0): «atterro qui» e minuti di sosta passano nel codice, solo
   assert.deepEqual(route.map(p => [!!p.land, p.stopMin]), [[false, undefined], [true, 25], [true, undefined], [false, undefined]]);
   // una rotta senza scali resta identica a prima (stesso testo della 0.25.0)
   assert.ok(!/,L\d*\|/.test(encodeRoute(R, 3500)));
+});
+
+test('rotta in un collegamento: andata e ritorno, anche dentro un messaggio; testo qualunque rifiutato', () => {
+  const R = [{ lat: 42.05167, lon: 13.55778, name: "Campo d'Uno (A)", altFt: 3500 }, { lat: 42.4, lon: 13.2, name: 'Punto / due' }, { lat: 42.9, lon: 12.9, name: 'Arrivo' }];
+  const link = linkRotta(R, 4500);
+  assert.ok(link.startsWith(`${LINK_BASE}#r=AERIA-R1`) && !/[\s|]/.test(link), 'niente spazi né barre nel collegamento');
+  for (const testo of [link, `Guarda questa rotta: ${link}\nci vediamo sabato`, new URL(link).hash]) {
+    const d = decodeRoute(codiceDaLink(testo));
+    assert.equal(d.cruiseFt, 4500); assert.equal(d.route.length, 3); assert.equal(d.route[0].name, "Campo d'Uno (A)"); assert.equal(d.route[0].altFt, 3500);
+  }
+  assert.equal(decodeRoute(codiceDaLink(`ecco: ${encodeRoute(R, 4500)}\naltro`)).route.length, 3, 'anche il codice incollato com’è');
+  for (const no of ['', 'https://example.com/#x=1', 'ciao', '#r=', '#r=%E0%A4%A']) assert.equal(codiceDaLink(no), null);
+  assert.throws(() => decodeRoute(codiceDaLink(link.slice(0, -3))), /incompleto|letto male/);
 });

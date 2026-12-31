@@ -189,6 +189,9 @@ svg.ic { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-wid
 
 /* ---------------------------------------------------------------- barra dell'applicazione */
 .app { height: 100%; display: grid; grid-template-rows: var(--head) 1fr; }
+/* versione nel browser: tutto dentro l'area sicura dell'apparecchio (tacca, barra della Home dell'iPhone) */
+html[data-web] { --sat: env(safe-area-inset-top, 0px); --sar: env(safe-area-inset-right, 0px); --sab: env(safe-area-inset-bottom, 0px); --sal: env(safe-area-inset-left, 0px); background: var(--bar); }
+html[data-web] .app { box-sizing: border-box; padding: var(--sat) var(--sar) var(--sab) var(--sal); background: var(--bar); }
 header { position: relative; z-index: 30; background: var(--bar); color: var(--bar-ink); display: flex; align-items: stretch; gap: 0; padding: 0 12px; white-space: nowrap; overflow: hidden; border-bottom: 1px solid var(--bar-line); }
 header .brand { display: flex; align-items: center; gap: 6px; padding-right: 14px; margin-right: 6px; border-right: 1px solid var(--bar-line); font-weight: 700; font-size: var(--fs-xl); letter-spacing: .01em; }
 header .brand img { border-radius: 7px; }
@@ -758,6 +761,9 @@ body.view-radio #openLeft, body.view-navlog #openLeft, body.view-radio #openRigh
 .nl-wide { overflow-x: auto; }
 .crit-t { color: var(--crit); }
 #printForm { display: none; }
+/* strumenti della vista Radio: apertura delle chiamate senza ente e stampa (0.31.0) */
+.radiotools { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; } .radiotools .f { max-width: 300px; } .radiotools .btn { min-height: 48px; }
+.qrlink { gap: 8px; } .qrlink input, #qrPaste { flex: 1; min-width: 0; min-height: 44px; }
 @media print {
   @page { size: A4; margin: 10mm; }
   html, body { background: #fff !important; overflow: visible; height: auto; }
@@ -771,6 +777,19 @@ body.view-radio #openLeft, body.view-navlog #openLeft, body.view-radio #openRigh
   .pf hr { border: 0; border-top: 1px solid #000; margin: 1mm 0; }
   .pf .wp .lv { border: 1px solid #000; margin: 1mm 0; min-height: 5mm; }
   .pf-note, .pf-checks { font-size: 8pt; }
+  /* chiamate radio: foglietti da cosciale (quattro per A4, linee di taglio) ed elenco */
+  .cs-foglio { width: 210mm; height: 296.5mm; display: grid; grid-template-columns: 105mm 105mm; grid-template-rows: 148.25mm 148.25mm; page-break-after: always; break-after: page; overflow: hidden; }
+  .cs { box-sizing: border-box; padding: 9mm 8mm 7mm; overflow: hidden; display: flex; flex-direction: column; border-right: .2mm dashed #888; border-bottom: .2mm dashed #888; line-height: 1.28; }
+  .cs:nth-child(2n) { border-right: 0; } .cs:nth-child(n+3) { border-bottom: 0; }
+  .cs-t { display: grid; grid-template-columns: 1fr auto; gap: 0 3mm; align-items: baseline; border-bottom: .5mm solid #000; padding-bottom: 1.5mm; margin-bottom: 3mm; }
+  .cs-t b { font-size: 12pt; line-height: 1.2; } .cs-t i { grid-column: 1 / -1; font-size: 9pt; } .cs-freq { font: 700 17pt Arial, sans-serif; white-space: nowrap; }
+  .cs p, .ce p { margin: 0 0 .5em; padding-left: 1.5em; position: relative; } .cs ol, .ce ol { margin: 0; padding-left: 5mm; } .cs li, .ce li { margin-bottom: 1.5mm; }
+  .cs-q { position: absolute; left: 0; top: .22em; width: .8em; height: .8em; box-sizing: border-box; border: .3mm solid #000; }
+  .cs-p { margin-top: auto; font-size: 6.5pt; color: #444; border-top: .2mm solid #999; padding-top: 1mm; }
+  .cs-sos .cs-t b::before, .ce-b.cs-sos h2::before { content: "⚠ "; }
+  .ce { font-size: 11pt; line-height: 1.35; } .ce h1 { font-size: 16pt; margin: 0 0 1mm; } .ce-meta { font-size: 8.5pt; color: #333; margin: 0 0 4mm; padding: 0; }
+  .ce-b { break-inside: avoid; margin-bottom: 4mm; } .ce-b h2 { font-size: 12.5pt; margin: 0 0 1.5mm; border-bottom: .3mm solid #000; display: flex; justify-content: space-between; gap: 4mm; }
+  .ce-ente { color: #555; font-style: italic; }
 }
 /* schermi stretti (telefono, tablet in verticale): pannelli a tutta larghezza sopra la carta, chiusi all'avvio */
 @media (max-width: 900px) {
@@ -1244,9 +1263,11 @@ input[type="checkbox"], #wpList input[type="checkbox"], #wpList .meta label.air 
 </div></div>
 <div id="qrDlg" class="supportdlg" hidden><div class="sbox qrbox" role="dialog" aria-modal="true" aria-labelledby="qrTitle">
   <div class="shead"><svg class="ic"><use href="#i-qr"/></svg><h2 id="qrTitle">Rotta con codice QR</h2><div class="spacer"></div><button class="xbtn" type="button" data-q="close" aria-label="Chiudi"><svg class="ic"><use href="#i-close"/></svg></button></div>
-  <div data-qp="show"><div id="qrImg" class="qrimg" role="img" aria-label="Codice QR della rotta"></div><p class="fine" id="qrShowTxt"></p></div>
+  <div data-qp="show"><div id="qrImg" class="qrimg" role="img" aria-label="Codice QR della rotta"></div><p class="fine" id="qrShowTxt"></p>
+    <div class="srow qrlink"><input type="text" id="qrLink" readonly aria-label="Link della rotta"><button class="btn" type="button" data-q="copia">Copia link</button><button class="btn primary" type="button" data-q="invia" id="qrInvia" hidden>Invia</button></div>
+    <p class="fine">Oppure manda il link con un messaggio: chi lo apre vede la rotta in AerIA nel browser, o lo incolla in «Ricevi rotta». La rotta viaggia dentro il link e non passa da nessun server di AerIA.</p></div>
   <div data-qp="scan"><div class="qrcam"><video id="qrVideo" playsinline muted></video><span class="qrframe" aria-hidden="true"></span></div><p id="qrMsg" class="fine" aria-live="polite"></p>
-    <div class="srow"><label class="btn">Apri una foto del codice<input type="file" id="qrFile" accept="image/*" hidden></label></div></div>
+    <div class="srow"><label class="btn">Apri una foto del codice<input type="file" id="qrFile" accept="image/*" hidden></label><input type="text" id="qrPaste" placeholder="oppure incolla qui il link ricevuto" aria-label="Incolla il link della rotta" autocomplete="off"></div></div>
   <div data-qp="confirm"><p id="qrSum"></p><div class="srow"><span class="spacer"></span><button class="btn" type="button" data-q="close">Annulla</button><button class="btn primary" type="button" data-q="use">Usa questa rotta</button></div></div>
 </div></div>
 <div id="updBanner" class="updbanner" role="dialog" aria-live="polite" aria-label="Nuova versione"></div>

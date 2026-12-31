@@ -60,3 +60,15 @@ export function decodeRoute(text) {
   });
   return { route, cruiseFt: Number.isFinite(cruiseFt) && cruiseFt >= 0 && cruiseFt <= 30000 ? cruiseFt : NaN };
 }
+
+// Rotta in un collegamento (0.31.0): lo stesso codice del QR, dopo «#r=», da mandare con un messaggio. La parte dopo «#»
+// resta nell'apparecchio: il browser non la invia a nessun server.
+export const LINK_BASE = 'https://fringuello79.github.io/AerIA/app/';
+export const linkRotta = (route, cruiseFt, base = LINK_BASE) => `${base}#r=${encodeURIComponent(encodeRoute(route, cruiseFt))}`;
+// Indirizzo della pagina o testo incollato (anche dentro un messaggio) → codice della rotta; null se non ce n'è
+export function codiceDaLink(text) {
+  const s = String(text ?? ''), i = s.indexOf('#r=');
+  if (i >= 0) { try { return decodeURIComponent(s.slice(i + 3).split(/\s/)[0]) || null; } catch { return null; } }
+  const k = s.indexOf(`${HEAD}|`);
+  return k >= 0 ? s.slice(k).split(/[\r\n]/)[0].trim() : null;
+}

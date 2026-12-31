@@ -13,8 +13,11 @@ export const impronta = buf => createHash('sha256').update(buf).digest('hex').sl
 const VISTA = '<meta name="viewport" content="width=device-width, initial-scale=1">';
 const ICONA = '<link rel="apple-touch-icon" href="./icona.png">';
 const FINE = '<script type="module" src="./src/app.js"></script>';
+const RADICE = '<html lang="it">';
 // «maximum-scale=1»: iOS altrimenti ingrandisce la pagina a ogni campo toccato
-const TESTA = `<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+// «viewport-fit=cover» con i margini dell'area sicura (index.html, html[data-web]): i comandi in basso stanno sopra la
+// barra della Home dell'iPhone e fuori dalla tacca, invece di dipendere da come il sistema ritaglia la pagina
+const TESTA = `<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#1d2833">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -22,8 +25,8 @@ const TESTA = `<meta name="viewport" content="width=device-width, initial-scale=
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <link rel="manifest" href="./manifest.webmanifest">`;
 export function paginaWeb(html) {
-  for (const p of [VISTA, ICONA, FINE]) if (html.split(p).length !== 2) throw new Error(`index.html: non trovo (una volta sola) ${p}`);
-  return html.replace(VISTA, TESTA).replace(ICONA, ICONA.replace('icona.png', 'icona-home.png')).replace(FINE, `${FINE}\n<script type="module" src="./web.js"></script>`);
+  for (const p of [VISTA, ICONA, FINE, RADICE]) if (html.split(p).length !== 2) throw new Error(`index.html: non trovo (una volta sola) ${p}`);
+  return html.replace(RADICE, '<html lang="it" data-web="1">').replace(VISTA, TESTA).replace(ICONA, ICONA.replace('icona.png', 'icona-home.png')).replace(FINE, `${FINE}\n<script type="module" src="./web.js"></script>`);
 }
 export const elencoFile = dir => readdirSync(dir, { recursive: true, withFileTypes: true }).filter(d => d.isFile())
   .map(d => relative(dir, join(d.parentPath, d.name)).replaceAll('\\', '/')).sort();

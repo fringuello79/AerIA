@@ -45,11 +45,16 @@ pericoloso, poi le funzioni mancanti, poi la comodità.
 
 ## Prossimi passi
 
-### Dopo la 0.30.1: da fare
-- Versione nel browser: testi che parlano ancora di «tablet» e «app Android»; METAR e TAF (da verificare se raggiungibili
-  dal browser); su iPhone a schermo spento il GPS si ferma (limite delle pagine web).
-- Controllo delle posizioni anche per il GPS esterno (Bluetooth, USB, Wi-Fi) e per i punti recuperati dal modulo Android.
+### Dopo la 0.31.0: da fare
+- Su iPhone a schermo spento, o con un'altra app davanti, il GPS si ferma: limite delle pagine web.
+- Controllo delle posizioni anche per i punti recuperati dal modulo Android.
 - Prova in auto di 15 minuti (tablet: schermo spento e altra app; iPhone: schermo acceso) con traccia e registro del GPS.
+- Chiamate radio: blocchi per AFIS e aeroporto controllato, chiamate di ogni volo di una rotta con scali.
+
+### 0.31.0: contenuto
+- Fatto: meteo nella versione nel browser (copia dei bollettini), avviso dello schermo, testi e area sicura per iPhone,
+  aggiornamento da sola; rotta con un link; chiamate radio da stampare; controllo delle posizioni del GPS esterno;
+  accettazione automatica dei dati che aggiungono soltanto ostacoli; prova col motore di Safari.
 
 ### 0.30.0: contenuto
 - Fatto: riquadri del volo con un tocco su ogni schermo; radio e QNH nella barra; rotte salvate, rotta al contrario,

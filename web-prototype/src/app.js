@@ -6,7 +6,8 @@ import { OrbitControls } from '../OrbitControls.js';
 import { Line2 } from '../lines/Line2.js';
 import { LineMaterial } from '../lines/LineMaterial.js';
 import { LineGeometry } from '../lines/LineGeometry.js';
-import { encodeRoute, decodeRoute } from './routeqr.js';
+import { encodeRoute, decodeRoute, linkRotta, codiceDaLink } from './routeqr.js';
+import { conApertura, blocchi, htmlCosciale, htmlElenco } from './cosciale.js';
 import { parseNotams, notamActive, notamAirspace, subjectText, fmtNotamTime } from './notam.js';
 import { newGroundCal, groundSample, groundResult, calibratedUncFt } from './groundcal.js';
 import { FT, NM, KT, makeProjection, distM, bearingDeg, destPoint, clipRing, densify, ringBBox, cardinal, degLengths, insideAlong } from './geo.js';
@@ -19,7 +20,7 @@ import { VERSION, AUTHOR, DONATE_URL, SPONSORS_URL, PROJECT_URL, TABELLA_K } fro
 import { fromGeojson, fromOpenAir, limitFt, limitText, category, CAT_COLOR, CAT_LABEL, TYPE_LABEL, FIR_TYPES, entryRule, contactInfo, readUpper, isOverflightArea } from './airspace.js';
 import { legAltFt, dayInfo, analyseRoute, lookahead, eventSpeech, airspacesAt, legCorridorMinFt, nodeMinFt, enforceLegClearance, LEG_CLEAR_FT, LEG_CORRIDOR_M } from './rules.js';
 import { buildRadioCards, maydayText, channelOf } from './radio.js';
-import { parseMetars as parseMetarsFor, fetchWeather, nearestQnh, weatherWarnings, CAT_COL, CAT_IT, HAZARD_IT, distToRouteKm } from './weather.js';
+import { parseMetars as parseMetarsFor, fetchWeather, nearestQnh, weatherWarnings, CAT_COL, CAT_IT, HAZARD_IT, distToRouteKm, COPIA_METEO } from './weather.js';
 import { parseNmea, fuse, connectBle, connectUsb, connectRete, parseIndirizzo, transportsAvailable, demoNmeaLines } from './devices.js';
 import { geoidN } from './geoid.js';
 import { newNavSeq, navStep, setLeg } from './navseq.js';
@@ -109,7 +110,7 @@ function lsJSON(key, fallback) {
 }
 // Preferenze del singolo dispositivo (comodità, non dati di volo)
 const prefs = lsJSON('airplanning.prefs', {});
-function savePrefs() { try { localStorage.setItem('airplanning.prefs', JSON.stringify({ mode: state.mode, theme: state.theme, dim: state.dim, callsign: ui.callsign.value, acType: ui.acType.value, pilot: ui.pilot.value, panels: state.panels, inst: state.inst, glideMargin: state.glideMargin, remindMin: state.remindMin, minima: state.minima, trafficBand: state.trafficBand, showTrail: state.showTrail, airCeil: state.airCeil, alertSet: state.alertSet, minRwyM: state.minRwyM, voice: state.voice, auto: state.auto })); } catch { /* memoria non disponibile */ } }
+function savePrefs() { try { localStorage.setItem('airplanning.prefs', JSON.stringify({ mode: state.mode, theme: state.theme, dim: state.dim, callsign: ui.callsign.value, acType: ui.acType.value, pilot: ui.pilot.value, panels: state.panels, inst: state.inst, glideMargin: state.glideMargin, remindMin: state.remindMin, minima: state.minima, trafficBand: state.trafficBand, showTrail: state.showTrail, airCeil: state.airCeil, alertSet: state.alertSet, minRwyM: state.minRwyM, voice: state.voice, auto: state.auto, apertura: state.apertura })); } catch { /* memoria non disponibile */ } }
 if (prefs.callsign) ui.callsign.value = prefs.callsign;
 if (prefs.acType) ui.acType.value = prefs.acType;
 if (prefs.pilot) ui.pilot.value = prefs.pilot;
@@ -136,6 +137,7 @@ function logFlight(voci) {
 state.alertSet = { margin: 'auto', aheadS: 120, sens: 'tutti', call500: true, near: true, tod: true, ...(isObj(prefs.alertSet) ? prefs.alertSet : {}) };
 // campi vicini: pista minima (m) scelta dal pilota; 0 = tutti
 state.minRwyM = Number.isFinite(prefs.minRwyM) ? prefs.minRwyM : 0;
+state.apertura = prefs.apertura === 'aria' ? 'aria' : 'stazioni';   // apertura delle chiamate senza ente (0.31.0)
 // automatismi (0.30.0): accesi salvo scelta diversa (Impostazioni → Automatismi). La voce resta come l'ha lasciata il pilota
 state.auto = { gps: true, vista: true, meteo: true, riprendi: true, ...(isObj(prefs.auto) ? prefs.auto : {}) };
 state.voice = prefs.voice === true;
@@ -1843,16 +1845,36 @@ function positionText() {
   if (!best || best.d < 300) return best ? `sopra ${best.p.name || `P${best.i + 1}`}` : '[posizione]';
   return `${(best.d / NM).toFixed(0)} miglia a ${cardinal(bearingDeg(best.p, ref))} di ${best.p.name || `P${best.i + 1}`}`;
 }
-function renderRadio() {
+function radioCards() {
   const r = state.route;
-  const cards = buildRadioCards({
+  return conApertura(buildRadioCards({
     profile: { callsign: ui.callsign.value, acType: ui.acType.value, category: ui.pilot.value === 'ag' ? 'ag' : ui.pilot.value },
     from: r[0]?.name || '[partenza]', to: r.at(-1)?.name || '[destinazione]', cruiseFt: state.fly.active ? state.fly.altFt : cruise(), qnh: qnh(),
     hits: radioHits(), position: positionText(),
     fields: [['partenza', fieldAt(state.feats, r[0])], ['arrivo', r.length > 1 ? fieldAt(state.feats, r.at(-1)) : null]].filter(x => x[1]).map(([role, a]) => ({ role, a })),
-  });
+  }), state.apertura);
+}
+// Stampa delle chiamate (cosciale.js, 0.31.0): foglietti da cosciale, quattro per foglio A4, oppure elenco su A4
+function stampaChiamate(tipo) {
+  if (NATIVA) { toast('La stampa si fa dal computer: apri AerIA nel browser (fringuello79.github.io/AerIA/app) e manda lì la rotta con «Passa rotta».', 8000); return; }
+  const r = state.route, B = blocchi(radioCards());
+  const meta = { rotta: r.length > 1 ? nomeRotta(r) : '', data: (ui.date.value || localDate()).split('-').reverse().join('/'), nominativo: ui.callsign.value.trim() };
+  $('printForm').innerHTML = tipo === 'cosciale' ? htmlCosciale(B, meta, esc) : htmlElenco(B, meta, esc);
+  // i foglietti arrivano al bordo del foglio (linee di taglio a metà): per questa stampa niente margini di pagina
+  document.getElementById('stampaPagina')?.remove();
+  if (tipo === 'cosciale') document.head.append(Object.assign(document.createElement('style'), { id: 'stampaPagina', textContent: '@media print { @page { size: A4 portrait; margin: 0; } }' }));
+  addEventListener('afterprint', () => document.getElementById('stampaPagina')?.remove(), { once: true });
+  window.print();
+}
+$('cards').addEventListener('click', e => { const t = e.target.closest('[data-stampa]')?.dataset.stampa; if (t) stampaChiamate(t); });
+$('cards').addEventListener('change', e => { if (e.target.id !== 'aperturaSel') return; state.apertura = e.target.value === 'aria' ? 'aria' : 'stazioni'; savePrefs(); renderRadio(); });
+function renderRadio() {
+  const cards = radioCards();
   const intro = `<div class="box beginner-only"><b>Come si usa.</b> Ogni scheda è una chiamata. Le parti tra parentesi quadre le completi tu. Le frasi in corsivo sono esempi: ascolta quello che l'ente dice davvero e ripeti autorizzazioni, quote, QNH e codici. Le formule seguono il Regolamento ENAC «Regole dell'aria Italia» e il suo Allegato A; sotto ogni scheda trovi la fonte e, quando la norma fissa solo l'ordine dei dati, l'indicazione «modello». Non sostituiscono l'addestramento con l'istruttore.</div>`;
-  $('cards').innerHTML = `<h2 style="font:700 1.4em var(--display);margin:0">Chiamate radio per questo volo</h2>` + intro + cards.map(c => `
+  $('cards').innerHTML = `<h2 style="font:700 1.4em var(--display);margin:0">Chiamate radio per questo volo</h2>
+    <div class="radiotools"><label class="f">Chiamate senza ente, apertura <select id="aperturaSel"><option value="stazioni"${state.apertura === 'aria' ? '' : ' selected'}>«A tutte le stazioni»</option><option value="aria"${state.apertura === 'aria' ? ' selected' : ''}>«Chiamata all’aria»</option></select></label>
+      <span class="spacer"></span><button class="btn" type="button" data-stampa="cosciale" title="Foglietti da cosciale: quattro per foglio A4, da ritagliare">Stampa cosciale</button>
+      <button class="btn" type="button" data-stampa="elenco" title="Elenco delle chiamate su fogli A4">Stampa elenco</button></div>` + intro + cards.map(c => `
     <div class="card ${c.danger ? 'danger' : ''}">
       <h3>${esc(c.title)}</h3>
       ${c.unit || c.freq ? `<div><span class="freq">${esc(c.freq || '')}</span> ${esc(c.unit || '')}</div>` : ''}
@@ -2344,6 +2366,17 @@ function buildAround() {
     lab.position.set(l.x, yOf(alt), l.z); groups.around.add(lab);
   }
 }
+// Dove gira il programma (0.31.0): app Android, versione pubblicata nel browser (tools/sito_app.mjs mette «data-web»
+// sulla pagina) oppure pagina di prova. Serve a scegliere le fonti del meteo e le parole giuste per l'apparecchio.
+const NATIVA = !!globalThis.Capacitor?.isNativePlatform?.(), WEB = document.documentElement.dataset.web === '1';
+const APPARECCHIO = (() => {
+  const ua = navigator.userAgent;
+  if (NATIVA) return Math.min(screen.width, screen.height) < 600 ? 'Telefono' : 'Tablet';
+  if (!WEB) return 'Tablet';
+  return /iPhone|iPod/.test(ua) ? 'iPhone' : /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? 'iPad' : /Android/.test(ua) ? 'Telefono' : 'Computer';
+})();
+// Schermo tenuto acceso: 'si', 'no' (richiesta rifiutata o non prevista dal browser), '' (non ancora chiesto)
+const schermo = { stato: '' };
 // Avvisi sonori e a voce (tasto «Voce»). Nell'app Android la voce è quella nativa (plugin Voce): la WebView non ha la
 // sintesi vocale del web e fino alla 0.21.0 l'app restava muta (collaudo 0.21.0, A4). Un avviso grave suona due toni,
 // interrompe le frasi in corso e parla subito; gli altri si accodano. Codice di fringuello79 di Avezzano.
@@ -2564,7 +2597,8 @@ function startGps() {
   const onErr = err => {
     if (err.code === 1) {
       stopFly();
-      showFlyMsg('Il permesso di usare la posizione è stato negato. In questa pagina web il GPS può essere bloccato: usa l’app Android oppure la simulazione.');
+      showFlyMsg(WEB ? 'Il permesso di usare la posizione è stato negato. Consentilo nelle impostazioni del telefono o del browser (iPhone: Impostazioni → Privacy e sicurezza → Localizzazione), poi riapri AerIA.'
+        : 'Il permesso di usare la posizione è stato negato. In questa pagina web il GPS può essere bloccato: usa l’app Android oppure la simulazione.');
       return;
     }
     f.gpsErr = err.code; f.lastCb = Date.now(); renderIntegrity();
@@ -2703,8 +2737,12 @@ function integrityItems() {
     text: `${fw.map(w => w.title).join(' · ') || 'Dati del pacchetto validi.'}${miss ? ` · Terreno dettagliato non ancora caricato qui (${miss} tessere): i controlli usano la griglia d'insieme, più prudente.` : ''} · ${notamLine()}` });
   const skew = state.fly.clockSkewS, bl = battery.level;
   const tl = Math.abs(skew) > 120 ? 'warn' : !Number.isFinite(bl) ? 'off' : (!battery.charging && bl < 0.15) ? 'crit' : (!battery.charging && bl < 0.3) ? 'warn' : 'ok';
-  out.push({ k: 'Tablet', lvl: tl, short: Number.isFinite(bl) ? `${Math.round(bl * 100)} %${battery.charging ? ' ⚡' : ''}` : '—',
-    text: `${Number.isFinite(bl) ? `Batteria ${Math.round(bl * 100)} %${battery.charging ? ', in carica' : ''}.` : 'Livello della batteria non disponibile.'}${Math.abs(skew) > 120 ? ` L'orologio del tablet è sbagliato di ${Math.round(Math.abs(skew) / 60)} min rispetto al GPS: correggilo (sole, METAR e ciclo AIRAC dipendono dall'ora).` : ''}` });
+  out.push({ k: APPARECCHIO, lvl: tl, short: Number.isFinite(bl) ? `${Math.round(bl * 100)} %${battery.charging ? ' ⚡' : ''}` : '—',
+    text: `${Number.isFinite(bl) ? `Batteria ${Math.round(bl * 100)} %${battery.charging ? ', in carica' : ''}.` : 'Livello della batteria non disponibile.'}${Math.abs(skew) > 120 ? ` L'orologio dell’apparecchio è sbagliato di ${Math.round(Math.abs(skew) / 60)} min rispetto al GPS: correggilo (sole, METAR e ciclo AIRAC dipendono dall'ora).` : ''}` });
+  // Schermo (0.31.0): nel browser, se l'apparecchio non garantisce lo schermo acceso lo si dice. A schermo spento la
+  // pagina si ferma, con GPS e avvisi. Prima la richiesta falliva in silenzio (iPhone dalla schermata Home, prima di iOS 18.4)
+  if (WEB && state.fly.active && state.fly.source === 'gps' && schermo.stato === 'no') out.push({ k: 'Schermo', lvl: 'crit', short: 'può spegnersi',
+    text: `${APPARECCHIO === 'Computer' ? 'Il computer' : `L’${APPARECCHIO}`} non garantisce lo schermo acceso: se si spegne, GPS e avvisi si fermano.${/^iP/.test(APPARECCHIO) ? ' Impostazioni → Schermo e luminosità → Blocco automatico → Mai, per la durata del volo.' : ' Togli lo spegnimento automatico dello schermo per la durata del volo.'}` });
   return out;
 }
 // «Pronto al volo»: controlli prima del decollo, tutti automatici, nella stessa finestra del semaforo (a terra)
@@ -2846,13 +2884,22 @@ function extTick(now) {
   // posizione da GPS esterno se non c'è il GPS interno attivo; aggiornamento al massimo una volta al secondo
   // solo con una frase valida recente: una RMC «non valida» non deve ripresentare la vecchia posizione come nuova
   if (e.gps && now - (e.seen.gps || 0) < 2000 && (f.source === 'ext' || !f.active) && (!e.lastTick || now - e.lastTick > 900)) {
+    // controllo della posizione come per il GPS dell'apparecchio (0.31.0): si usa com'è o si scarta, e lo scarto va
+    // nel registro del GPS. L'ora è quella di arrivo: le frasi NMEA non portano la data in modo affidabile.
+    const pe = { t: e.seen.gps, lat: e.gps.lat, lon: e.gps.lon, altM: Number.isFinite(e.gps.altFt) ? e.gps.altFt / FT : NaN, prec: Number.isFinite(e.gps.accM) ? e.gps.accM : NaN,
+      precAlt: NaN, v: Number.isFinite(e.gps.gsKt) ? e.gps.gsKt * KT : NaN, rot: Number.isFinite(e.gps.trk) ? e.gps.trk : NaN };
+    const ge = valuta(e.filtro ||= nuovoFiltro(), pe, now);
+    e.lastTick = now;
+    if (!ge.usa) { f.scarto = { motivo: ge.motivo, t: now, prec: pe.prec }; regGps('scarto', { motivo: ge.motivo, p: pe }); renderDevices(); return; }
+    if (ge.stato === 'spostata') regGps('spostata', { p: pe });
     if (!f.active) { f.active = true; f.source = 'ext'; f.spoken.clear(); f.voiceMem = new Map(); f.sessionT = Date.now(); startWatchdog(); flyBarUi(); }
     if (f.fallbackWatch != null) { navigator.geolocation?.clearWatch(f.fallbackWatch); f.fallbackWatch = null; f.extFallback = false; }
     f.pos = { lon: e.gps.lon, lat: e.gps.lat }; f.fixWall = now; f.fonte = 'gps'; f.gpsAcc = Number.isFinite(e.gps.accM) ? e.gps.accM : NaN;
     if (Number.isFinite(e.gps.gsKt)) f.gsKt = e.gps.gsKt;
     if (Number.isFinite(e.gps.trk)) f.trk = e.gps.trk;
-    f.gpsAltFt = e.gps.altFt; f.gpsAltOk = true; f.gpsAltAcc = NaN; f.gpsAltT = now;
-    e.lastTick = now; applyAltitude(); flyTick();
+    if (ge.quota) { f.gpsAltFt = e.gps.altFt; f.gpsAltOk = true; f.gpsAltAcc = NaN; f.gpsAltT = now; }
+    else { if (Number.isFinite(pe.altM)) regGps('quota', { motivo: 'quota', p: pe }); if (!quotaAncoraBuona(f.gpsAltT, now)) { f.gpsAltFt = NaN; f.gpsAltAcc = NaN; } }
+    applyAltitude(); flyTick();
   } else if (f.active && f.source === 'gps' && e.baro) applyAltitude();
   renderDevices();
 }
@@ -2906,7 +2953,7 @@ function renderDevices() {
     rows.push(`<div class="note">Prua: ${e.heading ? `${Math.round(e.heading.headingDeg)}° ${e.heading.magnetic ? 'magnetica' : 'vera'}` : '—'} (${age('heading')})</div>`);
     for (const n of state.fly.altNotes || []) rows.push(`<div class="warn warn"><b>Controllo incrociato</b>${esc(n)}</div>`);
     rows.push(`<button class="btn danger" type="button" id="devOff">Scollega</button>`);
-  } else rows.push(`<p class="note">${av.ble || av.usb ? 'Nessuno strumento collegato.' : 'Su questo dispositivo il collegamento diretto non è disponibile: usa l’app Android (Bluetooth) o Chrome su computer (USB e Bluetooth).'}</p>`);
+  } else rows.push(`<p class="note">${av.ble || av.usb ? 'Nessuno strumento collegato.' : WEB && /^iP/.test(APPARECCHIO) ? 'Su iPhone e iPad il browser non permette di collegare strumenti esterni: si usa il GPS dell’apparecchio.' : 'Su questo dispositivo il collegamento diretto non è disponibile: usa l’app Android (Bluetooth) o Chrome su computer (USB e Bluetooth).'}</p>`);
   $('devStatus').innerHTML = rows.join('');
   $('devOff')?.addEventListener('click', disconnectDevice);
 }
@@ -3045,7 +3092,7 @@ async function loadRadar() {
     const [sri, cappi] = await Promise.all([fetchRadar('SRI'), fetchRadar('CAPPI_2').catch(() => null)]);
     Object.assign(R, { sri, cappi });
   } catch (e) {
-    R.err = navigator.onLine === false ? 'Nessuna connessione.' : 'Radar non raggiungibile da qui (nell’app Android dovrebbe funzionare: da provare sul tablet).';
+    R.err = navigator.onLine === false ? 'Nessuna connessione.' : WEB ? 'Radar non raggiungibile adesso: riprova tra poco.' : 'Radar non raggiungibile da qui (nell’app Android dovrebbe funzionare: da provare sul tablet).';
   }
   R.busy = false;
   buildRadar(); refresh();
@@ -3117,7 +3164,7 @@ async function loadForecast() {
     if (!r.ok) throw new Error(`errore ${r.status}`);
     setForecastData(parseOpenMeteo(await r.json(), grid)); state.fcFixture = false;
   } catch (e) {
-    state.fcErr = navigator.onLine === false ? 'Nessuna connessione.' : 'Il servizio di previsione non è raggiungibile da qui (nell’app Android funziona).';
+    state.fcErr = navigator.onLine === false ? 'Nessuna connessione.' : WEB ? 'Servizio di previsione non raggiungibile adesso: riprova tra poco.' : 'Il servizio di previsione non è raggiungibile da qui (nell’app Android funziona).';
   }
   state.fcBusy = false;
   buildForecast(); refresh();
@@ -3238,13 +3285,14 @@ async function loadWeather() {
   loadForecast(); loadRadar();
   state.wxBusy = true; state.wxErr = ''; renderWeather();
   try {
-    state.wx = await fetchWeather(state.area);
+    state.wx = await fetchWeather(state.area, fetch, { diretto: !WEB, copia: WEB || NATIVA ? COPIA_METEO : null });
     // copia per l'uso senza rete: METAR e TAF grezzi, riletti all'ora attuale (età e validità ricalcolate)
     try { localStorage.setItem(LS_WX, JSON.stringify({ at: state.wx.fetched, raw: state.wx.raw })); } catch { /* memoria piena */ }
     delete state.wx.raw;
   }
   catch (e) {
     state.wxErr = navigator.onLine === false ? 'Nessuna connessione.'
+      : WEB ? `METAR e TAF non disponibili adesso (${String(e?.message || 'copia non raggiungibile').slice(0, 80)}): consultali sulle fonti ufficiali.`
       : 'Il servizio meteo non è raggiungibile da qui. Nell’app Android funziona; in questa pagina di prova il browser blocca le richieste verso altri siti.';
     const c = cachedWeather();
     if (c && !state.wx) {
@@ -3319,7 +3367,7 @@ function renderWeather() {
         <div><b>${esc(s.id)}</b> ${esc(s.name.split(',')[0])} · ${Math.round(d)} km · <span style="color:${wxColor(s)};font-weight:700">${esc(CAT_IT[s.cat] || s.cat)}</span>
         · <span class="${s.ageMin > 90 ? 'old' : ''}">${Math.round(s.ageMin)} min fa</span>${s.auto ? ' · automatico' : ''}${s.catMismatch ? ' · <b>categoria diversa dalla fonte</b>' : ''}</div>
         <code>${esc(s.raw)}</code>${s.rawTaf ? `<details><summary>TAF</summary><code>${esc(s.rawTaf).replace(/\b(TEMPO|BECMG|PROB\d0)\b/g, '<b>$1</b>')}</code></details>` : ''}</div>`).join('')
-    + `<p class="note">${w.cached ? `Scaricato ${agoText(w.fetched)}. SIGMET non disponibili senza rete.` : `Aggiornato alle ${fetched}.`} ${w.cached ? '' : w.sigmets.length ? `SIGMET sulla zona: ${w.sigmets.map(g => HAZARD_IT[g.hazard] || g.hazard).join(', ')}.` : 'Nessun SIGMET per la zona in questa fonte.'}
+    + `<p class="note">${w.cached ? `Scaricato ${agoText(w.fetched)}. SIGMET non disponibili senza rete.` : w.copia ? `Copia delle ${fetched} dei bollettini dell’Aviation Weather Center (rifatta ogni 20 minuti circa).` : `Aggiornato alle ${fetched}.`} ${w.cached ? '' : w.sigmetKo ? 'SIGMET non disponibili adesso: consultali sulle fonti ufficiali.' : w.sigmets.length ? `SIGMET sulla zona: ${w.sigmets.map(g => HAZARD_IT[g.hazard] || g.hazard).join(', ')}.` : 'Nessun SIGMET per la zona in questa fonte.'}
        AIRMET e GAMET (previsioni per i voli a bassa quota) non sono in questa fonte: consultali su ENAV o Aeronautica Militare.
        Le nubi sulla carta valgono solo intorno all’aeroporto: tra le montagne il tempo può essere diverso.</p>`;
   bindWx();
@@ -4013,6 +4061,7 @@ async function qrShow() {
   $('qrImg').innerHTML = q.createSvgTag({ cellSize: 4, margin: 4, scalable: true });
   const a = state.route[0], b = state.route.at(-1);
   $('qrShowTxt').textContent = `${state.route.length} punti, da ${a.name || 'P1'} a ${b.name || `P${state.route.length}`}, crociera ${cruise()} ft. Sull'altro tablet: «Ricevi rotta» e inquadra il codice.`;
+  $('qrLink').value = linkRotta(state.route, cruise()); $('qrInvia').hidden = !navigator.share;
   qrMode('show'); $('qrDlg').querySelector('.xbtn').focus();
 }
 function qrFound(text) {
@@ -4062,7 +4111,25 @@ $('qrFile').addEventListener('change', async e => {
     if (!qrFound(txt)) return;
   } catch { $('qrMsg').textContent = 'La foto non si può aprire.'; }
 });
+// Rotta in un collegamento (0.31.0): si copia o si invia; chi lo riceve lo apre nel browser o lo incolla in «Ricevi rotta»
+async function copiaLink() {
+  const el = $('qrLink');
+  try { await navigator.clipboard.writeText(el.value); toast('Link copiato: incollalo in un messaggio.'); }
+  catch { el.focus(); el.select(); toast('Tieni premuto sul link e scegli «Copia».', 5000); }
+}
+function rottaDalLink(testo, daPagina = false) {
+  const c = codiceDaLink(testo);
+  if (!c) return false;
+  if (daPagina) history.replaceState(null, '', location.pathname + location.search);
+  qr.lastErr = '';
+  if (!qrFound(c)) { toast(`Il link non contiene una rotta valida: ${qr.lastErr}.`, 6000); return false; }
+  return true;
+}
+addEventListener('hashchange', () => rottaDalLink(location.hash, true));
+$('qrPaste').addEventListener('input', e => { const v = e.target.value; if (v.trim().length > 8 && !rottaDalLink(v) && !codiceDaLink(v)) $('qrMsg').textContent = 'Nel testo incollato non c’è una rotta di AerIA.'; if (qr.got) e.target.value = ''; });
 $('qrDlg').addEventListener('click', e => {
+  if (e.target.closest('[data-q="copia"]')) { copiaLink(); return; }
+  if (e.target.closest('[data-q="invia"]')) { navigator.share({ title: 'Rotta AerIA VFR', text: `Rotta ${nomeRotta(state.route)}`, url: $('qrLink').value }).catch(() => {}); return; }
   if (e.target === e.currentTarget || e.target.closest('[data-q="close"]')) qrClose();
   else if (e.target.closest('[data-q="use"]') && qr.got) {
     const { route, cruiseFt } = qr.got;
@@ -5622,11 +5689,17 @@ $('minOn').addEventListener('change', e => { state.minima.on = e.target.checked;
 
 // Schermo sempre acceso con l'app aperta (dove il sistema lo permette)
 let wakeLock = null;
+function schermoStato(v) { if (schermo.stato !== v) { schermo.stato = v; if (WEB) setTimeout(renderIntegrity, 0); } }
 async function keepAwake(on) {
   try {
-    if (on && !wakeLock && navigator.wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); }
+    if (on && !wakeLock) {
+      if (!navigator.wakeLock) { schermoStato('no'); return; }
+      wakeLock = await navigator.wakeLock.request('screen'); schermoStato('si');
+      // il sistema lo toglie quando la pagina va in secondo piano: al ritorno si richiede (qui sotto)
+      wakeLock.addEventListener('release', () => { wakeLock = null; if (document.visibilityState === 'visible') schermoStato('no'); });
+    }
     else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
-  } catch { wakeLock = null; }
+  } catch { wakeLock = null; schermoStato('no'); }
 }
 // Lo schermo resta acceso per tutto il tempo in cui l'app è aperta (non solo in volo): nell'app Android lo garantisce
 // MainActivity (FLAG_KEEP_SCREEN_ON); qui, nella pagina web, il blocco dello schermo del browser dove esiste.
@@ -5720,6 +5793,7 @@ window.__airplanning = {
   // posizione «come dal GPS» per le prove (fasi del volo, diario, emergenza): t in ms
   fix({ lon, lat, altFt, gsKt, trk, t }) { const f = state.fly; Object.assign(f, { active: true, source: 'prova', pos: { lon, lat }, altFt, gsKt, trk, fixT: t, fixWall: Date.now(), altLabel: 'Quota di prova', noAlt: false }); if (!document.body.classList.contains('fly-on')) flyBarUi(); if (!f.dog) startWatchdog(); flyTick(); },
   timers: () => state.timers, logLoad, ptRem: () => state.ptRem, reviewObjs: () => groups.review.children.length, traffic: () => state.traffic, review: () => state.review, startReview, onExtLine, positionWords, hazard: () => hazU.uHaz.value.toArray(), setGlideMargin(v) { state.glideMargin = v; },
+  extLine: l => onExtLine(l), registroGps: () => registro.R, loadWeather: () => loadWeather(),
   planeScreen() { const f = state.fly, l = f.pos && state.proj.toLocal(f.pos.lon, f.pos.lat); if (!l) return null; const [x, y] = toScreen(new THREE.Vector3(l.x, yOf(f.altFt), l.z)); return { x, y }; },
   // posizione sullo schermo (pixel) del nodo i della rotta o della maniglia della quota
   screenOf(i, handle = false) {
@@ -5975,4 +6049,4 @@ function renderOffline() {
   $('profToggle').textContent = state.panels['prof-closed'] ? 'Profilo ▴' : 'Profilo ▾'; }
 setMode(prefs.mode === 'expert' ? 'expert' : 'beginner');
 setTheme(['night', 'cockpit', 'vintage'].includes(prefs.theme) ? prefs.theme : 'day');
-loadBestPack().catch(() => loadDemo()).then(() => { if (prefs.dim === '2d') setDim('2d'); renderDevices(); loadWeather(); renderOffline(); setTimeout(() => checkUpdates(false), 8000); riprendiSessione(); });
+loadBestPack().catch(() => loadDemo()).then(() => { if (prefs.dim === '2d') setDim('2d'); renderDevices(); loadWeather(); renderOffline(); setTimeout(() => checkUpdates(false), 8000); riprendiSessione(); rottaDalLink(location.hash, true); });

@@ -76,14 +76,42 @@ export function parseSigmets(json, area) {
 }
 export const HAZARD_IT = { TS: 'temporali', TURB: 'turbolenza', ICE: 'ghiaccio', MTW: 'onde orografiche', VA: 'cenere vulcanica', TC: 'ciclone tropicale', DS: 'tempesta di polvere', SS: 'tempesta di sabbia', RDOACT: 'nube radioattiva' };
 
-// Scarica i dati (serve la connessione). area = rettangolo di interesse; si allarga di 1° per prendere le stazioni vicine.
-export async function fetchWeather(area, fetchFn = fetch) {
-  const bbox = [area.latMin - 1, area.lonMin - 1, area.latMax + 1, area.lonMax + 1].map(v => v.toFixed(2)).join(',');
-  const [m, s] = await Promise.all([
-    fetchFn(`${AWC}/metar?bbox=${bbox}&format=json&taf=true`).then(r => { if (!r.ok) throw new Error(`METAR: errore ${r.status}`); return r.json(); }),
-    fetchFn(`${AWC}/isigmet?format=json`).then(r => (r.ok ? r.json() : [])).catch(() => []),
-  ]);
-  return { stations: parseMetars(m), sigmets: parseSigmets(s, area), fetched: Date.now(), raw: m };
+// Area chiesta al servizio: il rettangolo del pacchetto allargato di 1° per prendere le stazioni vicine
+export const bboxMeteo = area => [area.latMin - 1, area.lonMin - 1, area.latMax + 1, area.lonMax + 1].map(v => v.toFixed(2)).join(',');
+
+// Copia dei bollettini (0.31.0). Il servizio non accetta richieste dalle pagine web («CORS is not permitted»), quindi
+// nella versione nel browser METAR, TAF e SIGMET non arrivavano mai. Ogni 20 minuti circa tools/meteo_copia.mjs li
+// scarica e li pubblica, uguali, nel ramo «meteo» del repository: la pagina legge quella copia. Vale l'ora in cui la
+// copia è stata fatta, non quella in cui la si legge; una copia ferma da oltre due ore non si usa.
+export const COPIA_METEO = 'https://raw.githubusercontent.com/fringuello79/AerIA/meteo/meteo.json';
+export const COPIA_MAX_MIN = 120;
+export function leggiCopia(j, area, now = Date.now()) {
+  const fatto = Date.parse(j?.fatto);
+  if (!j || !Array.isArray(j.metar) || !Number.isFinite(fatto)) throw new Error('copia del meteo non valida');
+  const eta = (now - fatto) / 60000;
+  if (eta > COPIA_MAX_MIN) throw new Error(`copia del meteo ferma da ${Math.round(eta / 60)} ore`);
+  if (eta < -10) throw new Error('copia del meteo con un’ora futura');
+  return { stations: parseMetars(j.metar, now), sigmets: parseSigmets(j.isigmet, area), sigmetKo: !Array.isArray(j.isigmet), fetched: fatto, raw: j.metar, copia: true };
+}
+
+// Scarica i dati (serve la connessione). diretto: chiede al servizio (app Android); copia: indirizzo della copia, usata
+// da sola (browser) o se il servizio non risponde. SIGMET non arrivati: sigmetKo, mai «nessun SIGMET».
+export async function fetchWeather(area, fetchFn = fetch, { diretto = true, copia = null, now = Date.now } = {}) {
+  let err = new Error('nessuna fonte del meteo');
+  if (diretto) {
+    try {
+      let sigmetKo = false;
+      const [m, s] = await Promise.all([
+        fetchFn(`${AWC}/metar?bbox=${bboxMeteo(area)}&format=json&taf=true`).then(r => { if (!r.ok) throw new Error(`METAR: errore ${r.status}`); return r.json(); }),
+        fetchFn(`${AWC}/isigmet?format=json`).then(r => { if (!r.ok) throw new Error('SIGMET'); return r.json(); }).catch(() => { sigmetKo = true; return []; }),
+      ]);
+      return { stations: parseMetars(m), sigmets: parseSigmets(s, area), sigmetKo, fetched: now(), raw: m };
+    } catch (e) { err = e; }
+  }
+  if (!copia) throw err;
+  const r = await fetchFn(copia, { cache: 'no-store' });
+  if (!r.ok) throw new Error(`copia del meteo: errore ${r.status}`);
+  return leggiCopia(await r.json(), area, now());
 }
 
 // ---------------------------------------------------------------- controlli a regole sulla rotta

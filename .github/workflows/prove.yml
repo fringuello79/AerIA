@@ -31,3 +31,30 @@ jobs:
         run: npm ci
       - name: Prove automatiche
         run: npm test
+
+  # La versione web col motore di Safari (0.31.0): le prove in Chrome non ne vedono i difetti. Non ferma il ramo: il
+  # WebKit per Linux non è Safari dell'iPhone e un suo guasto va letto prima di crederci (tools/shot_webkit.py).
+  safari:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Motore di Safari (WebKit)
+        run: |
+          pip install playwright
+          python -m playwright install --with-deps webkit
+      - name: Pacchetto Italia centrale (ramo «pacchetti»)
+        run: |
+          git fetch --depth 1 origin +pacchetti
+          git archive FETCH_HEAD terrain region.json basemap.json $(git ls-tree --name-only FETCH_HEAD centri.json) | tar -x -C web-prototype/data/centro
+      - name: Versione web
+        run: node tools/sito_app.mjs /tmp/pag/AerIA/app
+      - name: Prova col motore di Safari
+        run: python tools/shot_webkit.py /tmp/pag

@@ -112,7 +112,10 @@ delle zone non caricati» resta in ogni rotta: fai sempre il briefing su ENAV Se
 
 <h2 id="meteo">Meteo e minimi personali</h2>
 <ul>
-  <li>«Meteo» scarica METAR e TAF (Aviation Weather Center), radar della Protezione Civile e previsione del vento.</li>
+  <li>«Meteo» scarica METAR e TAF (Aviation Weather Center), radar della Protezione Civile e previsione del vento.
+    Nella <b>versione nel browser</b> (iPhone, iPad, computer) METAR, TAF e SIGMET arrivano da una copia rifatta ogni
+    20 minuti circa: il programma scrive l’ora della copia, e se è ferma da più di due ore non la usa e lo dice. I
+    bollettini sono quelli originali, non modificati. Se i SIGMET non arrivano lo vedi scritto: non risultano «nessuno».</li>
   <li><b>Sottovento</b>: con la previsione del vento, i controlli della rotta guardano ogni cresta da attraversare: se arrivi dal
     lato sottovento, quanto forte è il vento alla quota della cresta e che margine conviene (1000 ft, 2000 ft con vento
     oltre 20 kt). È una stima: non vede onde, rotori, termiche e brezze. Senza previsione la cresta è «non controllata».</li>
@@ -185,7 +188,10 @@ ancora nel calcolo della salita e della discesa: con vento forte in quota i temp
     Diagnosi elenca le interruzioni del GPS del volo con la causa probabile (satelliti persi, app in secondo piano,
     tablet caldo): dopo un volo in cui la posizione «va e viene», copia quel rapporto. «Salva il registro
     del GPS» crea un file con le interruzioni, le posizioni scartate e il motivo. Su iPhone la posizione si riceve solo
-    con AerIA davanti e lo schermo acceso.</li>
+    con AerIA davanti e lo schermo acceso: se l’iPhone non garantisce lo schermo acceso, nel semaforo compare in rosso
+    «Schermo: può spegnersi» con che cosa fare (Impostazioni → Schermo e luminosità → Blocco automatico → Mai). Anche
+    le posizioni di un <b>GPS esterno</b> (Bluetooth, USB, Wi-Fi) sono controllate: un salto impossibile si scarta e
+    finisce nel registro.</li>
   <li>«Volo» → <b>Avvia GPS</b> (GPS del tablet o strumento esterno via Bluetooth, USB o Wi-Fi). «Simula» serve per provare a
     terra lungo la rotta. I comandi del volo stanno in una riga sotto la carta.</li>
   <li><b>Passaggi</b>: sotto gli avvisi, per ogni punto della rotta, l’ora prevista dal piano e quella vera del passaggio,
@@ -283,12 +289,23 @@ hai una lista di emergenza personale, si apre da lì.</p>
 <h2 id="radio">Radio</h2>
 <p>«Radio» raccoglie la fraseologia del Regolamento ENAC «Regole dell’aria Italia» (RAIT) con la fonte sotto ogni
 scheda: chiamate all’aria sul 130.005, avaria radio, MAYDAY e PAN PAN, pronuncia dei tuoi dati.</p>
+<ul>
+  <li><b>Apertura delle chiamate senza ente</b>: scegli tra «A tutte le stazioni» e «Chiamata all’aria»; la scelta resta.</li>
+  <li><b>Stampa cosciale</b> (dal computer o dall’iPhone, non dall’app Android): le frasi del pilota su foglietti da un
+    quarto di A4, quattro per foglio con le linee di taglio, carattere il più grande che entra, frequenza in grande,
+    istruzioni sull’ultimo foglietto. Stampa al 100 %, senza «adatta alla pagina». <b>Stampa elenco</b>: tutte le
+    chiamate su fogli A4, con le risposte d’esempio dell’ente. Sono promemoria: vale quello che l’ente dice davvero.</li>
+</ul>
 
 <h2 id="qr">Passare la rotta a un altro tablet</h2>
 <ul>
   <li>In «Pianifica», <b>Passa rotta</b> mostra la rotta in un codice QR (fino a 40 punti, con quote e crociera). Sull’altro
     tablet <b>Ricevi rotta</b> accende la fotocamera: inquadra il codice a 20–40 cm. Va anche una foto del codice.
     Senza rete. La rotta ricevuta si usa solo dopo la conferma, mai in volo, e si annulla con «Annulla».</li>
+  <li><b>Rotta con un link</b>: in «Passa rotta» trovi anche il link della rotta, da copiare o inviare con un messaggio.
+    Chi lo apre vede la rotta in AerIA nel browser e la conferma; chi usa l’app Android, o AerIA dall’icona sulla Home
+    dell’iPhone, copia il messaggio e lo incolla in «Ricevi rotta». La rotta viaggia dentro il link: non passa da nessun
+    server di AerIA.</li>
   <li><b>Le mie rotte</b>: «Salva rotta» la mette in elenco, «Apri» la riporta sulla carta con un tocco; le ultime otto
     rotte volate si aggiungono da sole. <b>Inverti rotta</b> prepara il ritorno e tiene la quota di ogni tratto. Riaprendo
     il programma trovi l’ultima rotta. Tutto resta sul dispositivo; «Annulla» torna a prima.</li>
@@ -313,6 +330,11 @@ esporta in CSV.</p>
     conferma. La prima volta Android chiede il permesso «Installa app sconosciute» per AerIA VFR. In volo non controlla.</li>
   <li>Impostazioni → «Aggiornamenti e uso senza rete» mostra la versione installata, l’ultimo controllo e cosa è
     disponibile senza rete.</li>
+  <li><b>Versione nel browser</b>: non c’è niente da installare. A ogni apertura, e quando torni su AerIA, la pagina
+    controlla da sola: se c’è una versione nuova e non hai ancora toccato nulla la applica subito (la rotta resta);
+    se stai già lavorando te la propone col tasto «Aggiorna»; in volo non cambia mai.</li>
+  <li><b>Dati aeronautici</b>: gli aggiornamenti settimanali che aggiungono soltanto ostacoli arrivano da soli. Ogni
+    modifica a spazi aerei, campi, punti e radioassistenze aspetta il controllo con l’AIP.</li>
   <li>Sul telefono la finestra «Nuova versione» sta tutta nello schermo: le novità scorrono, mentre «Scarica e
     installa», «Più tardi» e «Salta questa versione» restano sempre in vista in fondo.</li>
 </ul>

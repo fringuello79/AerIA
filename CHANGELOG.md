@@ -8,7 +8,39 @@ Ogni versione indica il commit da cui è stata creata. Il repository pubblico `f
 0.20.0 (8/11/2026) da un solo commit: le versioni precedenti restano descritte qui, senza commit né pagina di rilascio. Il workflow «App Android» crea in automatico l'etichetta
 (tag) `vX.Y.Z` su quel commit e, per la versione più recente, la pagina di rilascio su GitHub con l'APK.
 
-## [0.30.1] - 2026-12-31
+## [0.31.0] - 2026-12-31
+
+La versione nel browser diventa completa: meteo, schermo, parole giuste per iPhone e computer, aggiornamento da sola.
+In più la rotta da mandare con un link, le chiamate radio da stampare e il controllo delle posizioni del GPS esterno.
+
+### Corretto
+- **Versione nel browser senza METAR, TAF e SIGMET**: il servizio meteo non accetta richieste dalle pagine web. Ora la
+  pagina legge una copia non modificata dei bollettini, rifatta ogni 20 minuti circa (`tools/meteo_copia.mjs`, ramo
+  «meteo»), e ne mostra l'ora; una copia ferma da più di due ore non si usa. L'app Android chiede ancora al servizio e
+  usa la copia solo se non risponde.
+- **Schermo dell'iPhone**: se l'apparecchio non garantisce lo schermo acceso la richiesta falliva in silenzio. Ora nel
+  semaforo compare in rosso «Schermo: può spegnersi», con che cosa fare.
+- **SIGMET non arrivati** mostrati come «nessun SIGMET»: ora risultano non disponibili.
+- Versione nel browser: «Tablet» e «app Android» nei messaggi anche su iPhone e computer; comandi in basso senza
+  riguardo per la barra della Home dell'iPhone (area sicura); pagina di presentazione intitolata solo «per Android».
+- **GPS esterno** (Bluetooth, USB, Wi-Fi): le posizioni non passavano dal controllo introdotto con la 0.30.1. Ora un
+  salto impossibile si scarta e finisce nel registro del GPS.
+
+### Aggiunto
+- **Rotta con un link**: «Passa rotta» dà anche il link da copiare o inviare; si apre nel browser o si incolla in
+  «Ricevi rotta». La rotta sta nella parte del link che il browser non invia a nessun server.
+- **Chiamate radio da stampare**: foglietti da cosciale (quattro per foglio A4, da ritagliare) ed elenco su A4;
+  apertura delle chiamate senza ente a scelta («A tutte le stazioni» o «Chiamata all'aria»).
+- **Versione nel browser che si aggiorna da sola** all'apertura, se non si è ancora toccato nulla; mai in volo.
+- **Dati aeronautici**: una proposta settimanale che aggiunge o alza soltanto ostacoli si accetta da sola; ogni altra
+  modifica aspetta il controllo con l'AIP (`tools/confronta_dati.py --automatica`).
+
+### Prove
+- Nuove prove in Chrome `tools/shot_031.py` (16 verifiche) e 7 verifiche in più in `tools/shot_web.py`; prova della
+  versione nel browser col motore di Safari su GitHub (`tools/shot_webkit.py`); test di copia del meteo, foglietti,
+  link della rotta e accettazione automatica. Non provato: Safari vero su iPhone.
+
+## [0.30.1] - 2026-12-31 · commit 25b7609b0c4c2decfb038829c6255e4f236eafa9
 
 Quota corretta su iPhone e iPad, posizioni controllate prima di usarle, traccia che non si perde.
 

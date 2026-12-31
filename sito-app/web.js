@@ -76,9 +76,25 @@ async function scaricaDati() {
   finally { scarico = false; }
 }
 let voluto = false;
+// La versione nuova si applica da sola (0.31.0) se dall'apertura, o dal ritorno in primo piano, non si è ancora toccato
+// nulla: la rotta è salvata e torna dopo il ricarico. A lavoro iniziato si propone col tasto; in volo mai. Una sola
+// volta al minuto, perché un errore non faccia ricaricare la pagina di continuo.
+let toccato = false;
+for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { toccato = true; }, { capture: true, passive: true });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') toccato = false; });
+const applica = reg => { voluto = true; reg.waiting?.postMessage({ tipo: 'attiva' }); };
+function daSola() {
+  try {
+    const k = 'aeria.aggiornata', prima = Number(sessionStorage.getItem(k) || 0);
+    if (toccato || Date.now() - prima < 60000) return false;
+    sessionStorage.setItem(k, String(Date.now()));
+    return true;
+  } catch { return false; }
+}
 function versioneNuova(reg) {
   if (!reg.waiting || !navigator.serviceWorker.controller || inVolo()) return;
-  mostra('È pronta una versione aggiornata di AerIA.', { tasto: 'Aggiorna', fai: () => { voluto = true; reg.waiting?.postMessage({ tipo: 'attiva' }); } });
+  if (daSola()) { mostra('Aggiorno AerIA alla versione nuova…', { ms: 4000 }); applica(reg); return; }
+  mostra('È pronta una versione aggiornata di AerIA.', { tasto: 'Aggiorna', fai: () => applica(reg) });
 }
 async function avvia() {
   if (!('serviceWorker' in navigator)) return;

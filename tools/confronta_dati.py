@@ -2,7 +2,8 @@
 """Confronta due versioni del pacchetto aeronautico (airspaces.json, features.json) e scrive l'elenco delle
 differenze in Markdown, da leggere prima di accettare un aggiornamento.
 
-Uso: python3 tools/confronta_dati.py CARTELLA_VECCHIA CARTELLA_NUOVA [--esito FILE] [--esito-json FILE]
+Uso: python3 tools/confronta_dati.py CARTELLA_VECCHIA CARTELLA_NUOVA [--esito FILE] [--esito-json FILE] [--automatica FILE]
+Con --automatica scrive «si» se la proposta aggiunge o alza soltanto ostacoli (si può accettare da sola), altrimenti «no».
 Con --esito scrive «cambiati», «uguali» oppure «anomalo» nel file indicato (per il workflow).
 Con --esito-json scrive lo stesso giudizio per ogni categoria (dalla 0.27.0): {"airspaces": "cambiati", "obstacles":
 "anomalo", ...}. Il workflow propone le categorie cambiate e tiene le vecchie dove il calo è anomalo, così un export
@@ -128,6 +129,27 @@ def composition(k, removed, kept):
     return out + [""]
 
 
+ALTEZZA_IGNOTA_M = 200   # come nel programma: ostacolo senza altezza considerato alto 200 m
+
+
+def cima(o):
+    h = o.get("heightM")
+    return (o.get("elevM") or 0) + (h if isinstance(h, (int, float)) else ALTEZZA_IGNOTA_M)
+
+
+def solo_aggiunte(spazi, cat):
+    """Accettazione automatica (0.31.0): la proposta aggiunge o alza soltanto ostacoli. Spazi aerei, campi, punti di
+    riporto e radioassistenze devono essere identici; nessun ostacolo tolto o spostato, nessuno che diventa più basso.
+    spazi = (nuovi, tolti, modificati); cat = {categoria: (nuovi, tolti, modificati, abbassati)}"""
+    if any(spazi):
+        return False
+    for k, (nuovi, tolti, mod, abbassati) in cat.items():
+        if k != "obstacles" and (nuovi or tolti or mod):
+            return False
+    nuovi, tolti, mod, abbassati = cat.get("obstacles", (0, 0, 0, 0))
+    return tolti == 0 and abbassati == 0 and (nuovi + mod) > 0
+
+
 def airspaces(path):
     out = {}
     for f in json.loads((path / "airspaces.json").read_text())["features"]:
@@ -171,6 +193,7 @@ def main():
     fa, fb = json.loads((old / "features.json").read_text()), json.loads((new / "features.json").read_text())
     lines += ["## Campi, ostacoli, punti di riporto, radioassistenze", ""]
     feat_changed = set()
+    cat = {}
     removed_items, kept_items = {}, {}
     key = {"airports": lambda a: a.get("id") or a.get("icao") or a.get("name"),
            "navaids": lambda n: f"{n.get('ident')} {n.get('type')}",
@@ -184,6 +207,7 @@ def main():
         if add or rem or mod:
             feat_changed.add(k)
         counts[k] = (len(da), len(db), len(rem))
+        cat[k] = (len(add), len(rem), len(mod), sum(1 for x in mod if cima(db[x]) < cima(da[x]) - 0.5) if k == "obstacles" else 0)
         removed_items[k] = [da[x] for x in rem]
         kept_items[k] = [db[x] for x in db.keys() & da.keys()]
         lines.append(f"- **{k}**: prima {len(da)}, dopo {len(db)} · {len(add)} nuovi, {len(rem)} tolti, {len(mod)} modificati")
@@ -215,6 +239,9 @@ def main():
         per[k] = "anomalo"
     if esito:
         Path(esito).write_text("anomalo" if bad else "cambiati" if (added or removed or changed or feat_changed) else "uguali")
+    if "--automatica" in sys.argv:
+        ok = not bad and solo_aggiunte((len(added), len(removed), len(changed)), cat)
+        Path(sys.argv[sys.argv.index("--automatica") + 1]).write_text("si" if ok else "no")
     if "--esito-json" in sys.argv:
         Path(sys.argv[sys.argv.index("--esito-json") + 1]).write_text(json.dumps(per))
 

@@ -1,0 +1,46 @@
+# AerIA VFR · © 2026 fringuello79 (Avezzano). Tutti i diritti riservati.
+# Copia di METAR, TAF e SIGMET per la versione nel browser (0.31.0). Il servizio meteo non accetta richieste dalle pagine
+# web: ogni 20 minuti circa questa procedura li scarica (tools/meteo_copia.mjs) e li pubblica, uguali, nel ramo «meteo»,
+# da dove li legge la pagina. Il ramo ha sempre un solo commit. Se lo scarico non riesce resta la copia di prima, con la
+# sua ora: l'app la mostra e oltre due ore non la usa.
+# GitHub può far partire in ritardo le procedure a orario e le sospende dopo 60 giorni senza modifiche al repository.
+name: Meteo
+
+on:
+  schedule:
+    - cron: "7,27,47 * * * *"
+  workflow_dispatch:
+  push:
+    paths:
+      - tools/meteo_copia.mjs
+      - .github/workflows/meteo.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: meteo
+  cancel-in-progress: true
+
+jobs:
+  copia:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Scarica METAR, TAF e SIGMET
+        run: node tools/meteo_copia.mjs /tmp/meteo/meteo.json
+      - name: Pubblica nel ramo «meteo»
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd /tmp/meteo
+          git init -q -b meteo
+          git config user.name "AerIA VFR CI"
+          git config user.email "actions@users.noreply.github.com"
+          git add meteo.json
+          git commit -q -m "Meteo: copia del $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" meteo

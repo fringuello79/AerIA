@@ -16,9 +16,9 @@ const feats = (nObs, nApt = 20) => ({ airports: Array.from({ length: nApt }, (_,
 function run(oldF, newF, oldA = 30, newA = 30) {
   const d = mkdtempSync(join(tmpdir(), 'aeria-dati-')), o = join(d, 'vecchio'), n = join(d, 'nuovo'), esito = join(d, 'esito');
   for (const [dir, a, f] of [[o, oldA, oldF], [n, newA, newF]]) { mkdirSync(dir); writeFileSync(join(dir, 'airspaces.json'), JSON.stringify(asp(a))); writeFileSync(join(dir, 'features.json'), JSON.stringify(f)); }
-  const r = spawnSync('python3', ['tools/confronta_dati.py', o, n, '--esito', esito, '--esito-json', esito + '.json'], { encoding: 'utf8' });
+  const r = spawnSync('python3', ['tools/confronta_dati.py', o, n, '--esito', esito, '--esito-json', esito + '.json', '--automatica', esito + '.auto'], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
-  return { out: r.stdout, esito: readFileSync(esito, 'utf8'), per: JSON.parse(readFileSync(esito + '.json', 'utf8')), o, n };
+  return { out: r.stdout, esito: readFileSync(esito, 'utf8'), auto: readFileSync(esito + '.auto', 'utf8'), per: JSON.parse(readFileSync(esito + '.json', 'utf8')), o, n };
 }
 
 test('caso del 4/12/2026: ostacoli da 3885 a 800 → «anomalo», con l’ordine di non accettare in testa', { skip: !PY }, () => {
@@ -109,4 +109,19 @@ test('calo anomalo: la scheda dice di che cosa è fatto (tipi e altezze degli os
   assert.match(r.out, /### Composizione del calo \(ostacoli\)/);
   assert.match(r.out, /tolti 70: \d+ pala eolica, \d+ torre o antenna/);
   assert.match(r.out, /tolti alti almeno 60 m/);
+});
+
+test('accettazione automatica: solo se la proposta aggiunge o alza soltanto ostacoli', { skip: !PY }, () => {
+  const cambia = (f, fn) => { const g = structuredClone(f); fn(g); return g; };
+  assert.equal(run(feats(100), feats(160)).auto, 'si');
+  assert.equal(run(feats(100), cambia(feats(160), g => { g.obstacles[3].heightM = 90; })).auto, 'si', 'ostacolo più alto');
+  assert.equal(run(feats(100), cambia(feats(160), g => { g.obstacles[3].heightM = null; })).auto, 'si', 'altezza ignota: vale 200 m, più prudente');
+  assert.equal(run(feats(100), feats(100)).auto, 'no', 'niente di nuovo');
+  assert.equal(run(feats(100), cambia(feats(160), g => { g.obstacles.splice(5, 1); })).auto, 'no', 'un ostacolo tolto');
+  assert.equal(run(feats(100), cambia(feats(160), g => { g.obstacles[3].heightM = 20; })).auto, 'no', 'un ostacolo più basso');
+  assert.equal(run(feats(100), cambia(feats(160), g => { g.obstacles[3].lon += 0.01; })).auto, 'no', 'un ostacolo spostato');
+  assert.equal(run(feats(100), cambia(feats(160), g => { g.airports[0].name = 'ALTRO'; })).auto, 'no', 'un campo cambiato');
+  assert.equal(run(feats(100), cambia(feats(160), g => { g.airports.push({ id: 'n', name: 'NUOVO', icao: '' }); })).auto, 'no', 'un campo nuovo');
+  assert.equal(run(feats(100), feats(160), 30, 31).auto, 'no', 'uno spazio aereo nuovo');
+  assert.equal(run(feats(3885), feats(800)).auto, 'no', 'calo anomalo');
 });

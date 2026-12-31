@@ -12,7 +12,7 @@ Aggiornato al 19 dicembre 2026.
 | NOTAM ed EAD (Europa) | EUROCONTROL EAD Pro (con contratto) | Da valutare; EAD Basic non è per uso operativo |
 | Attivazione aree (AUP/UUP) | EUROCONTROL NM B2B | Accesso soggetto ad accordo |
 | Ostacoli | AIP ENR 5.4 (solo ostacoli ≥ 100 m) | Per ora OpenStreetMap (0.28.0); serve fonte per ostacoli bassi (cavi, tralicci) |
-| Meteo METAR/TAF | aviationweather.gov Data API | Gratuita, max 100 richieste/min |
+| Meteo METAR/TAF | aviationweather.gov Data API | Gratuita, max 100 richieste/min. Non accetta richieste dalle pagine web («CORS is not permitted»): per la versione nel browser `tools/meteo_copia.mjs` ne pubblica una copia non modificata nel ramo «meteo» ogni 20 minuti circa (3 richieste l'ora). Riuso consentito: le informazioni dei siti del National Weather Service sono di pubblico dominio salvo diversa indicazione, a patto di non presentarle come proprie, di non far credere a un legame con NOAA/NWS e di non modificarle presentandole come ufficiali (weather.gov/disclaimer, letto il 31/12/2026) |
 
 ## Fonti usate ora nel prototipo
 

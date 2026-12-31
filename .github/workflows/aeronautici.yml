@@ -10,6 +10,8 @@
 # Dalla 0.27.3 nessuna zona diventa più piccola o sparisce da sola (tools/accetta_dati.py --non-restringere): il
 # 6/12/2026 la fonte aveva ristretto nove zone vietate, tre sotto il cerchio di 0,5 NM dell'AIP. Il calo anomalo
 # riporta anche di che cosa è fatto (tipi e altezze degli ostacoli tolti).
+# Dalla 0.31.0 una proposta che aggiunge o alza soltanto ostacoli si accetta da sola (tools/confronta_dati.py
+# --automatica); tutto il resto aspetta il controllo con l'AIP.
 # Gira ogni venerdì (il ciclo AIRAC inizia di giovedì) e a richiesta.
 name: Dati aeronautici
 
@@ -27,6 +29,7 @@ permissions:
   contents: write
   pull-requests: write
   issues: write
+  actions: write
 
 concurrency:
   group: dati-aeronautici
@@ -72,7 +75,7 @@ jobs:
           fi
           # mai più piccole senza l'AIP (0.27.3): zone tolte o ristrette dalla fonte restano come prima, in elenco
           python3 tools/accetta_dati.py /tmp/vecchio web-prototype/data/centro --non-restringere --rapporto /tmp/tenute.md
-          python3 tools/confronta_dati.py /tmp/vecchio web-prototype/data/centro --esito /tmp/esito --esito-json /tmp/per.json > /tmp/primo.md
+          python3 tools/confronta_dati.py /tmp/vecchio web-prototype/data/centro --esito /tmp/esito --esito-json /tmp/per.json --automatica /tmp/automatica > /tmp/primo.md
           # categorie con un calo anomalo: restano quelle di prima, le altre si propongono
           TIENI=$(python3 -c "import json; print(','.join(k for k, v in json.load(open('/tmp/per.json')).items() if v == 'anomalo'))")
           # senza a capo: con nessun calo il file resta vuoto (prima «echo» scriveva un a capo e il passo della
@@ -137,4 +140,11 @@ jobs:
               gh issue close "$OLD" --comment "Superata dalla proposta del $(date -u +%Y-%m-%d), che contiene anche queste modifiche." || true
             done
             gh issue create --title "$TITLE" --body-file /tmp/rapporto.md
+          fi
+          # Accettazione automatica (0.31.0): se la proposta aggiunge o alza soltanto ostacoli (spazi aerei, campi, punti
+          # e radioassistenze identici, nessun ostacolo tolto, spostato o abbassato) si accetta da sola. Ogni altra
+          # modifica aspetta il controllo con l'AIP, come prima.
+          if [ "$(cat /tmp/automatica 2>/dev/null)" = "si" ] && [ ! -s /tmp/tieni ]; then
+            echo "Solo ostacoli in più: accettazione automatica."
+            gh workflow run accetta-dati.yml --ref main -f data="$(date -u +%Y-%m-%d)"
           fi
