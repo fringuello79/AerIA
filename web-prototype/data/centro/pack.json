@@ -1,6 +1,6 @@
 {
   "name": "Italia centrale",
-  "created": "2026-12-17",
+  "created": "2026-12-25",
   "bounds": {
     "lonMin": 9.5,
     "lonMax": 16.0,
@@ -16,7 +16,7 @@
     "file": "airspaces.json",
     "source": "openAIP",
     "count": 702,
-    "downloaded": "2026-12-17",
+    "downloaded": "2026-12-25",
     "newestEdit": "2026-12-08T21:50:51.925Z",
     "license": "CC BY-NC 4.0",
     "attribution": "Spazi aerei: openAIP (www.openaip.net), CC BY-NC 4.0"
@@ -24,20 +24,27 @@
   "features": {
     "file": "features.json",
     "source": "openAIP",
-    "downloaded": "2026-12-17",
+    "downloaded": "2026-12-25",
     "counts": {
       "airports": 277,
-      "obstacles": 3885,
+      "obstacles": 6049,
       "reportingPoints": 209,
       "navaids": 53
     },
     "license": "CC BY-NC 4.0; ostacoli da OpenStreetMap, ODbL",
-    "attribution": "Aeroporti, punti e radioassistenze: openAIP (www.openaip.net), CC BY-NC 4.0 · Ostacoli: openAIP, dati © OpenStreetMap contributors (ODbL)",
+    "attribution": "Aeroporti, punti e radioassistenze: openAIP (www.openaip.net), CC BY-NC 4.0 · Ostacoli: © OpenStreetMap contributors (ODbL)",
     "downloadedBy": {
-      "airports": "2026-12-17",
-      "obstacles": "2026-11-06",
-      "reportingPoints": "2026-12-17",
-      "navaids": "2026-12-17"
+      "airports": "2026-12-25",
+      "obstacles": "2026-12-25",
+      "reportingPoints": "2026-12-25",
+      "navaids": "2026-12-25"
+    },
+    "obstaclesSource": {
+      "source": "OpenStreetMap (Overpass API)",
+      "downloaded": "2026-12-25",
+      "license": "ODbL 1.0",
+      "attribution": "Ostacoli: © OpenStreetMap contributors (ODbL)",
+      "tool": "tools/make_ostacoli.py"
     }
   },
   "geoid": {
