@@ -48,13 +48,15 @@ pericoloso, poi le funzioni mancanti, poi la comodità.
 ### Dopo la 0.31.0: da fare
 - Su iPhone a schermo spento, o con un'altra app davanti, il GPS si ferma: limite delle pagine web.
 - Controllo delle posizioni anche per i punti recuperati dal modulo Android.
-- Prova in auto di 15 minuti (tablet: schermo spento e altra app; iPhone: schermo acceso) con traccia e registro del GPS.
+- Prova in auto del tablet a schermo spento e con un'altra app davanti (iPhone: fatta il 31/12, a piedi e in auto).
+- In volo: confrontare la quota dell'iPhone con l'altimetro e guardare la precisione dichiarata.
 - Chiamate radio: blocchi per AFIS e aeroporto controllato, chiamate di ogni volo di una rotta con scali.
 
 ### 0.31.0: contenuto
 - Fatto: meteo nella versione nel browser (copia dei bollettini), avviso dello schermo, testi e area sicura per iPhone,
   aggiornamento da sola; rotta con un link; chiamate radio da stampare; controllo delle posizioni del GPS esterno;
-  accettazione automatica dei dati che aggiungono soltanto ostacoli; prova col motore di Safari.
+  accettazione automatica dei dati che aggiungono soltanto ostacoli; prova col motore di Safari; scelta «continua o
+  nuova traccia» al riavvio del GPS; quota dell'iPhone verificata a terra.
 
 ### 0.30.0: contenuto
 - Fatto: riquadri del volo con un tocco su ogni schermo; radio e QNH nella barra; rotte salvate, rotta al contrario,

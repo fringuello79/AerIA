@@ -47,4 +47,11 @@ export function velocitaDaPunti({ distM, dtS, fonte = 'gps', precM = NaN, precPr
 export const QUOTA_BUONA_MS = 5000;
 export const quotaAncoraBuona = (t, now) => Number.isFinite(t) && now - t >= 0 && now - t <= QUOTA_BUONA_MS;
 // Posizione che non viene da un ricevitore satellitare: vale per orientarsi a terra
+// Nome del dispositivo e del browser per il rapporto di diagnosi, quando non c'è il modulo Android a dirlo
+export function dispositivo(ua) {
+  const u = String(ua || '');
+  const nome = /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? 'Android' : /Macintosh/.test(u) ? 'Mac' : /Windows/.test(u) ? 'computer Windows' : /Linux/.test(u) ? 'computer Linux' : 'non riconosciuto';
+  const b = u.match(/(?:Edg|OPR|Firefox|CriOS|FxiOS)\/[\d.]+/)?.[0] || u.match(/Chrome\/[\d.]+/)?.[0] || (/Safari\//.test(u) ? `Safari ${u.match(/Version\/([\d.]+)/)?.[1] || ''}`.trim() : '');
+  return `${nome} · versione nel browser${b ? ` (${b.replace('/', ' ')})` : ''}`;
+}
 export const soloRete = fonte => fonte === 'rete' || fonte === 'fusa';

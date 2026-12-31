@@ -26,7 +26,15 @@ In più la rotta da mandare con un link, le chiamate radio da stampare e il cont
 - **GPS esterno** (Bluetooth, USB, Wi-Fi): le posizioni non passavano dal controllo introdotto con la 0.30.1. Ora un
   salto impossibile si scarta e finisce nel registro del GPS.
 
+- **Rapporto di diagnosi**: nella versione nel browser il dispositivo è chiamato col suo nome (iPhone, iPad,
+  computer) e non più «tablet» o «Android». «GPS del dispositivo» anche nei messaggi.
+- **Registro del GPS**: una posizione consegnata due volte non compare più come «posizione vecchia»; «app in secondo
+  piano» non si ripete due volte di fila.
+
 ### Aggiunto
+- **Continua o nuova traccia**: riavviando il GPS più di 10 minuti dopo l'ultimo punto, il programma chiede se
+  continuare la traccia o cominciarne una nuova, con «Salva GPX» a portata di mano. Intanto continua a registrare;
+  senza risposta prosegue. Entro 10 minuti (app chiusa e riaperta in volo) continua senza chiedere.
 - **Rotta con un link**: «Passa rotta» dà anche il link da copiare o inviare; si apre nel browser o si incolla in
   «Ricevi rotta». La rotta sta nella parte del link che il browser non invia a nessun server.
 - **Chiamate radio da stampare**: foglietti da cosciale (quattro per foglio A4, da ritagliare) ed elenco su A4;
@@ -39,6 +47,10 @@ In più la rotta da mandare con un link, le chiamate radio da stampare e il cont
 - Nuove prove in Chrome `tools/shot_031.py` (16 verifiche) e 7 verifiche in più in `tools/shot_web.py`; prova della
   versione nel browser col motore di Safari su GitHub (`tools/shot_webkit.py`); test di copia del meteo, foglietti,
   link della rotta e accettazione automatica. Non provato: Safari vero su iPhone.
+- **Quota con il terreno come riferimento** (`tests/quotaterra.test.js`): misure vere di un iPhone a piedi, in auto e
+  sulla pista. Scarto tipico dal terreno: +0,3 m a piedi, +4 m in auto, −0,1 m sulla pista. Con l'errore della 0.30.0
+  sarebbero stati 45–50 m sotto terra: la prova se ne accorge.
+- Domanda sulla traccia e rapporto di diagnosi provati in Chrome con le misure di un iPhone (`tools/shot_traccia.py`).
 
 ## [0.30.1] - 2026-12-31 · commit 25b7609b0c4c2decfb038829c6255e4f236eafa9
 
