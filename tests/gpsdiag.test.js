@@ -1,7 +1,7 @@
 // AerIA VFR · © 2026 fringuello79 (Avezzano). Tutti i diritti riservati.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { gpsDiagnosis, quotaAncoraBuona, soloRete } from '../web-prototype/src/gpsdiag.js';
+import { gpsDiagnosis, quotaAncoraBuona, soloRete, dispositivo } from '../web-prototype/src/gpsdiag.js';
 
 const ok = { gpsPresente: true, gpsAcceso: true, reteAccesa: true, precisa: true, approssimativa: true, attivo: true, visti: 18, usati: 9, fixGps: 120, fixRete: 3, etaGpsS: 0.4, attesaS: 300, errore: '' };
 
@@ -64,4 +64,13 @@ test('quota senza aggiornamento: buona per 5 s, poi tolta; fonti della rete rico
   assert.equal(quotaAncoraBuona(undefined, 6000), false);
   assert.equal(quotaAncoraBuona(7000, 6000), false);
   assert.deepEqual(['gps', 'rete', 'fusa', ''].map(soloRete), [false, true, true, false]);
+});
+
+test('rapporto di diagnosi: il dispositivo si chiama col suo nome, non «tablet» o «Android»', () => {
+  const iphone = dispositivo('Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1');
+  assert.equal(iphone, 'iPhone · versione nel browser (Safari 27.2)');
+  assert.match(dispositivo('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36'), /^computer Windows · versione nel browser \(Chrome 140/);
+  assert.match(dispositivo('Mozilla/5.0 (Linux; Android 13; Tablet) AppleWebKit/537.36 Chrome/140.0 Safari/537.36'), /^Android · /);
+  assert.doesNotMatch(iphone, /tablet|Android/i);
+  assert.equal(dispositivo(undefined), 'non riconosciuto · versione nel browser');
 });

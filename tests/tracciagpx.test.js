@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { salvaTraccia, leggiTraccia, tracciaDaRiprendere, tratti, gpxTraccia, annota, csvRegistro, MAX_REGISTRO, LS_TRACCIA } from '../web-prototype/src/tracciagpx.js';
+import { domandaTraccia, tracciaNuova, CHIEDI_DOPO_MS, salvaTraccia, leggiTraccia, tracciaDaRiprendere, tratti, gpxTraccia, annota, csvRegistro, MAX_REGISTRO, LS_TRACCIA } from '../web-prototype/src/tracciagpx.js';
 
 const V = JSON.parse(readFileSync(new URL('./fixtures/traccia-iphone.json', import.meta.url)));
 const T0 = Date.UTC(2026, 0, 1, 12);
@@ -35,6 +35,18 @@ test('una simulazione non si riprende e non si mescola con un volo', () => {
   assert.deepEqual(tracciaDaRiprendere([...sim, ...veri], veri.at(-1).t + 1000), veri);
   assert.equal(tracciaDaRiprendere([...veri, ...sim], sim.at(-1).t + 1000).length, 0);
 });
+test('GPS riavviato: entro 10 minuti si continua senza chiedere, oltre si chiede; «nuova» tiene solo i punti arrivati dopo', () => {
+  const v = T.slice(0, 20).map(p => ({ ...p, src: 'gps' })), fine = v.at(-1).t;
+  assert.equal(domandaTraccia([], fine), null);
+  assert.equal(domandaTraccia(v, fine + CHIEDI_DOPO_MS), null, 'app chiusa e riaperta in volo');
+  assert.deepEqual(domandaTraccia(v, fine + CHIEDI_DOPO_MS + 1000), { punti: 20, dalle: v[0].t, alle: fine });
+  assert.equal(domandaTraccia(v.map(p => ({ ...p, src: 'sim' })), fine + 3600e3), null, 'una simulazione non si continua');
+  const dopo = [...v, { ...T[30], src: 'gps' }, { ...T[31], src: 'gps' }];
+  assert.deepEqual(tracciaNuova(dopo, 20), dopo.slice(20));
+  assert.equal(tracciaNuova(v, 20).length, 0);
+  assert.equal(tracciaNuova(v, 99).length, 0);
+});
+
 test('traccia vera: un nuovo tratto dopo ogni interruzione', () => {
   assert.equal(tratti(T).length, 5);
   const g = gpxTraccia(T, { versione: '0', autore: 'a' });

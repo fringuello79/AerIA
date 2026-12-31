@@ -23,6 +23,17 @@ export function tracciaDaRiprendere(T, adesso) {
   return T.slice(i);
 }
 
+// GPS riavviato con una traccia vera in memoria. Entro 10 minuti dall'ultimo punto si continua senza chiedere (app chiusa
+// e riaperta in volo); oltre si chiede al pilota se continuare o cominciarne una nuova, e intanto si continua.
+export const CHIEDI_DOPO_MS = 10 * 60e3;
+export function domandaTraccia(T, adesso) {
+  const u = T.at(-1);
+  if (!u || !vero(u) || adesso - u.t <= CHIEDI_DOPO_MS) return null;
+  return { punti: T.length, dalle: T[0].t, alle: u.t };
+}
+// «Nuova traccia»: restano i punti arrivati dopo la domanda (n = punti che c'erano quando è stata fatta)
+export const tracciaNuova = (T, n) => T.slice(Math.max(0, Math.min(n, T.length)));
+
 // Salva subito l'ultimo punto riscrivendo solo la «coda»; ogni 60 punti (o con tutto = true) l'intera traccia.
 // Lancia l'errore del dispositivo se la memoria è piena: lo dice chi chiama.
 export function salvaTraccia(ls, stato, T, tutto = false) {

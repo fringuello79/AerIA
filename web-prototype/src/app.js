@@ -38,7 +38,7 @@ import { ingestFlarm, ingestGdl90, pruneTraffic, trafficList, trafficAlarm, traf
 import { analyzeFlight } from './debrief.js';
 import { airspacesAround, isNear, emphasisIds, exitTimeS, terrainAlertConfig, filterTerrainEvents, call500Step, safeHereFt, safeRouteFt, aglShown, nearSpeech, SAFE_RADIUS_KM, flightDate, voiceStep } from './alerts.js';
 import { descentGuide, descentCues } from './descent.js';
-import { gpsDiagnosis, velocitaDaPunti, quotaAncoraBuona, soloRete } from './gpsdiag.js';
+import { gpsDiagnosis, velocitaDaPunti, quotaAncoraBuona, soloRete, dispositivo } from './gpsdiag.js';
 import { newPassages, passStep, passTable, passWarnings } from './passaggi.js';
 import { freqCampo, chiChiamare, propostaQnh } from './radioora.js';
 import { aggiungiRotta, pulisciElenco, pulisciRotta, invertiRotta, nomeRotta, daRiprendere } from './rotte.js';
@@ -52,7 +52,7 @@ import { ACM_CHECKLISTS } from './checklists-acm.js';
 import { noteFor } from './checklists-note.js';
 import { backlogPoints, mergeTrack, gapSummary } from './gpstraccia.js';
 import { nuovoFiltro, valuta, quotaGiaSulMare, quotaMareM, MOTIVI } from './filtrogps.js';
-import { leggiTraccia, tracciaDaRiprendere, salvaTraccia, gpxTraccia, annota, csvRegistro, vero, LS_REGISTRO } from './tracciagpx.js';
+import { leggiTraccia, tracciaDaRiprendere, salvaTraccia, gpxTraccia, annota, csvRegistro, vero, domandaTraccia, tracciaNuova, LS_REGISTRO } from './tracciagpx.js';
 import { decodeCentri, congestedMinFt, legCongested, SERA_RADIUS_M } from './centri.js';
 import { forecastGrid, forecastUrl, parseOpenMeteo, fromCompact, columnAt, windAtAlt, windComponents, forecastWarnings, nearestPoint, windAtPoint } from './forecast.js';
 
@@ -2460,7 +2460,7 @@ const nativePos = () => (globalThis.Capacitor?.isNativePlatform?.() && globalThi
 function stopFly() {
   const f = state.fly;
   if (f.active && f.source === 'gps') regGps('fermo');
-  f.filtro = nuovoFiltro(); f.inAttesa = null; f.daSegnare = []; f.scarto = null;
+  f.filtro = nuovoFiltro(); f.inAttesa = null; f.daSegnare = []; f.scarto = null; chiudiDomanda();
   if (f.watch !== null) navigator.geolocation?.clearWatch(f.watch);
   if (f.native) {
     const n = f.native, np = nativePos(), lungo = Date.now() - (f.watchAt || Date.now()) > 180000; f.native = null;
@@ -2489,7 +2489,7 @@ function flyBarUi() {
   const f = state.fly, st = $('gpsStopBtn');
   document.body.classList.toggle('fly-on', !!f.active);
   st.hidden = !f.active || f.source === 'sim';
-  $('gpsStopLbl').textContent = f.source === 'ext' ? 'GPS del tablet' : 'Ferma GPS';
+  $('gpsStopLbl').textContent = f.source === 'ext' ? 'GPS del dispositivo' : 'Ferma GPS';
   delete st.dataset.tieni;
   renderRadioBtn();
 }
@@ -2515,7 +2515,7 @@ function startGps() {
   if (!('geolocation' in navigator)) { showFlyMsg('Questo dispositivo non offre il GPS al programma.'); return; }
   f.active = true; f.source = 'gps'; f.spoken.clear(); f.voiceMem = new Map(); f.sessionT = Date.now(); keepAwake(true); f.nFix = 0; f.fonte = ''; f.gpsAltFt = NaN; f.gpsAltAcc = NaN; f.lastCb = Date.now(); f.gcal = newGroundCal(); syncNotams();
   $('gpsLbl').textContent = 'Ferma GPS'; $('gpsBtn').classList.remove('primary'); state.gpsFermato = false; flyBarUi();
-  f.filtro = nuovoFiltro(); f.inAttesa = null; f.daSegnare = []; f.scarto = null; regGps('avvio');
+  f.filtro = nuovoFiltro(); f.inAttesa = null; f.daSegnare = []; f.scarto = null; regGps('avvio'); chiediTraccia();
   const onFix = p => {
     // controllo della posizione (filtrogps.js, 0.30.1): si usa com'è o si scarta, e lo scarto va nel registro
     const c = { latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy, altitude: p.coords.altitude,
@@ -2525,6 +2525,7 @@ function startGps() {
     const grezza = { t: p.timestamp, lat: c.latitude, lon: c.longitude, altM, prec: num(c.accuracy), precAlt: num(c.altitudeAccuracy), v: num(c.speed), rot: num(c.heading), rete: soloRete(p.fonte) };
     const g = valuta(f.filtro, grezza, Date.now());
     f.lastCb = Date.now();
+    if (g.motivo === 'doppia') return;   // copia di una posizione già usata: niente da fare e niente da annotare
     if (!g.usa) { f.scarto = { motivo: g.motivo, t: Date.now(), prec: c.accuracy }; regGps('scarto', { motivo: g.motivo, p: grezza }); return; }
     if (g.superata) regGps('scarto', { motivo: 'non-confermata', p: g.superata });
     if (g.stato === 'spostata') regGps('spostata', { p: grezza });
@@ -2674,7 +2675,7 @@ function integrityItems() {
   if (!f.active) out.push({ k: 'Posizione', lvl: 'off', short: 'spenta', text: 'GPS spento: «Avvia GPS» o «Simula».' });
   else if (f.source === 'sim') out.push({ k: 'Posizione', lvl: 'off', short: 'simulata', text: 'Simulazione: nessun dato reale.' });
   else {
-    const src = f.source === 'ext' ? (f.extFallback && Date.now() - (e.seen.gps || 0) > 3000 ? 'GPS del tablet (esterno muto)' : 'GPS esterno') : 'GPS del tablet';
+    const src = f.source === 'ext' ? (f.extFallback && Date.now() - (e.seen.gps || 0) > 3000 ? 'GPS del dispositivo (esterno muto)' : 'GPS esterno') : 'GPS del dispositivo';
     const acc = Number.isFinite(f.gpsAcc) ? ` ±${Math.round(f.gpsAcc)} m` : '';
     const dg = f.source === 'gps' ? gpsDiag() : null;
     if (dg && (dg.lvl !== 'ok' || age > FIX_OLD_S)) out.push({ k: 'Posizione', lvl: dg.lvl, short: dg.short, text: dg.text, action: dg.action });
@@ -2704,7 +2705,7 @@ function integrityItems() {
   const skew = state.fly.clockSkewS, bl = battery.level;
   const tl = Math.abs(skew) > 120 ? 'warn' : !Number.isFinite(bl) ? 'off' : (!battery.charging && bl < 0.15) ? 'crit' : (!battery.charging && bl < 0.3) ? 'warn' : 'ok';
   out.push({ k: 'Tablet', lvl: tl, short: Number.isFinite(bl) ? `${Math.round(bl * 100)} %${battery.charging ? ' ⚡' : ''}` : '—',
-    text: `${Number.isFinite(bl) ? `Batteria ${Math.round(bl * 100)} %${battery.charging ? ', in carica' : ''}.` : 'Livello della batteria non disponibile.'}${Math.abs(skew) > 120 ? ` L'orologio del tablet è sbagliato di ${Math.round(Math.abs(skew) / 60)} min rispetto al GPS: correggilo (sole, METAR e ciclo AIRAC dipendono dall'ora).` : ''}` });
+    text: `${Number.isFinite(bl) ? `Batteria ${Math.round(bl * 100)} %${battery.charging ? ', in carica' : ''}.` : 'Livello della batteria non disponibile.'}${Math.abs(skew) > 120 ? ` L'orologio del dispositivo è sbagliato di ${Math.round(Math.abs(skew) / 60)} min rispetto al GPS: correggilo (sole, METAR e ciclo AIRAC dipendono dall'ora).` : ''}` });
   return out;
 }
 // «Pronto al volo»: controlli prima del decollo, tutti automatici, nella stessa finestra del semaforo (a terra)
@@ -2812,7 +2813,7 @@ function gpsToExt() {
   if (f.native) { const n = f.native; f.native = null; for (const h of n.handles) Promise.resolve(h).then(x => x?.remove?.()).catch(() => {}); nativePos()?.ferma().catch(() => {}); }
   f.watch = null; f.watchCb = null; f.source = 'ext';
   logFlight([{ t: Date.now(), kind: 'gps', lvl: 'info', text: 'Posizione dal GPS esterno' }]);
-  toast('Il GPS del tablet non dà una posizione: uso quella del GPS esterno.', 6000);
+  toast('Il GPS del dispositivo non dà una posizione: uso quella del GPS esterno.', 6000);
 }
 const gpsUseless = f => f.source === 'gps' && (f.fonte === 'rete' || f.fonte === 'fusa' || !f.nFix || fixAgeS() > FIX_LOST_S);
 // messaggi GDL90 (via Wi-Fi): posizione propria con altitudine di pressione, quota geometrica sull'ellissoide, traffico
@@ -4890,7 +4891,11 @@ async function recoverBacklog() {
 let nascostaDa = 0;
 document.addEventListener('visibilitychange', () => {
   const f = state.fly, gps = f.active && f.source === 'gps';
-  if (document.hidden) { nascostaDa = Date.now(); if (gps) regGps('secondo'); if (state.track.length) salvaPunti(true); salvaRegistro(); return; }
+  if (document.hidden) {
+    if (!nascostaDa) { nascostaDa = Date.now(); if (gps) regGps('secondo'); }   // iPhone avvisa anche due volte di fila
+    if (state.track.length) salvaPunti(true);
+    salvaRegistro(); return;
+  }
   if (gps && nascostaDa) {
     const s = (Date.now() - nascostaDa) / 1000;
     regGps('primo', { durataS: s });
@@ -4933,6 +4938,29 @@ function recordTrack(now = Date.now()) {
 const trailUi = () => { $('trailBtn').title = `Scia dell'aereo ${state.showTrail ? 'accesa: tocca per spegnerla' : 'spenta: tocca per accenderla'}`; $('trailBtn').setAttribute('aria-pressed', String(!!state.showTrail)); $('trailBtn').classList.toggle('on', !!state.showTrail); };
 $('trailBtn').addEventListener('click', () => { state.showTrail = !state.showTrail; savePrefs(); trailUi(); buildTrail(); dirty = true; });
 trailUi();
+// GPS riavviato dopo una pausa lunga (tracciagpx.js): continuare la traccia o cominciarne una nuova? Intanto si continua,
+// così non si perde niente; senza risposta dopo un minuto la domanda si chiude e la traccia prosegue.
+let domanda = null, domandaT = 0;
+function chiudiDomanda() { domanda = null; clearTimeout(domandaT); $('tracciaDomanda').hidden = true; }
+function chiediTraccia() {
+  const d = domandaTraccia(state.track, Date.now());
+  if (!d) { chiudiDomanda(); return; }
+  const oggi = localDate(d.alle) === localDate(Date.now());
+  const ora = x => new Date(x).toLocaleString('it-IT', oggi ? { hour: '2-digit', minute: '2-digit' } : { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  domanda = { n: state.track.length };
+  $('tracciaTesto').textContent = `C’è già una traccia: ${d.punti} punti, dalle ${ora(d.dalle)} alle ${ora(d.alle)}. La continuo o ne comincio una nuova?`;
+  $('tracciaDomanda').hidden = false;
+  clearTimeout(domandaT); domandaT = setTimeout(chiudiDomanda, 60000);
+}
+$('tracciaContinua').addEventListener('click', () => { chiudiDomanda(); toast('Continuo la stessa traccia, in un nuovo tratto.', 4000); });
+$('tracciaNuova').addEventListener('click', () => {
+  if (!domanda) return;
+  state.track = tracciaNuova(state.track, domanda.n);
+  chiudiDomanda(); salvaPunti(true); regGps('nota', { nota: 'traccia nuova: tolta quella precedente' });
+  if (state.showTrail) buildTrail();
+  toast('Traccia nuova: quella di prima è stata tolta.', 4000);
+});
+$('tracciaGpx').addEventListener('click', () => $('trackBtn').click());
 $('trackBtn').addEventListener('click', () => {
   let tr = state.track;
   if (!tr.length) tr = leggiTraccia(localStorage);
@@ -5211,19 +5239,19 @@ async function diagReport() {
   let objs = 0; scene.traverse(() => objs++);
   return [
     `AerIA VFR ${VERSION} · rapporto del ${new Date().toLocaleString('it-IT')}`,
-    `Dispositivo: ${st?.modello || '—'} · Android API ${st?.android ?? '—'} · ${navigator.userAgent.match(/Chrome\/[\d.]+/)?.[0] || navigator.userAgent}`,
+    `Dispositivo: ${st ? `${st.modello || '—'} · Android API ${st.android ?? '—'} · ${navigator.userAgent.match(/Chrome\/[\d.]+/)?.[0] || ''}` : dispositivo(navigator.userAgent)}`,
     `Schermo: ${screen.width}×${screen.height} · finestra ${innerWidth}×${innerHeight} · densità ${devicePixelRatio} · processori ${navigator.hardwareConcurrency || '—'} · memoria ${navigator.deviceMemory || '—'} GB`,
     `Scheda grafica: ${gpu}`,
     `Grafica: ${quality.mode}, gradino ${quality.level} (${QLEVELS[quality.level].mesh}, risoluzione ${qPr()}) · cambi ${quality.changes} · disegni ${i.render.calls} · triangoli ${i.render.triangles} · oggetti ${objs} · tessere ${LOD.shown.length}/${LOD.cache.size}`,
     `Fotogrammi con la carta in movimento: ${msStats(perf.frame)}`,
     `Passo di volo (a ogni posizione): ${msStats(perf.tick)}`,
     `Attività lunghe negli ultimi 2 minuti: ${long.length} · in tutto ${Math.round(long.reduce((q, e) => q + e.d, 0))} ms · la più lunga ${Math.round(Math.max(0, ...long.map(e => e.d)))} ms`,
-    `GPS: ${f.active ? (f.source === 'gps' ? 'del tablet' : f.source) : 'spento'} · posizioni ricevute ${f.nFix || 0} · ultima ${f.active ? `${fixAgeS().toFixed(1)} s fa` : '—'} · precisione ${Number.isFinite(f.gpsAcc) ? `${Math.round(f.gpsAcc)} m` : '—'} · fonte ${f.fonte || '—'} · errore ${f.gpsErr || 0} · permesso (web) ${perm}`,
-    `GPS nativo: ${st ? Object.entries(st).filter(([k]) => !['modello', 'android'].includes(k)).map(([k, v]) => `${k}=${v}`).join(' ') : 'non disponibile (pagina web o app precedente alla 0.23.1)'}`,
+    `GPS: ${f.active ? (f.source === 'gps' ? 'del dispositivo' : f.source) : 'spento'} · posizioni ricevute ${f.nFix || 0} · ultima ${f.active ? `${fixAgeS().toFixed(1)} s fa` : '—'} · precisione ${Number.isFinite(f.gpsAcc) ? `${Math.round(f.gpsAcc)} m` : '—'} · fonte ${f.fonte || '—'} · errore ${f.gpsErr || 0} · permesso (web) ${perm}`,
+    `GPS nativo: ${st ? Object.entries(st).filter(([k]) => !['modello', 'android'].includes(k)).map(([k, v]) => `${k}=${v}`).join(' ') : 'non usato (versione nel browser, o app precedente alla 0.23.1)'}`,
     `Diagnosi: ${(st ? gpsDiagnosis(st, fixAgeS(), f.fonte) : null)?.text || '—'}`,
     `GPS con l'app chiusa o a schermo spento: ${!st ? '—' : st.servizio ? 'attivo (notifica «GPS attivo»)' : st.attivo ? `non attivo${st.erroreServizio ? ` (${st.erroreServizio})` : ''}: la posizione si ferma se lo schermo si spegne o si apre un'altra app` : 'GPS fermo'}${st && st.notifiche === false ? ' · notifiche di AerIA non consentite' : ''}`,
     `Interruzioni del GPS: ${gapSummary(st)?.text || '—'}${gapSummary(st)?.advice ? ` ${gapSummary(st).advice}` : ''}`,
-    `Tempo con l'app in secondo piano: ${st && Number.isFinite(st.secondoPianoS) ? `${Math.round(st.secondoPianoS)} s` : '—'} · posizioni recuperate nella traccia: ${f.recovered || 0} · calore del tablet: ${st && st.termicoMax >= 0 ? ['normale', 'leggero', 'moderato', 'forte', 'critico', 'emergenza', 'spegnimento'][st.termicoMax] || st.termicoMax : '—'}`,
+    `Tempo con l'app in secondo piano: ${st && Number.isFinite(st.secondoPianoS) ? `${Math.round(st.secondoPianoS)} s` : '—'} · posizioni recuperate nella traccia: ${f.recovered || 0} · calore del dispositivo: ${st && st.termicoMax >= 0 ? ['normale', 'leggero', 'moderato', 'forte', 'critico', 'emergenza', 'spegnimento'][st.termicoMax] || st.termicoMax : '—'}`,
     `Consegna delle posizioni al programma: ${msStats(perf.fixDelay)}`,
     `Errori del programma: ${perf.errs.join(' | ') || 'nessuno'}`,
     ...['aperto', 'aereo'].map(k => { const v = lsJSON(LS_GPSTEST, {})[k]; return v ? `Prova del GPS ${k === 'aereo' ? 'nell’aereo' : 'all’aperto'} (${new Date(v.quando).toLocaleString('it-IT')}): ${v.titolo}. ${v.righe.join(' ')}` : ''; }).filter(Boolean),

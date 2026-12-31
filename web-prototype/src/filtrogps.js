@@ -20,7 +20,7 @@ export const F = {
   conferme: 3,          // posizioni coerenti fra loro che confermano un salto
 };
 export const MOTIVI = {
-  'non-valida': 'coordinate non valide', vecchia: 'posizione vecchia', imprecisa: 'posizione imprecisa',
+  'non-valida': 'coordinate non valide', doppia: 'posizione già ricevuta', vecchia: 'posizione vecchia', imprecisa: 'posizione imprecisa',
   salto: 'salto impossibile', 'non-confermata': 'prima posizione non confermata', quota: 'quota: salto impossibile',
 };
 
@@ -71,6 +71,7 @@ export function valuta(S, p, adesso) {
   if (!p || !Number.isFinite(p.t) || !Number.isFinite(p.lat) || !Number.isFinite(p.lon) || Math.abs(p.lat) > 90 || Math.abs(p.lon) > 180) return no('non-valida');
   if (p.rete) return { usa: true, quota: true, stato: 'rete' };   // posizione dalla rete: già segnalata a parte, mai nella traccia
   const rit = adesso - p.t, prima = S.buona || S.attesa;
+  if (prima && p.t === prima.t) return no('doppia');   // la stessa posizione consegnata due volte (succede riavviando la richiesta)
   if ((prima && p.t <= prima.t) || rit - (S.ritardo ?? 0) > F.etaMaxMs) {
     // l'orologio del dispositivo può essere sbagliato: scarti che per almeno 2 s avanzano al suo passo sono posizioni
     // fresche. Posizioni vecchie consegnate tutte insieme (programma rimasto fermo) non avanzano con l'orologio: restano fuori.

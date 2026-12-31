@@ -88,6 +88,16 @@ test('posizioni vecchie e imprecise scartate; orologio del dispositivo sbagliato
   const Q = volo(3); assert.equal(valuta(Object.assign(nuovoFiltro(), {}), { ...Q[0], lat: NaN }, T0).motivo, 'non-valida');
 });
 
+test('la stessa posizione consegnata due volte non è «vecchia»: è una copia, e non tocca il controllo', () => {
+  const S = nuovoFiltro(), P = volo(6);
+  for (const p of P) valuta(S, p, p.t + 20);
+  const prima = JSON.stringify(S);
+  assert.equal(valuta(S, P[5], P[5].t + 43).motivo, 'doppia');
+  assert.equal(JSON.stringify(S), prima);
+  assert.equal(valuta(S, { ...P[3] }, P[5].t + 60).motivo, 'vecchia', 'una posizione più indietro resta vecchia');
+  assert.equal(valuta(S, volo(1, 6)[0], P[5].t + 1020).stato, 'normale');
+});
+
 test('quota impossibile: resta la posizione, senza quella quota', () => {
   const P = volo(12); P[6] = { ...P[6], altM: 1078 };
   const { T, scarti } = filtra(P);

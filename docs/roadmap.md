@@ -8,6 +8,7 @@ pericoloso, poi le funzioni mancanti, poi la comodità.
 
 | Data | Versione | Che cosa |
 | --- | --- | --- |
+| 31/12/2026 | 0.30.2 | Scelta «continua o nuova traccia» al riavvio del GPS; rapporto di diagnosi col nome del dispositivo; quota verificata a terra su iPhone (a piedi, in auto, sulla pista) |
 | 31/12/2026 | 0.30.1 | Versione nel browser per iPhone, iPad e computer (schermata Home, uso senza rete); quota corretta su iPhone e iPad (era circa 160 ft bassa); posizioni vecchie, imprecise o impossibili scartate senza smussare; traccia salvata a ogni punto, GPX a tratti, registro del GPS |
 | 11/12/2026 | 0.27.0 | Valutazione complessiva: GPS attivo anche a schermo spento (servizio Android) con recupero della traccia e diagnosi delle interruzioni; voce degli avvisi che si riarma (un secondo avviso grave di terreno nello stesso volo restava muto); centri abitati (SERA.5005 f)1)); dati openAIP per categoria con versione di soli dati; banco di prova degli avvisi; volo calmo a 15 disegni al secondo; comandi da 52 px |
 | 8/12/2026 | 0.26.0 | Volumi 3D degli spazi aerei verificati con misure, tetti AGL leggibili, niente tetti finti; correzioni del riesame |
@@ -49,7 +50,9 @@ pericoloso, poi le funzioni mancanti, poi la comodità.
 - Versione nel browser: testi che parlano ancora di «tablet» e «app Android»; METAR e TAF (da verificare se raggiungibili
   dal browser); su iPhone a schermo spento il GPS si ferma (limite delle pagine web).
 - Controllo delle posizioni anche per il GPS esterno (Bluetooth, USB, Wi-Fi) e per i punti recuperati dal modulo Android.
-- Prova in auto di 15 minuti (tablet: schermo spento e altra app; iPhone: schermo acceso) con traccia e registro del GPS.
+- Prova in auto del tablet a schermo spento e con un'altra app davanti (iPhone: fatta il 31/12, a piedi e in auto).
+- In volo: confrontare la quota dell'iPhone con l'altimetro e guardare la precisione dichiarata.
+- Guida e semaforo dicono ancora «tablet» nella versione nel browser.
 
 ### 0.30.0: contenuto
 - Fatto: riquadri del volo con un tocco su ogni schermo; radio e QNH nella barra; rotte salvate, rotta al contrario,

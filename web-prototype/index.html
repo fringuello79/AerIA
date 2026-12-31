@@ -679,6 +679,12 @@ body.view-fly .tab.tabr { left: 84px; top: auto; bottom: calc(var(--vb) + 10px);
 .alertbig { left: calc(var(--vl, 0px) + (100% - var(--vl, 0px) - var(--vr, 0px)) / 2); transform: translateX(-50%); top: 72px; max-width: calc((100% - var(--vl, 0px) - var(--vr, 0px)) * 0.9); box-sizing: border-box; display: none; background: var(--crit-fill); color: #fff; padding: 10px 18px; border-radius: var(--r); font: 700 1.25em/1.2 var(--font); text-align: center; box-shadow: var(--shadow); cursor: pointer; }
 .toast { left: calc(var(--vl, 0px) + (100% - var(--vl, 0px) - var(--vr, 0px)) / 2); transform: translate(-50%, 8px); bottom: calc(var(--vb, 0px) + 16px); max-width: min(460px, calc((100% - var(--vl, 0px) - var(--vr, 0px)) * 0.9)); box-sizing: border-box; background: var(--panel); color: var(--ink); border: 1px solid var(--line); padding: 9px 14px; border-radius: var(--r); font: 500 .92em/1.35 var(--font); text-align: center; box-shadow: var(--shadow); opacity: 0; pointer-events: none; transition: opacity .18s, transform .18s; z-index: 12; }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }
+.tracciaq { left: calc(var(--vl, 0px) + (100% - var(--vl, 0px) - var(--vr, 0px)) / 2); transform: translateX(-50%); bottom: calc(var(--vb, 0px) + 72px); width: max-content; max-width: min(440px, calc((100% - var(--vl, 0px) - var(--vr, 0px)) * 0.94)); box-sizing: border-box; background: var(--panel); color: var(--ink); border: 1px solid var(--line); padding: 10px 12px; border-radius: var(--r); box-shadow: var(--shadow); z-index: 11; font: 500 .92em/1.35 var(--font); }
+.tracciaq[hidden] { display: none; }
+.tracciaq p { margin: 0 0 8px; }
+.tracciaq div { display: flex; flex-wrap: wrap; gap: 8px; }
+.tracciaq div .btn { flex: 1 1 auto; }
+.tracciaq small { display: block; margin-top: 8px; color: var(--muted); }
 .alertbig small { display: block; margin-top: 4px; font: 500 .62em/1.2 var(--font); opacity: 0.9; }
 
 /* ---------------------------------------------------------------- radio e piano di volo: al posto della carta */
@@ -892,6 +898,11 @@ input[type="checkbox"], #wpList input[type="checkbox"], #wpList .meta label.air 
       <div class="overlay instruments" id="instruments" aria-live="off"></div>
       <div class="overlay alertbig" id="alertbig" role="alert"></div>
       <div class="overlay toast" id="toast" role="status" aria-live="polite"></div>
+      <div class="overlay tracciaq" id="tracciaDomanda" role="group" aria-label="Traccia già registrata" hidden>
+        <p id="tracciaTesto"></p>
+        <div><button type="button" class="btn primary" id="tracciaContinua">Continua</button><button type="button" class="btn" id="tracciaNuova">Nuova traccia</button><button type="button" class="btn" id="tracciaGpx" title="Salva la traccia in un file prima di toglierla">Salva GPX</button></div>
+        <small>«Nuova traccia» toglie quella di prima: se ti serve, salvala. Senza risposta continuo.</small>
+      </div>
       <button type="button" class="overlay integ" id="integ" aria-label="Stato di posizione, quota, dati e tablet"></button>
       <canvas class="overlay vtape" id="vtape" role="img" tabindex="0" hidden></canvas>
       <div class="overlay instmenu" id="instMenu" role="menu" aria-label="Scegli il dato della casella"></div>
