@@ -8,7 +8,19 @@ Ogni versione indica il commit da cui è stata creata. Il repository pubblico `f
 0.20.0 (8/11/2026) da un solo commit: le versioni precedenti restano descritte qui, senza commit né pagina di rilascio. Il workflow «App Android» crea in automatico l'etichetta
 (tag) `vX.Y.Z` su quel commit e, per la versione più recente, la pagina di rilascio su GitHub con l'APK.
 
-## [0.31.1] - 2026-12-31
+## [0.31.2] - 2027-01-01
+
+Solo dati aeronautici, accettati con il workflow «Accetta i dati aeronautici» (scheda di revisione nella segnalazione
+della proposta). Il programma è quello della 0.31.1.
+
+- **Dati aeronautici aggiornati**: export openAIP del 01/01/2027.
+- Spazi aerei: prima 702, dopo 702: 0 nuovi, 0 tolti, 0 modificati.
+- Campi: prima 277, dopo 277 · 0 nuovi, 0 tolti, 0 modificati
+- Radioassistenze: prima 53, dopo 53 · 0 nuovi, 0 tolti, 0 modificati
+- Punti di riporto: prima 209, dopo 209 · 0 nuovi, 0 tolti, 0 modificati
+- Ostacoli: prima 6049, dopo 6050 · 1 nuovi, 0 tolti, 0 modificati
+
+## [0.31.1] - 2026-12-31 · commit 21a6cd4a58fd35870a72490209661ee0e81f9c36
 
 Solo dati aeronautici, accettati con il workflow «Accetta i dati aeronautici» (scheda di revisione nella segnalazione
 della proposta). Il programma è quello della 0.31.0.
